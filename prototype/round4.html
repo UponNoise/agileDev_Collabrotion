@@ -1,0 +1,2030 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AgileDev 原型第 4 轮</title>
+<style>
+/* Layout: full-width top bar + permanent workspace tree rail on the left + detail/workspace/decision surface on the right. */
+:root{
+  --bg:#f6f6f8;--panel:#ffffff;--hover:#eeeef2;--sel:#e9e7fa;--soft:#f9f9fb;
+  --line:#e6e6ec;--line-2:#d3d3dc;
+  --fg:#16161b;--fg-2:#54555f;--fg-3:#7d7e89;
+  --accent:#6250d6;--accent-ink:#5443c8;--accent-soft:#efedfc;--on-accent:#ffffff;
+  --st-todo:#8a8b96;--st-dev:#b97f00;--st-review:#2a78d6;--st-you:#6250d6;--st-done:#1a8f63;--st-rework:#d2521f;--st-crit:#c93434;
+  --t-dev:#fbf3df;--t-review:#e7f0fb;--t-you:#efedfc;--t-done:#e3f4ec;--t-rework:#fcebe3;--t-crit:#fbe8e8;
+  --shadow:0 1px 2px rgba(20,20,30,.06),0 14px 36px rgba(20,20,30,.14);
+  --scrim:rgba(22,22,30,.28);
+  --f-ui:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  --f-mono:"Cascadia Mono",Consolas,ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0c0c0f;--panel:#141418;--hover:#1e1e24;--sel:#272541;--soft:#18181d;
+  --line:#25252d;--line-2:#383842;
+  --fg:#ececf1;--fg-2:#a9aab4;--fg-3:#82838e;
+  --accent:#7466e6;--accent-ink:#a89df5;--accent-soft:#25223f;--on-accent:#ffffff;
+  --st-todo:#82838e;--st-dev:#d09a1a;--st-review:#4a94ee;--st-you:#9589ec;--st-done:#27ab7c;--st-rework:#e66a38;--st-crit:#ea6f6f;
+  --t-dev:#2a2312;--t-review:#13233a;--t-you:#25223f;--t-done:#10281e;--t-rework:#33190f;--t-crit:#341717;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 14px 36px rgba(0,0,0,.55);--scrim:rgba(0,0,0,.55);color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0c0c0f;--panel:#141418;--hover:#1e1e24;--sel:#272541;--soft:#18181d;
+  --line:#25252d;--line-2:#383842;
+  --fg:#ececf1;--fg-2:#a9aab4;--fg-3:#82838e;
+  --accent:#7466e6;--accent-ink:#a89df5;--accent-soft:#25223f;--on-accent:#ffffff;
+  --st-todo:#82838e;--st-dev:#d09a1a;--st-review:#4a94ee;--st-you:#9589ec;--st-done:#27ab7c;--st-rework:#e66a38;--st-crit:#ea6f6f;
+  --t-dev:#2a2312;--t-review:#13233a;--t-you:#25223f;--t-done:#10281e;--t-rework:#33190f;--t-crit:#341717;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 14px 36px rgba(0,0,0,.55);--scrim:rgba(0,0,0,.55);color-scheme:dark}
+html{height:100%;box-sizing:border-box}
+*,*::before,*::after{box-sizing:border-box}
+body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:13px/1.5 var(--f-ui);-webkit-font-smoothing:antialiased;overflow:hidden}
+#app{height:100%}
+#live{top:0;left:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0;text-align:inherit}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:5px}
+svg{flex:none;display:block}
+h1,h2,h3,h4,p,ul,ol,dl,dd,blockquote,pre{margin:0}
+.mono{font-family:var(--f-mono);font-size:12px;letter-spacing:-.01em}
+.muted{color:var(--fg-3)}.dim{color:var(--fg-2)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.grow{flex:1;min-width:0}
+.cut{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* Shell: top bar across full width + workspace tree rail + main surface */
+.app{display:grid;grid-template-rows:44px minmax(0,1fr);grid-template-columns:284px minmax(0,1fr);height:100%}
+@media (min-width:1440px){.app{grid-template-columns:300px minmax(0,1fr)}}
+.topbar{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:0 12px 0 14px;background:var(--bg);border-bottom:1px solid var(--line);min-width:0}
+.brand{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 6px;border-radius:7px;font-weight:600;font-size:13.5px;letter-spacing:-.01em}
+.brand:hover{background:var(--hover)}
+.logo{width:20px;height:20px;border-radius:6px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-size:11px;font-weight:700;flex:none}
+.top-search{display:flex;align-items:center;gap:8px;height:30px;width:min(340px,30vw);padding:0 10px;border-radius:7px;border:1px solid var(--line);background:var(--panel);color:var(--fg-3);font-size:12.5px}
+.top-search:hover{border-color:var(--line-2);color:var(--fg-2)}
+.top-search .kbd{margin-left:auto}
+.needs-btn{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 10px;border-radius:7px;border:1px solid var(--line-2);background:var(--panel);font-weight:500;font-size:13px;white-space:nowrap}
+.needs-btn:hover{background:var(--hover)}
+.needs-btn[aria-current="page"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+.needs-btn .n{min-width:19px;height:18px;padding:0 6px;border-radius:9px;background:var(--accent);color:var(--on-accent);font-size:11.5px;font-weight:600;display:grid;place-items:center;font-variant-numeric:tabular-nums}
+.needs-btn .n.zero{background:var(--hover);color:var(--fg-3)}
+
+.rail{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--bg);border-right:1px solid var(--line)}
+.tree-wrap{flex:1;min-height:0;overflow:auto;padding:8px 6px;display:flex;flex-direction:column;gap:1px}
+.tnode{display:flex;align-items:center;gap:5px;height:29px;padding-right:7px;border-radius:6px;color:var(--fg-2);cursor:pointer;user-select:none;min-width:0;position:relative}
+.tnode:hover{background:var(--hover);color:var(--fg)}
+.tnode[aria-current="page"]{background:var(--sel);color:var(--fg);font-weight:600}
+.tnode.t-root{font-weight:600;color:var(--fg);height:31px}
+.tnode.t-ws{font-weight:600;color:var(--fg);margin-top:2px}
+.tnode.t-done-grp{color:var(--fg-3);font-size:12.5px}
+.tnode .tchev{width:18px;height:20px;display:inline-grid;place-items:center;border-radius:4px;color:var(--fg-3);flex:none}
+.tnode .tchev:hover{background:color-mix(in srgb,var(--fg) 8%,transparent);color:var(--fg)}
+.tnode .tchev svg{transition:transform .12s}
+.tnode[aria-expanded="true"] .tchev svg{transform:rotate(90deg)}
+.tnode .tsp{width:18px;flex:none}
+.tnode .tlbl{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.35}
+.tnode .tcnt{margin-left:auto;font-size:11.5px;color:var(--fg-3);font-variant-numeric:tabular-nums;padding:0 3px;flex:none}
+.you-tag{display:inline-grid;place-items:center;height:17px;padding:0 5px;border-radius:4px;background:var(--t-you);color:var(--accent-ink);font-size:11px;font-weight:600;line-height:1;flex:none}
+.tnode[aria-current="page"] .you-tag{background:var(--accent);color:var(--on-accent)}
+
+.rail-foot{flex:none;border-top:1px solid var(--line);padding:6px 8px 8px;display:flex;flex-direction:column;gap:4px}
+.foot-row{display:flex;align-items:center;gap:8px;min-height:28px}
+.gear-link{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 8px;border-radius:6px;color:var(--fg-2);font-weight:500;font-size:12.5px}
+.gear-link:hover{background:var(--hover);color:var(--fg)}
+.gear-link[aria-current="page"]{background:var(--sel);color:var(--fg);font-weight:600}
+.conn{display:flex;align-items:center;gap:6px;padding:0 8px;font-size:11.5px;color:var(--fg-3);min-width:0}
+.conn-dot{width:6px;height:6px;border-radius:50%;background:var(--st-done);flex:none}
+.offline{display:flex;gap:7px;align-items:center;padding:6px 8px;border-radius:7px;background:var(--t-crit);color:var(--st-crit);font-weight:500;font-size:12px}
+
+.icon-btn{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:7px;color:var(--fg-2);flex:none}
+.icon-btn:hover:not([disabled]){background:var(--hover);color:var(--fg)}
+.icon-btn[disabled]{opacity:.35;cursor:default}
+
+.main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--panel);overflow:hidden}
+.bar{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 16px 6px 22px;border-bottom:1px solid var(--line);flex:none}
+.bar h1{font-size:14px;font-weight:600}
+.scroll{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable}
+.sheet{max-width:800px;margin:0 auto;padding:24px 32px 48px;display:flex;flex-direction:column;gap:24px}
+.crumb{display:flex;align-items:center;gap:6px;min-width:0;color:var(--fg-3);font-size:12.5px;flex:1}
+.crumb a{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:240px}
+.crumb a:hover{color:var(--fg)}
+.crumb b{font-weight:600;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.repo-pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:5px;background:var(--soft);border:1px solid var(--line);color:var(--fg-2);font-size:11.5px;white-space:nowrap}
+.pos{font-size:12px;color:var(--fg-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 11px;border-radius:7px;border:1px solid var(--line-2);background:var(--panel);font-weight:500;font-size:13px;white-space:nowrap}
+.btn:hover:not([disabled]){background:var(--hover)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.primary:hover:not([disabled]){filter:brightness(1.08);background:var(--accent)}
+.btn.ghost{border-color:transparent;background:none;color:var(--fg-2)}
+.btn.ghost:hover:not([disabled]){background:var(--hover);color:var(--fg)}
+.btn.sm{height:27px;padding:0 9px;font-size:12.5px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px;background:var(--panel)}
+.seg button{height:24px;padding:0 10px;border-radius:6px;font-size:12.5px;color:var(--fg-2);white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.seg button:hover{color:var(--fg)}
+.seg button[aria-pressed="true"],.seg button[aria-checked="true"]{background:var(--hover);color:var(--fg);font-weight:600}
+.chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:5px;font-size:11.5px;color:var(--fg-2);white-space:nowrap;background:var(--hover);font-weight:500}
+.chip.you{background:var(--t-you);color:var(--accent-ink);font-weight:600}
+.chip.rework{background:var(--t-rework);color:var(--st-rework)}
+.chip.crit{background:var(--t-crit);color:var(--st-crit)}
+.chip.ok{background:var(--t-done);color:var(--st-done)}
+.chip.warn{background:var(--t-dev);color:var(--st-dev)}
+.search{display:flex;align-items:center;gap:6px;height:30px;padding:0 9px;border:1px solid var(--line);border-radius:8px;width:190px;color:var(--fg-3)}
+.search:focus-within{border-color:var(--accent)}
+.search input{border:0;outline:0;background:none;width:100%;min-width:0;color:var(--fg)}
+.av{width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;font-size:9px;font-weight:600;background:var(--hover);color:var(--fg-2);border:1px solid var(--line);flex:none}
+.av.you{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.av.none{background:none;border:1px dashed var(--line-2)}
+
+/* All workspaces page & structured tables */
+.all-wrap{max-width:960px;margin:0 auto;padding:24px 32px 56px;display:flex;flex-direction:column;gap:30px}
+.ws-tbl,.wait-tbl,.task-tbl{width:100%;border-collapse:collapse}
+.ws-tbl th,.wait-tbl th,.task-tbl th{text-align:left;font-size:11.5px;font-weight:600;color:var(--fg-3);padding:0 10px 7px;border-bottom:1px solid var(--line);white-space:nowrap}
+.ws-tbl th:first-child,.wait-tbl th:first-child,.task-tbl th:first-child{padding-left:8px}
+.ws-tbl td,.wait-tbl td,.task-tbl td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+.ws-tbl td:first-child,.wait-tbl td:first-child,.task-tbl td:first-child{padding-left:8px;width:100%;max-width:0}
+.task-tbl td:nth-child(2){max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.ws-tbl tbody tr,.wait-tbl tbody tr,.task-tbl tbody tr{cursor:pointer}
+.ws-tbl tbody tr:hover,.wait-tbl tbody tr:hover,.task-tbl tbody tr:hover{background:var(--hover)}
+.cell-main{display:flex;align-items:center;gap:8px;min-width:0}
+.cell-main .mono{flex:none}
+.cell-who{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;color:var(--fg-2);font-size:12.5px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* Decisions view: inbox queue + one-card decision */
+.dlayout{display:grid;grid-template-columns:256px minmax(0,1fr);flex:1;min-height:0;min-width:0}
+@media (min-width:1440px){.dlayout{grid-template-columns:276px minmax(0,1fr)}}
+.dqueue{border-right:1px solid var(--line);background:var(--soft);overflow:auto;padding:8px 6px;display:flex;flex-direction:column;gap:1px}
+.dpane{display:flex;flex-direction:column;min-width:0;min-height:0}
+.ctx-h{display:flex;gap:6px;padding:7px 8px 4px;font-size:11.5px;color:var(--fg-3);font-weight:600}
+.ent{display:grid;grid-template-columns:18px minmax(0,1fr);gap:1px 9px;padding:8px;border-radius:8px}
+.ent:hover{background:var(--hover)}
+.ent[aria-current="true"]{background:var(--sel)}
+.ent>svg{margin-top:2px;color:var(--fg-3)}
+.ent[aria-current="true"]>svg{color:var(--accent-ink)}
+.ent.crit>svg{color:var(--st-crit)}
+.ent .t{font-weight:500;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ent .s{display:flex;gap:6px;font-size:11.5px;color:var(--fg-3);min-width:0}
+.ent .s time{margin-left:auto;flex:none;font-variant-numeric:tabular-nums}
+
+/* Decision cards (preserved from round 3) */
+.dhead{display:flex;flex-direction:column;gap:6px}
+.kind{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:500;color:var(--accent-ink)}
+.kind.crit{color:var(--st-crit)}
+.kind.quiet{color:var(--fg-2)}
+.dhead h1{font-size:22px;font-weight:600;letter-spacing:-.012em;line-height:1.35;text-wrap:balance}
+.by{color:var(--fg-2);font-size:13px}
+.sec{display:flex;flex-direction:column;gap:8px;min-width:0}
+.sec-h{display:flex;align-items:center;gap:10px;min-height:24px;font-size:12.5px;font-weight:600;color:var(--fg-2)}
+.sec-h .seg{margin-left:auto}
+.lead{font-size:14.5px;line-height:1.75}
+.facts{display:flex;flex-wrap:wrap;gap:6px 18px;padding:11px 14px;border-radius:9px;background:var(--soft);border:1px solid var(--line)}
+.facts span{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500}
+.md{font-size:14.5px;line-height:1.75;min-width:0;overflow-wrap:anywhere}
+.md>*+*{margin-top:10px}
+.md h3,.md h4{font-size:15px;font-weight:600;line-height:1.45;margin-top:20px}
+.md>h3:first-child,.md>h4:first-child{margin-top:0}
+.md h4{font-size:14px}
+.md ul,.md ol{padding-left:22px;display:flex;flex-direction:column;gap:4px}
+.md li.d1{margin-left:20px}
+.md code{font-family:var(--f-mono);font-size:12.5px;padding:1px 5px;border-radius:4px;background:var(--hover)}
+.md pre{font-family:var(--f-mono);font-size:12.5px;line-height:1.6;padding:12px 14px;border-radius:8px;background:var(--soft);border:1px solid var(--line);overflow:auto}
+.md blockquote{padding-left:12px;border-left:2px solid var(--line-2);color:var(--fg-2)}
+.md hr{border:0;border-top:1px solid var(--line)}
+.md a{color:var(--accent-ink);text-decoration:underline;text-underline-offset:2px}
+.md .tw{overflow-x:auto}
+.md table{border-collapse:collapse;font-size:13.5px;min-width:min(100%,420px)}
+.md th,.md td{text-align:left;padding:7px 14px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.md th{font-weight:600;color:var(--fg-2);font-size:12.5px}
+.md .noimg{color:var(--fg-3);font-size:13px}
+.md .add{background:var(--t-done);box-shadow:-8px 0 0 var(--t-done),8px 0 0 var(--t-done);border-radius:2px}
+.md .del{background:var(--t-rework);box-shadow:-8px 0 0 var(--t-rework),8px 0 0 var(--t-rework);border-radius:2px;text-decoration:line-through;color:var(--fg-2)}
+.md tr.add,.md tr.del{box-shadow:none}
+.md .skip{font-size:12.5px;color:var(--fg-3);display:flex;align-items:center;gap:10px}
+.md .skip::before,.md .skip::after{content:"";height:1px;background:var(--line);flex:1}
+.quote{display:flex;flex-direction:column;gap:4px;padding:11px 14px;border-radius:9px;background:var(--soft);border:1px solid var(--line)}
+.quote small{color:var(--fg-3);font-size:12px}
+.quote p{font-size:14px;line-height:1.65}
+.clist{display:flex;flex-direction:column}
+.crow{display:grid;grid-template-columns:18px minmax(0,1fr);gap:1px 10px;padding:9px 0;border-top:1px solid var(--line)}
+.crow:first-child{border-top:0;padding-top:2px}
+.crow>svg{margin-top:3px}
+.crow b{font-weight:500;font-size:14px;line-height:1.55}
+.crow small{grid-column:2;font-size:13px;line-height:1.6;color:var(--fg-2)}
+.dotmark{width:6px;height:6px;border-radius:50%;background:var(--fg-3);margin:9px 6px 0}
+.risk{display:flex;flex-direction:column;gap:6px;padding:11px 14px;border:1px solid var(--line);border-radius:9px}
+.risk+.risk{margin-top:8px}
+.risk.hot{border-color:color-mix(in srgb,var(--st-crit) 45%,var(--line));background:var(--t-crit)}
+.risk .rt{display:flex;gap:9px;align-items:flex-start;font-size:14px;line-height:1.55}
+.risk .rt .chip{margin-top:1px}
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 18px;font-size:13.5px;line-height:1.6}
+.kv dt{color:var(--fg-3)}
+.kv dd{min-width:0;overflow-wrap:anywhere}
+.frow{display:flex;align-items:center;gap:9px;width:100%;min-height:36px;padding:0 4px;border-top:1px solid var(--line);font-family:var(--f-mono);font-size:12.5px;color:var(--fg)}
+.frow:first-child{border-top:0}
+.frow:hover{background:var(--hover)}
+.frow svg{color:var(--fg-3);transition:transform .12s}
+.frow[aria-expanded="true"] svg:first-child{transform:rotate(90deg)}
+.frow .grow{overflow-wrap:anywhere}
+.frow small{color:var(--fg-3);font-family:var(--f-ui);font-size:12px;white-space:nowrap}
+.prev{font-family:var(--f-mono);font-size:12.5px;line-height:1.65;padding:12px 14px;margin:0 0 8px;border:1px solid var(--line);border-radius:8px;background:var(--soft);overflow:auto;max-height:340px;white-space:pre;tab-size:2}
+.prev-n{font-size:12px;color:var(--fg-3);padding:0 4px 8px}
+.lnk{display:inline-flex;align-items:center;gap:6px;color:var(--accent-ink);font-weight:500}
+.lnk:hover{text-decoration:underline;text-underline-offset:2px}
+.audit summary{display:inline-flex;align-items:center;gap:6px;cursor:pointer;list-style:none;font-size:12.5px;color:var(--fg-3);border-radius:5px;padding:2px 4px;margin-left:-4px}
+.audit summary::-webkit-details-marker{display:none}
+.audit summary:hover{color:var(--fg)}
+.audit summary svg{transition:transform .12s}
+.audit[open] summary svg{transform:rotate(90deg)}
+.audit dl{display:grid;grid-template-columns:max-content minmax(0,1fr) 26px;gap:2px 14px;align-items:center;margin-top:10px;padding:10px 14px;border:1px solid var(--line);border-radius:9px;background:var(--soft);font-size:12.5px}
+.audit dt{color:var(--fg-3)}
+.audit dd{font-family:var(--f-mono);font-size:12px;overflow-wrap:anywhere;min-width:0}
+.audit .icon-btn{width:26px;height:26px}
+.opt{display:flex;gap:11px;align-items:flex-start;padding:11px 14px;border:1px solid var(--line);border-radius:9px;cursor:pointer}
+.opt+.opt{margin-top:8px}
+.opt:hover{border-color:var(--line-2)}
+.opt:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.opt input,.chk input{margin:4px 0 0;accent-color:var(--accent);flex:none}
+.opt b{font-weight:600;font-size:14px}
+.opt small{display:block;font-size:13px;color:var(--fg-2);line-height:1.6}
+.opt .sub{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.chk{display:flex;gap:9px;align-items:flex-start;font-size:14px;line-height:1.55;cursor:pointer}
+
+.abar{flex:none;border-top:1px solid var(--line);background:var(--panel)}
+.abar.cool{pointer-events:none}
+.abar.cool .btn{opacity:.6}
+.abar-in{max-width:800px;margin:0 auto;padding:12px 32px;display:flex;flex-direction:column;gap:10px}
+.abar-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.abar textarea,.abar input[type="text"]{width:100%;border:1px solid var(--line-2);border-radius:8px;background:var(--panel);padding:9px 11px;font-size:14px;line-height:1.6;outline:0;resize:vertical}
+.abar textarea:focus,.abar input[type="text"]:focus{border-color:var(--accent)}
+.abar label.sl{font-size:12.5px;font-weight:600;color:var(--fg-2)}
+.changed{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;background:var(--t-dev);color:var(--fg);font-size:13.5px;line-height:1.5}
+.changed svg{color:var(--st-dev)}
+.kbd{font-family:var(--f-mono);font-size:11px;color:var(--fg-3);border:1px solid var(--line-2);border-radius:4px;padding:0 5px;line-height:17px;background:var(--panel);white-space:nowrap}
+.result{margin:auto;max-width:440px;padding:40px 24px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.result .ok{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--t-done);color:var(--st-done)}
+.result h2{font-size:17px;font-weight:600;line-height:1.45}
+.result p{color:var(--fg-2);font-size:13.5px}
+.center{display:flex;min-height:100%}
+
+/* Workspace list & board */
+.list{padding-bottom:40px}
+.ghead{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:9px;height:40px;padding:0 20px 0 12px;background:var(--soft);border-bottom:1px solid var(--line)}
+.ghead .tg{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;color:var(--fg-3)}
+.ghead .tg:hover{background:var(--hover);color:var(--fg)}
+.ghead .tg svg{transition:transform .12s;transform:rotate(90deg)}
+.ghead.closed .tg svg{transform:none}
+.ghead>a{display:flex;align-items:center;gap:9px;min-width:0;flex:1;font-weight:600}
+.ghead>a:hover{color:var(--accent-ink)}
+.ghead .gm{color:var(--fg-3);font-size:12px;white-space:nowrap}
+.row{display:flex;align-items:center;gap:10px;height:39px;padding:0 20px 0 46px;border-bottom:1px solid var(--line);min-width:0}
+.row:hover{background:var(--hover)}
+.row .key{width:64px;flex:none;color:var(--fg-3)}
+.row .st{color:var(--fg-3);font-size:12.5px;flex:none;max-width:38%}
+.tree .row{padding:0 4px;height:38px}
+.tree .row:last-child{border-bottom:0}
+.empty{margin:auto;max-width:420px;padding:60px 24px;text-align:center;color:var(--fg-2);display:flex;flex-direction:column;gap:12px;align-items:center}
+.empty h2{font-size:16px;font-weight:600;color:var(--fg)}
+.board{display:grid;grid-template-columns:repeat(6,minmax(144px,1fr));gap:8px;padding:12px 16px 24px;min-height:100%;min-width:900px}
+.col{display:flex;flex-direction:column;gap:6px;min-width:0}
+.col-h{display:flex;align-items:center;gap:7px;padding:4px 4px 6px;font-weight:600;font-size:12.5px;white-space:nowrap}
+.col-h span:last-child{color:var(--fg-3);font-weight:400}
+.card{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:8px;background:var(--panel);border:1px solid var(--line);min-width:0}
+.card:hover{border-color:var(--line-2);background:var(--soft)}
+.card .ct{font-weight:500;line-height:1.45;overflow-wrap:anywhere}
+.card .par{font-size:11.5px;color:var(--fg-3)}
+.card .cf{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--fg-3);font-size:11.5px}
+.card .cf .av{margin-left:auto}
+
+/* Issue page + visible toolbar under title */
+.issue{display:grid;grid-template-columns:minmax(0,1fr) 224px;min-height:100%}
+@media (min-width:1440px){.issue{grid-template-columns:minmax(0,1fr) 244px}}
+.i-main{padding:22px 30px 56px;min-width:0;max-width:880px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.i-side{border-left:1px solid var(--line);padding:22px 18px;background:var(--soft);display:flex;flex-direction:column;gap:14px}
+.prop{display:flex;flex-direction:column;gap:3px;font-size:13px;min-width:0}
+.prop small{font-size:11.5px;color:var(--fg-3)}
+.prop span{display:flex;align-items:center;gap:7px;min-width:0}
+.i-main h1{font-size:21px;font-weight:600;letter-spacing:-.012em;line-height:1.35;text-wrap:balance}
+.act-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.status{display:flex;align-items:center;gap:10px;padding:10px 13px;border-radius:9px;border:1px solid var(--line);background:var(--soft);flex-wrap:wrap}
+.status.you{border-color:color-mix(in srgb,var(--accent) 38%,var(--line));background:var(--t-you)}
+.status p{flex:1;min-width:180px;font-weight:500;font-size:13.5px}
+.steps{display:flex;gap:0;list-style:none;padding:0;overflow-x:auto}
+.steps li{flex:1 0 auto;display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--fg-3);white-space:nowrap}
+.steps li::after{content:"";flex:1;min-width:14px;height:1.5px;background:var(--line-2);margin:0 10px}
+.steps li:last-child{flex:0 0 auto}
+.steps li:last-child::after{display:none}
+.steps li.done{color:var(--fg-2)}
+.steps li.cur{color:var(--fg);font-weight:600}
+.steps li.done::after{background:var(--st-done)}
+.tabs{display:flex;gap:20px;border-bottom:1px solid var(--line)}
+.tabs button{height:36px;color:var(--fg-3);font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.tabs button:hover{color:var(--fg)}
+.tabs button[aria-selected="true"]{color:var(--fg);border-color:var(--fg)}
+.tabs .c{font-size:11.5px;color:var(--fg-3)}
+.ov{display:flex;flex-direction:column;gap:24px}
+.tl{display:flex;flex-direction:column;list-style:none;padding:0}
+.tl li{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:2px 11px;padding:8px 0;align-items:start}
+.tl li p{font-size:13.5px;line-height:1.55}
+.tl li small{grid-column:2;color:var(--fg-2);font-size:13px;line-height:1.55}
+.tl time{font-size:12px;color:var(--fg-3);white-space:nowrap;padding-top:1px}
+.msgs{display:flex;flex-direction:column;gap:16px}
+.msg{display:grid;grid-template-columns:20px minmax(0,1fr);gap:3px 11px}
+.msg .mh{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:12.5px}
+.msg .mh b{font-weight:600;font-size:13px}
+.msg .mb{grid-column:2;font-size:14px;line-height:1.7;overflow-wrap:anywhere}
+.msg .mh span{color:var(--fg-3)}
+.composer{display:flex;flex-direction:column;gap:8px;padding-top:4px}
+.composer textarea{width:100%;border:1px solid var(--line-2);border-radius:8px;background:var(--panel);padding:9px 11px;font-size:14px;line-height:1.6;outline:0;resize:vertical}
+.composer textarea:focus{border-color:var(--accent)}
+select.sel{height:30px;border:1px solid var(--line-2);border-radius:7px;background:var(--panel);padding:0 8px}
+
+/* Settings */
+.set{max-width:760px;margin:0 auto;padding:20px 32px 56px;display:flex;flex-direction:column;gap:20px}
+.set h2{font-size:17px;font-weight:600}
+.srow{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--line);min-width:0}
+.srow:first-child{border-top:0}
+.srow .sl{flex:1;min-width:0}
+.srow .sl b{font-weight:500;font-size:13.5px;display:block;overflow-wrap:anywhere}
+.srow .sl small{color:var(--fg-2);font-size:12.5px;line-height:1.55;display:block}
+.sw{width:36px;height:20px;border-radius:10px;background:var(--line-2);position:relative;flex:none;transition:background .12s}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .12s}
+.sw[aria-checked="true"]{background:var(--accent)}
+.sw[aria-checked="true"]::after{transform:translateX(16px)}
+
+/* Modals, palette, popovers, demo */
+.layer{position:fixed;inset:0;z-index:50;display:grid;place-items:start center;padding:10vh 16px 16px;background:var(--scrim)}
+.dlg{width:min(540px,100%);background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;max-height:80vh}
+.dlg-h{display:flex;align-items:center;gap:8px;padding:14px 12px 8px 18px}
+.dlg-h h2{font-size:15px;font-weight:600;flex:1}
+.dlg-b{padding:4px 18px 16px;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.dlg-f{display:flex;justify-content:flex-end;gap:8px;padding:11px 18px;border-top:1px solid var(--line)}
+.field{display:flex;flex-direction:column;gap:5px}
+.field span{font-size:12.5px;color:var(--fg-2);font-weight:500}
+.field input,.field textarea,.field select{border:1px solid var(--line-2);border-radius:8px;background:var(--panel);padding:8px 11px;font-size:13.5px;outline:0;width:100%;resize:vertical;line-height:1.55}
+.field input:focus,.field textarea:focus,.field select:focus{border-color:var(--accent)}
+.pal{width:min(620px,100%)}
+.pal-in{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line);color:var(--fg-3)}
+.pal-in input{flex:1;border:0;outline:0;background:none;font-size:15px;color:var(--fg);min-width:0}
+.pal-l{overflow:auto;padding:6px;max-height:60vh}
+.pal-i{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:4px 10px;border-radius:7px}
+.pal-i[aria-selected="true"]{background:var(--hover)}
+.pop{position:fixed;z-index:60;min-width:210px;max-width:280px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:5px}
+.pop button,.pop a{display:flex;align-items:center;gap:9px;width:100%;min-height:32px;padding:4px 9px;border-radius:7px;font-size:13px}
+.pop button:hover,.pop a:hover{background:var(--hover)}
+.pop hr{border:0;border-top:1px solid var(--line);margin:5px 0}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:70;background:var(--fg);color:var(--panel);padding:9px 16px;border-radius:9px;font-size:13px;box-shadow:var(--shadow);max-width:calc(100% - 32px)}
+.keys{display:grid;grid-template-columns:max-content 1fr;gap:9px 18px;font-size:13.5px;align-items:center}
+.demo{position:fixed;right:14px;bottom:12px;z-index:40;width:252px;border:1px dashed var(--line-2);border-radius:10px;background:var(--panel);box-shadow:var(--shadow);font-size:12.5px;overflow:hidden}
+.demo summary{display:flex;align-items:center;gap:7px;padding:7px 11px;cursor:pointer;list-style:none;color:var(--fg-2);font-weight:500}
+.demo summary::-webkit-details-marker{display:none}
+.demo:not([open]){width:auto;box-shadow:none;opacity:.85}
+.demo:not([open]):hover{opacity:1}
+.demo .db{display:flex;flex-direction:column;gap:5px;padding:2px 9px 10px;max-height:60vh;overflow:auto}
+.demo .db .btn{justify-content:flex-start;width:100%;height:28px;font-size:12.5px}
+.demo .db .seg{align-self:flex-start}
+.live{width:7px;height:7px;border-radius:50%;background:var(--st-done);flex:none;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="layer"></div>
+<div id="live" class="sr" role="status" aria-live="polite"></div>
+<script>
+'use strict';
+const BOOT = Date.now(), BASE = Date.parse('2026-11-30T15:30:00+08:00');
+const now = () => BASE + (Date.now() - BOOT);
+const M = 6e4, H = 36e5, D = 864e5, at = d => BASE + d;
+const keep = {
+  get(k, d) { try { const v = localStorage.getItem('adr4.' + k); return v === null ? d : v; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('adr4.' + k, v); } catch {} }
+};
+
+const A = {
+  you: { n: { zh: '你', en: 'You' }, ini: { zh: '你', en: 'Y' }, role: 'human' },
+  lead: { n: 'Claude Lead', ini: 'CL', role: 'lead', h: 'Claude Code' },
+  pm: { n: 'Claude PM', ini: 'PM', role: 'pm', h: 'Claude Code' },
+  cx: { n: 'Codex Dev', ini: 'CX', role: 'worker', h: 'Codex' },
+  ds: { n: 'DSH Dev', ini: 'DS', role: 'worker', h: 'DSH' },
+  qc: { n: 'Codex QA', ini: 'QC', role: 'qa', h: 'Codex' },
+  qd: { n: 'DSH QA', ini: 'QD', role: 'qa', h: 'DSH' },
+  sys: { n: { zh: '服务', en: 'Service' }, ini: 'SV', role: 'service' }
+};
+const ROLE = { human: ['所有者', 'Owner'], lead: ['负责人', 'Lead'], pm: ['PM', 'PM'], worker: ['开发', 'Developer'], qa: ['独立测试', 'Independent QA'], service: ['服务', 'Service'] };
+
+const c = (zh, en) => ({ zh, en });
+
+const WS = {
+  ag: { id: 'ag', n: c('AgileDev', 'AgileDev'), prefix: 'DEV', dir: 'D:\\Workspaces\\agiledev-demo', repo: 'acme-studio/agiledev-demo', seq: 24 },
+  rpt: { id: 'rpt', n: c('报表演示', 'Reports demo'), prefix: 'RPT', dir: 'D:\\Workspaces\\reports-demo', repo: 'acme-studio/reports-demo', seq: 9 },
+  mob: { id: 'mob', n: c('移动端', 'Mobile app'), prefix: 'MOB', dir: 'D:\\Workspaces\\mobile-app', repo: null, seq: 5 }
+};
+
+/* Sample data: invented content across three workspaces (8 + 3 + 2 requirements). */
+const I = [
+  /* Workspace 1: AgileDev — 8 requirements across design review, dev, QA, acceptance, rework, held, abandoned, done */
+  { k: 'DEV-0001', ws: 'ag', tt: c('夜间批量巡检计划', 'Nightly batch check schedule'), st: 'NOT_STARTED', lead: 'lead', design: 'd_dev1', up: at(-45 * M),
+    desc: c('在夜间空闲时段自动跑完耗时较长的全量回归，早上打开电脑就能直接看结果摘要。', 'Run long full-regression checks automatically overnight so a concise summary is ready in the morning.'), crit: [] },
+
+  { k: 'DEV-0002', ws: 'ag', tt: c('本地制品缓存清理', 'Local artifact cache pruning'), st: 'IN_PROGRESS', lead: 'lead', design: 'd_dev2', up: at(-4 * M),
+    desc: c('限制历史快照占用的磁盘空间，自动清理过期缓存，同时保护正在查看或校验的快照。', 'Cap disk usage of historical snapshots, prune expired cache entries, and protect snapshots currently in use.'),
+    crit: [c('保留最近 7 天内的全部快照', 'Keep all snapshots from the last 7 days'), c('正在读取的快照绝不被清理', 'Snapshots being read are never deleted'), c('清理前生成可恢复清单', 'Write a manifest before pruning so items can be traced')] },
+  { k: 'DEV-0003', ws: 'ag', p: 'DEV-0002', type: 'Feature', tt: c('按空间上限标记冷数据 → 保留最近七天快照', 'Mark cold snapshots → keep the last 7 days'), st: 'DONE', as: 'cx', qa: 'qd', lead: 'lead', cand: 'c_dev3', up: at(-2 * D),
+    desc: c('扫描快照目录并筛选超过七天的冷快照。', 'Scan snapshot folders and mark entries older than seven days.'), crit: [c('保留最近 7 天内的全部快照', 'Keep all snapshots from the last 7 days')] },
+  { k: 'DEV-0004', ws: 'ag', p: 'DEV-0002', type: 'Feature', tt: c('并发读取时跳过清理 → 不中断正在打开的文件', 'Skip active files → never interrupt concurrent reads'), st: 'QA_TEST', as: 'cx', qa: 'qd', lead: 'lead', run: 'r_qa4', cand: 'c_dev4', up: at(-6 * M),
+    desc: c('清理任务遇到文件锁或活跃会话时自动跳过。', 'Skip locked or active snapshot directories during pruning.'), crit: [c('正在读取的快照绝不被清理', 'Snapshots being read are never deleted')] },
+  { k: 'DEV-0005', ws: 'ag', p: 'DEV-0002', type: 'Feature', tt: c('清理前生成清单 → 误删记录可随时核查', 'Write a manifest before pruning → audit removed items'), st: 'USER_ACCEPTANCE', as: 'ds', qa: 'qc', lead: 'lead', cand: 'c_dev5', ready: at(-52 * M), up: at(-52 * M),
+    desc: c('每次清理在同一事务内写入清单，记录被移除路径、体积与原因。', 'Record removed paths, sizes, and reasons in a manifest within the same transaction.'),
+    crit: [c('清理前生成可恢复清单', 'Write a manifest before pruning so items can be traced'), c('空间不足 2 GB 时提前告警', 'Warn when free disk space drops below 2 GB'), c('清理记录重启后仍可查阅', 'Pruning records survive service restarts')] },
+  { k: 'DEV-0006', ws: 'ag', p: 'DEV-0002', type: 'Fix', tt: c('空目录一并回收 → 不残留多层空文件夹', 'Remove empty directories → leave no orphan folders'), st: 'LEAD_REJECTED', sg: 'PRE_QA', as: 'ds', qa: 'qc', lead: 'lead', rw: 1, cand: 'c_dev6', up: at(-28 * M),
+    desc: c('快照文件删完后自底向上移除空目录。', 'Remove empty parent folders bottom-up after snapshot files are deleted.'), crit: [c('清理前生成可恢复清单', 'Write a manifest before pruning so items can be traced')],
+    rej: { stage: 'PRE_QA', by: 'lead', at: at(-28 * M), x: c('符号链接目录边界没有单独测试，请补上防越界用例后再交。', 'Directory boundary checks around symlinks are not tested yet; add boundary cases and resubmit.') } },
+
+  { k: 'DEV-0007', ws: 'ag', tt: c('运行日志脱敏导出', 'Redacted run log export'), st: 'IN_PROGRESS', lead: 'lead', design: 'd_dev7', up: at(-12 * M),
+    desc: c('支持把单次运行的终端输出打包导出用于排障，并自动擦除口令、令牌和本地私密路径。', 'Export terminal logs for troubleshooting while automatically scrubbing tokens, secrets, and private paths.'),
+    crit: [c('环境变量中的令牌全部替换为占位符', 'All tokens in environment variables are masked'), c('单个归档包不超过 20 MB', 'Each exported archive stays under 20 MB'), c('本地留存导出记录', 'Exports are logged locally')] },
+  { k: 'DEV-0008', ws: 'ag', p: 'DEV-0007', type: 'Feature', tt: c('过滤环境变量口令 → 导出包不含密钥', 'Mask environment secrets → no credentials in archives'), st: 'IN_PROGRESS', as: 'ds', qa: 'qc', lead: 'lead', run: 'r_dev8', up: at(-12 * M),
+    desc: c('匹配常见密钥前缀与已登记凭据值并做不可逆遮盖。', 'Match known credential patterns and registered token values and mask them irreversibly.'), crit: [c('环境变量中的令牌全部替换为占位符', 'All tokens in environment variables are masked')] },
+  { k: 'DEV-0009', ws: 'ag', p: 'DEV-0007', type: 'Feature', tt: c('压缩超长终端输出 → 单包控制在 20 MB 内', 'Compress long console logs → keep archives under 20 MB'), st: 'IN_PROGRESS', as: 'cx', qa: 'qd', lead: 'lead', run: 'r_unc9', up: at(-19 * M),
+    desc: c('超过阈值时按分段压缩并保留首尾关键上下文。', 'Compress large logs in chunks while keeping head and tail context.'), crit: [c('单个归档包不超过 20 MB', 'Each exported archive stays under 20 MB')] },
+  { k: 'DEV-0010', ws: 'ag', p: 'DEV-0007', type: 'Research', tt: c('对接外部对象存储 → 自动上传归档包', 'External object storage → upload archives automatically'), st: 'ABANDONED', scope: 'PENDING', lead: 'lead', up: at(-3 * H),
+    desc: c('调研三家云对象存储的直传接口与鉴权方式。', 'Compare direct upload APIs and auth models across three cloud storage providers.'), crit: [c('本地留存导出记录', 'Exports are logged locally')],
+    abandon: { by: 'pm', at: at(-3 * H), x: c('产品定位为纯本地运行，直接导出到本地文件夹即可，无需上传云端。', 'The product runs locally by design; saving to a local folder is sufficient without cloud uploads.') } },
+  { k: 'DEV-0011', ws: 'ag', p: 'DEV-0007', type: 'Feature', tt: c('本地保留导出记录 → 随时核对谁导出了日志', 'Keep a local export log → see who exported what'), st: 'NOT_STARTED', lead: 'lead', bl: ['ASSIGNEE_REQUIRED'], up: at(-6 * H),
+    desc: c('每次导出写入本地审计表，包含时间、范围和文件摘要。', 'Write a local audit entry with timestamp, scope, and file digest on every export.'), crit: [c('本地留存导出记录', 'Exports are logged locally')] },
+
+  { k: 'DEV-0012', ws: 'ag', tt: c('快捷键与断线提示面板', 'Shortcut sheet and offline banner'), st: 'IN_PROGRESS', lead: 'lead', design: 'd_dev12', up: at(-38 * M),
+    desc: c('整理全局键盘操作一览表，并在本地服务重启或断网时清晰提示而不丢失已填内容。', 'Provide a keyboard shortcut cheat sheet and keep typed input safe whenever the service disconnects.'),
+    crit: [c('断线期间保留已输入文字', 'Typed text stays intact while offline'), c('按问号键打开快捷键表', 'Pressing ? opens the shortcut list'), c('搜索面板默认展示最近五项', 'Search pins the five most recent items')] },
+  { k: 'DEV-0013', ws: 'ag', p: 'DEV-0012', type: 'Feature', tt: c('断网时保留已输入文字 → 重连后直接继续', 'Keep typed text while offline → continue on reconnect'), st: 'USER_ACCEPTANCE', accepted: at(-70 * M), as: 'cx', qa: 'qd', lead: 'lead', cand: 'c_dev13', bl: ['PROVIDER_UNAVAILABLE'], up: at(-70 * M),
+    desc: c('服务不可达时禁用提交按钮但保留全部草稿。', 'Disable submit while unreachable without clearing any draft fields.'), crit: [c('断线期间保留已输入文字', 'Typed text stays intact while offline')] },
+  { k: 'DEV-0014', ws: 'ag', p: 'DEV-0012', type: 'Feature', tt: c('快捷键一览表 → 按问号随时查看', 'Shortcut cheat sheet → press ? anywhere'), st: 'LEAD_REVIEW', sg: 'FINAL', as: 'ds', qa: 'qc', lead: 'lead', cand: 'c_dev14', up: at(-48 * M),
+    desc: c('集中展示树导航、搜索和审批快捷键。', 'List tree navigation, search, and decision shortcuts in one modal.'), crit: [c('按问号键打开快捷键表', 'Pressing ? opens the shortcut list')] },
+  { k: 'DEV-0015', ws: 'ag', p: 'DEV-0012', type: 'Docs', tt: c('搜索最近记录 → 置顶刚看过的五项', 'Recent items in search → pin the last five opened'), st: 'LEAD_REVIEW', sg: 'PRE_QA', as: 'ds', qa: 'qc', lead: 'lead', cand: 'c_dev15', up: at(-32 * M),
+    desc: c('空关键词打开搜索框时优先列出刚访问过的事项。', 'Show the five most recently visited issues when Ctrl+K opens with an empty query.'), crit: [c('搜索面板默认展示最近五项', 'Search pins the five most recent items')] },
+
+  { k: 'DEV-0016', ws: 'ag', tt: c('多屏窗口位置记忆', 'Remember window placement across monitors'), st: 'NOT_STARTED', lead: 'lead', design: 'd_dev16', up: at(-22 * M),
+    desc: c('记住桌面端上次关闭时所在的显示器与窗口尺寸，拔掉外接屏时自动回到主屏可见区域。', 'Restore window size and monitor on launch, falling back cleanly to the primary screen when unplugged.'), crit: [] },
+
+  { k: 'DEV-0017', ws: 'ag', tt: c('团队周报摘要卡片', 'Weekly digest summary card'), st: 'ON_HOLD', prevSt: 'IN_PROGRESS', lead: 'lead', design: 'd_dev17', up: at(-1 * D),
+    desc: c('按周汇总完成的需求、退回次数和遗留问题。', 'Summarize completed requirements, rework counts, and open problems by week.'),
+    crit: [c('按自然周统计完成数量', 'Count completions by calendar week'), c('支持复制纯文本周报', 'Copy plain-text summary in one click')],
+    hold: { by: 'you', at: at(-1 * D), x: c('先把缓存清理和日志脱敏两个需求做完，周报下周再恢复。', 'Finish cache pruning and log export first; resume the weekly digest next week.') } },
+  { k: 'DEV-0018', ws: 'ag', p: 'DEV-0017', type: 'Feature', tt: c('按周聚合完成事项 → 生成统计数字', 'Aggregate weekly completions → compute summary counts'), st: 'DONE', as: 'cx', qa: 'qd', lead: 'lead', up: at(-3 * D),
+    desc: c('按周一零点切分自然周并统计已完成事项。', 'Slice weeks from Monday 00:00 and count completed items.'), crit: [c('按自然周统计完成数量', 'Count completions by calendar week')] },
+  { k: 'DEV-0019', ws: 'ag', p: 'DEV-0017', type: 'Feature', tt: c('复制纯文本摘要 → 直接粘贴到周会纪要', 'Copy plain-text digest → paste into meeting notes'), st: 'NOT_STARTED', as: 'ds', qa: 'qc', lead: 'lead', up: at(-1 * D),
+    desc: c('生成无格式 Markdown 列表并复制到剪贴板。', 'Format a clean Markdown list and copy it to the clipboard.'), crit: [c('支持复制纯文本周报', 'Copy plain-text summary in one click')] },
+
+  { k: 'DEV-0020', ws: 'ag', tt: c('语音播报运行状态', 'Spoken status announcements'), st: 'ABANDONED', lead: 'lead', up: at(-4 * D),
+    desc: c('运行结束或遇到阻塞时用系统语音朗读提示。', 'Read run completion and blocker alerts aloud using system speech synthesis.'), crit: [],
+    abandon: { by: 'you', at: at(-4 * D), x: c('安静办公环境下语音播报容易打扰他人，保留任务栏闪烁提醒即可。', 'Spoken alerts are disruptive in quiet offices; taskbar flashing is enough.') } },
+
+  { k: 'DEV-0021', ws: 'ag', tt: c('本地时间与相对时间显示', 'Local and relative timestamps'), st: 'DONE', lead: 'lead', design: 'd_dev21', up: at(-6 * D),
+    desc: c('列表和卡片默认展示“几分钟前”，悬停可看完整本地日期时间。', 'Show relative ages like "12 min ago" with exact local timestamps in Audit details.'), crit: [c('相对时间每分钟自动刷新', 'Relative times refresh cleanly')] },
+  { k: 'DEV-0022', ws: 'ag', p: 'DEV-0021', type: 'Feature', tt: c('统一相对时间格式 → 中英文切换一致', 'Unified relative age format → consistent in Chinese and English'), st: 'DONE', as: 'cx', qa: 'qd', lead: 'lead', up: at(-6 * D),
+    desc: c('封装中英文时间差显示函数。', 'Format relative durations consistently across both languages.'), crit: [c('相对时间每分钟自动刷新', 'Relative times refresh cleanly')] },
+  { k: 'DEV-0023', ws: 'ag', p: 'DEV-0021', type: 'Test', tt: c('跨时区与夏令时回归测试 → 不出现负数分钟', 'Time-zone and DST checks → never show negative minutes'), st: 'DONE', as: 'ds', qa: 'qc', lead: 'lead', up: at(-6 * D),
+    desc: c('覆盖时钟回拨和跨日边界。', 'Cover clock skew and midnight boundaries.'), crit: [c('相对时间每分钟自动刷新', 'Relative times refresh cleanly')] },
+
+  /* Workspace 2: Reports demo — 3 requirements */
+  { k: 'RPT-0001', ws: 'rpt', tt: c('月度营收对比图表', 'Monthly revenue comparison chart'), st: 'IN_PROGRESS', lead: 'lead', design: 'd_rpt1', up: at(-9 * M),
+    desc: c('在管理看板展示本年与去年同期的月度营收柱状对比，并支持按大区筛选。', 'Compare monthly revenue year-over-year in a bar chart with region filtering.'),
+    crit: [c('支持本年与去年同期并排对比', 'Show current year and prior year side by side'), c('切换大区在 300 毫秒内重绘', 'Switching regions redraws within 300 ms'), c('空数据月份显示为零而非断档', 'Months without records render as zero rather than gaps')] },
+  { k: 'RPT-0002', ws: 'rpt', p: 'RPT-0001', type: 'Feature', tt: c('按月汇总接口 → 补齐无记录月份为零', 'Monthly aggregation query → fill missing months with zero'), st: 'DONE', as: 'cx', qa: 'qd', lead: 'lead', up: at(-1 * D),
+    desc: c('生成连续十二个月份序列并左连接订单汇总。', 'Generate all 12 month buckets so empty months return zero.'), crit: [c('空数据月份显示为零而非断档', 'Months without records render as zero rather than gaps')] },
+  { k: 'RPT-0003', ws: 'rpt', p: 'RPT-0001', type: 'Feature', tt: c('双柱状图组件 → 悬停展示同比增幅', 'Paired bar chart → show year-over-year delta on hover'), st: 'IN_PROGRESS', as: 'ds', qa: 'qc', lead: 'lead', run: 'r_rpt3', up: at(-9 * M),
+    desc: c('渲染本年与去年双柱，并在提示框内计算百分比变化。', 'Render paired bars and compute percentage delta in the tooltip.'), crit: [c('支持本年与去年同期并排对比', 'Show current year and prior year side by side')] },
+  { k: 'RPT-0004', ws: 'rpt', p: 'RPT-0001', type: 'Feature', tt: c('大区切换缓存 → 300 毫秒内完成重绘', 'Region filter cache → redraw within 300 ms'), st: 'NOT_STARTED', as: 'cx', qa: 'qd', lead: 'lead', up: at(-3 * H),
+    desc: c('缓存最近切换过的大区结果，避免重复查询。', 'Cache recently viewed region slices to avoid redundant queries.'), crit: [c('切换大区在 300 毫秒内重绘', 'Switching regions redraws within 300 ms')] },
+
+  { k: 'RPT-0005', ws: 'rpt', tt: c('按部门导出明细表', 'Department breakdown CSV export'), st: 'NOT_STARTED', lead: 'lead', design: 'd_rpt5', up: at(-2 * H),
+    desc: c('财务按月下载各部门费用明细 CSV，带 UTF-8 BOM 以便表格软件直接打开不乱码。', 'Download monthly department expense CSV files with UTF-8 BOM so spreadsheets open them cleanly.'),
+    crit: [c('导出文件带 UTF-8 BOM 头', 'Exported CSV includes UTF-8 BOM'), c('金额保留两位小数且与汇总一致', 'Amounts keep two decimals and match the total')] },
+
+  { k: 'RPT-0006', ws: 'rpt', tt: c('财务数字千分位对齐', 'Tabular currency alignment'), st: 'DONE', lead: 'lead', design: 'd_rpt6', up: at(-5 * D),
+    desc: c('所有报表金额列统一使用等宽数字并右对齐。', 'Right-align currency columns with tabular numerals across all tables.'), crit: [c('正负金额小数点纵向对齐', 'Decimal points align vertically across positive and negative rows')] },
+  { k: 'RPT-0007', ws: 'rpt', p: 'RPT-0006', type: 'Feature', tt: c('金额格式化工具 → 千分位与负号统一', 'Currency formatter → consistent thousands separators'), st: 'DONE', as: 'cx', qa: 'qd', lead: 'lead', up: at(-5 * D),
+    desc: c('统一处理零值、负数和两位小数。', 'Format zero, negative values, and two decimal places uniformly.'), crit: [c('正负金额小数点纵向对齐', 'Decimal points align vertically across positive and negative rows')] },
+  { k: 'RPT-0008', ws: 'rpt', p: 'RPT-0006', type: 'Feature', tt: c('表格列样式改造 → 启用等宽数字特性', 'Table column styling → enable tabular-nums'), st: 'DONE', as: 'ds', qa: 'qc', lead: 'lead', up: at(-5 * D),
+    desc: c('为金额与百分比列加上右对齐和等宽数字样式。', 'Apply right alignment and font-variant-numeric: tabular-nums.'), crit: [c('正负金额小数点纵向对齐', 'Decimal points align vertically across positive and negative rows')] },
+
+  /* Workspace 3: Mobile app — 2 requirements, 1 waiting for the owner */
+  { k: 'MOB-0001', ws: 'mob', tt: c('离线打卡队列同步', 'Offline check-in queue sync'), st: 'USER_ACCEPTANCE', lead: 'lead', as: 'ds', qa: 'qc', design: 'd_mob1', cand: 'c_mob1', ready: at(-3 * H), up: at(-3 * H), artifact: true,
+    desc: c('外勤人员在地下车库或无网环境打卡时先存入手机本地队列，恢复网络后按原时间戳自动补交。', 'Store check-ins locally when underground or offline, and sync them with their original timestamps once back online.'),
+    crit: [c('无网打卡 1 秒内保存并给出已暂存提示', 'Offline check-in saves within 1 second with a queued badge'), c('恢复网络后自动按顺序补交且不重复', 'Reconnect syncs queued records in order without duplicates')] },
+  { k: 'MOB-0002', ws: 'mob', p: 'MOB-0001', type: 'Feature', tt: c('本地加密暂存队列 → 断网关闭应用也不丢记录', 'Local queue persistence → records survive app restarts'), st: 'DONE', as: 'ds', qa: 'qc', lead: 'lead', up: at(-1 * D), artifact: true,
+    desc: c('将离线打卡写入本地持久化存储并展示待同步角标。', 'Persist offline check-ins locally and show a pending-sync badge.'), crit: [c('无网打卡 1 秒内保存并给出已暂存提示', 'Offline check-in saves within 1 second with a queued badge')] },
+  { k: 'MOB-0003', ws: 'mob', p: 'MOB-0001', type: 'Feature', tt: c('幂等重放同步 → 网络抖动不产生重复打卡', 'Idempotent replay → flaky networks never duplicate check-ins'), st: 'DONE', as: 'cx', qa: 'qd', lead: 'lead', up: at(-1 * D), artifact: true,
+    desc: c('每条打卡带客户端唯一键，服务端去重落库。', 'Attach a client idempotency key per check-in so retries never duplicate.'), crit: [c('恢复网络后自动按顺序补交且不重复', 'Reconnect syncs queued records in order without duplicates')] },
+
+  { k: 'MOB-0004', ws: 'mob', tt: c('弱网图片渐进加载', 'Low-bandwidth progressive images'), st: 'NOT_STARTED', lead: 'lead', up: at(-5 * H), artifact: true,
+    desc: c('移动网络较慢时先展示轻量缩略轮廓，点开大图再按需加载原图。', 'Show lightweight blurred placeholders on slow connections and fetch full-resolution photos only on tap.'), crit: [] }
+];
+const by = Object.fromEntries(I.map(i => [i.k, i]));
+
+const d1v3 = c(`## 要解决的问题
+全量回归跑一次要 25 分钟，白天跑会占住测试名额。大家希望晚上自动跑完，第二天早上直接看结果。
+
+## 做法
+1. 默认每晚 02:00 检查当天是否有新提交；没有新提交就不空跑。
+2. 遇到仍在进行的开发运行，顺延 30 分钟再试，绝不强行打断。
+3. 早上打开应用时，如果昨晚有失败用例，在工作区摘要里直接列出失败项。
+
+## 不做
+- 不发短信或邮件骚扰，只在应用内展示结果。
+- 不自动合并或自动关闭任何需求。
+
+## 风险与处理
+| 风险 | 处理 |
+| --- | --- |
+| 电脑夜间进入休眠 | 错过的计划在下次唤醒时提示“昨晚休眠未执行，可手动补跑”，不静默假装跑过 |
+| 测试进程卡死 | 单个检查限时 15 分钟，超时自动终止并记为超时失败 |`, `## Problem
+Full regression takes 25 minutes and ties up test slots during the day. Run it overnight so results are waiting in the morning.
+
+## Approach
+1. At 02:00 each night, check whether new commits arrived that day; skip if nothing changed.
+2. If a development run is still active, wait 30 minutes rather than interrupting it.
+3. When the app opens in the morning, surface any overnight failures directly on the workspace summary.
+
+## Not included
+- No SMS or email alerts; results stay inside the app.
+- Never auto-merge or auto-close requirements.
+
+## Risks
+| Risk | Handling |
+| --- | --- |
+| Machine sleeps overnight | Missed runs state "Skipped while asleep; run now if needed" instead of pretending they passed |
+| Hung test process | Each check times out at 15 minutes and records a timeout failure |`);
+
+const d1v2 = c(`## 要解决的问题
+全量回归跑一次要 25 分钟，白天跑会占住测试名额。大家希望晚上自动跑完，第二天早上直接看结果。
+
+## 做法
+1. 每晚 02:00 固定跑一次全量回归，不管当天有没有改动。
+2. 到点时如果还有开发运行，先停止旧运行再开始巡检。
+3. 跑完后自动给所有人发邮件汇总。
+
+## 不做
+- 不自动合并或自动关闭任何需求。
+
+## 风险与处理
+| 风险 | 处理 |
+| --- | --- |
+| 电脑夜间进入休眠 | 阻止系统夜间休眠 |
+| 测试进程卡死 | 单个检查限时 15 分钟，超时自动终止并记为超时失败 |`, `## Problem
+Full regression takes 25 minutes and ties up test slots during the day. Run it overnight so results are waiting in the morning.
+
+## Approach
+1. Run full regression every night at 02:00 whether or not anything changed.
+2. Stop any active development run at 02:00 before starting the check.
+3. Send an email summary to everyone afterwards.
+
+## Not included
+- Never auto-merge or auto-close requirements.
+
+## Risks
+| Risk | Handling |
+| --- | --- |
+| Machine sleeps overnight | Prevent the OS from sleeping |
+| Hung test process | Each check times out at 15 minutes and records a timeout failure |`);
+
+const d1v4 = c(d1v3.zh.replace('默认每晚 02:00', '默认每晚 02:30（可在设置里改时间）'), d1v3.en.replace('At 02:00 each night', 'At 02:30 each night (configurable in Settings)'));
+const d1crit = [
+  c('当天无新改动时自动跳过空跑', 'Skip overnight runs when nothing changed that day'),
+  c('不打断正在进行的开发运行', 'Never interrupt an active development run'),
+  c('因休眠错过时明确说明原因', 'State clearly when a scheduled run was skipped due to sleep'),
+  c('不发送邮件或外部通知', 'Send no emails or external alerts')
+];
+
+const DES = {
+  d_dev1: [
+    { st: 'IN_REVIEW', by: 'lead', at: at(-45 * M), body: d1v3, crit: d1crit },
+    { st: 'CHANGES_REQUESTED', by: 'lead', at: at(-1 * D - 2 * H), body: d1v2, crit: d1crit, dec: { by: 'you', at: at(-1 * D), x: c('没改动就别空跑，也不要阻止电脑休眠或发邮件，更不能停掉正在跑的开发任务。', 'Skip nights with no changes, do not block OS sleep or send emails, and never stop an active dev run.') } }
+  ],
+  d_dev2: [{ st: 'APPROVED', by: 'lead', at: at(-8 * D), body: c('## 做法\n按最后访问时间筛选超过 7 天的快照目录，跳过带读锁的快照，先落盘清理清单再删除文件。', '## Approach\nSelect snapshots older than 7 days, skip any directory with an active reader lock, and commit the manifest before unlinking files.') }],
+  d_dev7: [{ st: 'APPROVED', by: 'lead', at: at(-5 * D), body: c('## 做法\n流式扫描日志行，遮盖已登记凭据与常见令牌格式，分块压缩后写入本地导出目录。', '## Approach\nScan log lines as a stream, redact registered credentials and token patterns, and compress chunks into a local archive.') }],
+  d_dev12: [{ st: 'APPROVED', by: 'lead', at: at(-6 * D), body: c('## 做法\n将输入草稿保存在内存状态映射中，断网只锁住提交动作，恢复连接后原地继续。', '## Approach\nHold form drafts in state while offline; disable network mutations only and resume seamlessly on reconnect.') }],
+  d_dev16: [{ st: 'DRAFT', by: 'lead', at: at(-30 * M), body: c('## 草稿\n启动时校验上次保存的显示器坐标是否仍在当前桌面矩形内；多外接屏切换策略等你确认。', '## Draft\nVerify saved bounds against connected displays on launch; multi-monitor fallback awaits your answer.') }],
+  d_dev17: [{ st: 'APPROVED', by: 'lead', at: at(-9 * D), body: c('## 做法\n按周一至周日汇总完成记录，生成一页摘要并提供纯文本复制。', '## Approach\nGroup completions Monday through Sunday into a concise card with one-click plain-text copy.') }],
+  d_dev21: [{ st: 'APPROVED', by: 'lead', at: at(-15 * D), body: c('## 做法\n统一使用相对时间展示，审计详情内保留精确时间戳。', '## Approach\nDisplay relative durations in surfaces while keeping exact timestamps in Audit details.') }],
+  d_rpt1: [{ st: 'APPROVED', by: 'lead', at: at(-4 * D), body: c('## 做法\n后端返回补齐零值的 12 个月序列，前端缓存大区切片并用双柱图对比。', '## Approach\nReturn zero-filled 12-month series from the query layer and cache region slices on the client.') }],
+  d_rpt5: [{ st: 'APPROVED', by: 'lead', at: at(-2 * H), body: c('## 做法\n按部门聚合月度明细，流式输出带 UTF-8 BOM 的 CSV 文件并校验总额一致。', '## Approach\nAggregate monthly rows by department, stream UTF-8 BOM CSV output, and verify total parity.'), crit: [c('导出文件带 UTF-8 BOM 头', 'Exported CSV includes UTF-8 BOM'), c('金额保留两位小数且与汇总一致', 'Amounts keep two decimals and match the total')] }],
+  d_rpt6: [{ st: 'APPROVED', by: 'lead', at: at(-10 * D), body: c('## 做法\n全局金额单元格启用 `tabular-nums` 与右对齐。', '## Approach\nUse `tabular-nums` and right alignment on all currency columns.') }],
+  d_mob1: [{ st: 'APPROVED', by: 'lead', at: at(-7 * D), body: c('## 做法\n离线打卡先写入本地持久化队列，恢复网络后按客户端唯一键顺序重放。', '## Approach\nWrite offline check-ins to a persistent local queue and replay them in order with idempotency keys.') }]
+};
+
+const CAND = {
+  c_dev5: {
+    by: 'ds', at: at(-4 * H), commit: true, checked: true,
+    sum: c('清理前先在同一事务里写入 JSON 清单，记录每条快照路径、释放字节数和触发原因；磁盘剩余低于 2 GB 时提前弹出温和提示。16 项自测全部通过。', 'Writes a JSON manifest in the same transaction before pruning, recording paths, freed bytes, and reason; warns gently below 2 GB free space. All 16 self-checks pass.'),
+    res: [
+      ['PASS', c('模拟清理 40 个冷快照，清单条目与实际移除文件逐一吻合。', 'Pruned 40 cold snapshots in test; manifest entries matched removed files 1-for-1.')],
+      ['PASS', c('1.99 GB 与 2.00 GB 两个边界均按预期触发或静默。', 'Both 1.99 GB and 2.00 GB thresholds behaved as specified.')],
+      ['PASS', c('重启服务后重新读取历史清单，记录完整无损。', 'Restarted the service and verified all historical manifests remained readable.')]
+    ],
+    rev: [
+      ['PRE_QA', 'lead', at(-3 * H), c('先写清单再删目录的顺序正确，异常中断也能对账。', 'Writing the manifest before unlinking directories is safe even on crash.')],
+      ['FINAL', 'lead', at(-52 * M), c('三条标准均通过。清单时间列在小屏折行属于轻微外观问题，可随下个迭代微调。', 'All three criteria pass. Timestamp wrapping on narrow windows is minor and does not block use.')]
+    ],
+    files: [
+      ['src/cache/prune.ts', 1540, `export async function pruneColdSnapshots(root: string, limitDays = 7) {\n  const targets = await findColdEntries(root, limitDays);\n  const manifest = await writePruneManifest(root, targets);\n  for (const item of targets) {\n    if (await isLocked(item.path)) continue;\n    await removeSnapshotDir(item.path);\n  }\n  return manifest;\n}`],
+      ['src/cache/manifest.ts', 680, `export async function writePruneManifest(root: string, entries: ColdEntry[]) {\n  const record = { createdAt: new Date().toISOString(), count: entries.length, entries };\n  await atomicWriteJson(join(root, 'prune-manifest.json'), record);\n  return record;\n}`],
+      ['tests/prune.test.ts', 1980, `test('records every pruned snapshot before deletion', async () => {\n  const fx = await seedSnapshots({ cold: 4, active: 2 });\n  const m = await pruneColdSnapshots(fx.root, 7);\n  expect(m.count).toBe(4);\n  expect(await exists(fx.activePaths[0])).toBe(true);\n});`]
+    ]
+  },
+  c_mob1: {
+    by: 'ds', at: at(-7 * H), commit: false,
+    sum: c('整合了本地持久化队列与幂等补交逻辑：飞行模式下打卡立即落盘并显示“待同步 1 条”，恢复网络后按原始打卡时间顺序补交，重复重放不产生多余记录。', 'Combines persistent offline queueing with idempotent replay: airplane-mode check-ins save immediately with a queued badge and replay in original order upon reconnect.'),
+    res: [
+      ['PASS', c('飞行模式连续打卡 20 次均在 180 毫秒内保存并提示已暂存。', '20 offline check-ins saved in 180 ms on average with clear queued badges.')],
+      ['PASS', c('弱网丢包率 40% 下反复重连 15 次，服务端零重复记录。', 'Reconnected 15 times under 40% packet loss with zero duplicate records.')]
+    ],
+    rev: [
+      ['PRE_QA', 'lead', at(-6 * H), c('客户端唯一键与队列状态机边界清晰。', 'Client idempotency keys and queue state transitions are clean.')],
+      ['FINAL', 'lead', at(-3 * H), c('两个子单合在一起验证通过，可以整体验收。', 'Both child tasks integrate cleanly; ready for acceptance.')]
+    ],
+    files: [
+      ['mobile/checkin/queue.ts', 2140, `export async function enqueueCheckIn(payload: CheckInInput) {\n  const item = { ...payload, clientKey: randomId(), capturedAt: Date.now() };\n  await storage.append('checkin.queue', item);\n  return item;\n}`],
+      ['mobile/checkin/replay.ts', 1420, `export async function flushQueue(api: Client) {\n  for (const item of await storage.list('checkin.queue')) {\n    await api.post('/checkins', item, { idempotencyKey: item.clientKey });\n    await storage.remove('checkin.queue', item.clientKey);\n  }\n}`],
+      ['mobile/assets/queued-badge.png', 94200, null]
+    ]
+  },
+  c_dev13: {
+    by: 'cx', at: at(-5 * H), commit: true,
+    sum: c('断网时保留表单与评论框中的全部已输入内容，并在恢复连接后自动解除按钮禁用。', 'Keeps all typed form and comment text while disconnected and re-enables actions automatically once back online.'),
+    res: [['PASS', c('输入长段文字后模拟断线重连 10 次，光标与内容均未丢失。', 'Typed text and cursor survived 10 simulated disconnect cycles.')]],
+    rev: [['PRE_QA', 'lead', at(-4 * H), c('实现符合预期。', 'Matches the design.')], ['FINAL', 'lead', at(-80 * M), c('可以验收。', 'Ready for acceptance.')]],
+    files: [['src/ui/draft-guard.ts', 1260, `export function preserveDraftOnOffline(state: DraftMap, key: string, text: string) {\n  state.set(key, text);\n}`]]
+  },
+  c_dev3: { by: 'cx', at: at(-3 * D), commit: true, sum: c('按最后访问时间标记七天前的冷快照。', 'Marks snapshots older than seven days as cold.'), res: [['PASS', c('边界日期计算准确。', 'Boundary timestamps pass.')]], rev: [['PRE_QA', 'lead', at(-3 * D), c('通过。', 'Pass.')], ['FINAL', 'lead', at(-2 * D), c('通过。', 'Pass.')]], files: [['src/cache/cold.ts', 980, 'export function isCold(mtimeMs: number, nowMs: number) {\n  return nowMs - mtimeMs > 7 * 86400_000;\n}']] },
+  c_dev4: { by: 'cx', at: at(-75 * M), commit: true, sum: c('清理前检查读写锁文件，遇到占用立即跳过。', 'Checks reader lock files before pruning and skips active snapshots.'), res: [], rev: [['PRE_QA', 'lead', at(-25 * M), c('锁检查逻辑清晰，请独立测试重点压并发场景。', 'Lock check is clean; QA should stress concurrent reads.')]], files: [['src/cache/lock.ts', 1120, 'export async function isLocked(dir: string) {\n  return fileExists(dir + "/.lock");\n}']] },
+  c_dev6: { by: 'ds', at: at(-65 * M), commit: true, sum: c('自底向上清理空目录。', 'Removes empty parent folders bottom-up.'), res: [], rev: [], files: [['src/cache/rmdir.ts', 890, 'export async function pruneEmptyDirs(dir: string) {\n  // bottom-up walk\n}']] },
+  c_dev14: { by: 'ds', at: at(-2 * H), commit: true, sum: c('汇总全局与树导航快捷键，按 ? 随时呼出。', 'Lists global and tree navigation shortcuts when pressing ?.'), res: [['PASS', c('中英文快捷键说明核对一致。', 'Verified in both Chinese and English.')]], rev: [['PRE_QA', 'lead', at(-95 * M), c('通过。', 'Pass.')]], files: [['src/ui/shortcuts.ts', 1640, 'export const SHORTCUT_GROUPS = ["navigation", "decisions", "tree"];']] },
+  c_dev15: { by: 'ds', at: at(-32 * M), commit: true, sum: c('记录最近访问的五个事项编号并在空搜索时置顶。', 'Stores the five most recent issue keys and pins them on empty Ctrl+K.'), res: [], rev: [], files: [['src/ui/recent.ts', 1080, 'export function pushRecent(list: string[], key: string) {\n  return [key, ...list.filter(x => x !== key)].slice(0, 5);\n}']] }
+};
+
+const RUN = {
+  r_qa4: { id: 'r_qa4', k: 'DEV-0004', kind: 'qa', who: 'qd', st: 'RUNNING', start: at(-6 * M), done: 6, total: 8 },
+  r_dev8: { id: 'r_dev8', k: 'DEV-0008', kind: 'work', who: 'ds', st: 'RUNNING', start: at(-12 * M) },
+  r_unc9: { id: 'r_unc9', k: 'DEV-0009', kind: 'work', who: 'cx', st: 'UNCERTAIN', start: at(-54 * M), last: at(-19 * M), pid: 24180 },
+  r_rpt3: { id: 'r_rpt3', k: 'RPT-0003', kind: 'work', who: 'ds', st: 'RUNNING', start: at(-9 * M) }
+};
+const OLDRUNS = [
+  { k: 'DEV-0005', kind: 'qa', who: 'qc', st: 'SUCCEEDED', start: at(-2 * H), dur: 19 * M },
+  { k: 'DEV-0008', kind: 'consult', who: 'lead', st: 'SUCCEEDED', start: at(-8 * M), dur: 2 * M },
+  { k: 'RPT-0002', kind: 'work', who: 'cx', st: 'SUCCEEDED', start: at(-1 * D), dur: 34 * M },
+  { k: 'DEV-0014', kind: 'work', who: 'cx', st: 'FAILED', start: at(-7 * H), dur: 4 * M, err: 'PROVIDER_FAILED' }
+];
+
+const DEF = [
+  { id: 'DEV-D01', k: 'DEV-0005', st: 'OPEN', origin: 'QA', sev: 'MINOR', by: 'qc', at: at(-90 * M), act: c('清理清单里的路径超长时在窄窗口下折成三行', 'Long snapshot paths wrap onto three lines in narrow windows'), exp: c('路径单行截断并在悬停时显示完整路径', 'Truncate on one line and reveal full path on hover'), rep: c('在 1280 宽窗口打开超过 90 字符的快照路径记录', 'Open a manifest entry with a 90-character path at 1280px width') },
+  { id: 'DEV-D02', k: 'DEV-0005', st: 'PROPOSED', sev: 'MINOR', by: 'lead', at: at(-36 * M), act: c('空清理（0 个过期快照）时也写了一份空清单文件', 'Writes an empty manifest file even when 0 snapshots were pruned'), exp: c('没有清理任何快照时不新增空文件', 'Skip writing a manifest file when 0 snapshots were removed'), rep: c('在全部为新快照的目录执行一次清理', 'Run pruning on a folder where every snapshot is recent') },
+  { id: 'DEV-D03', k: 'DEV-0003', st: 'PROPOSED', sev: 'MAJOR', by: 'qd', at: at(-25 * M), act: c('系统时钟往回拨时，刚创建的快照被误判为超期冷数据', 'Clock skew backwards causes newly created snapshots to look older than 7 days'), exp: c('同时核对快照序号与单调时钟，避免误标新建快照', 'Check monotonic sequence alongside wall clock before marking cold'), rep: c('把系统时间回调 8 天后创建快照并运行冷数据扫描', 'Set clock back 8 days, create a snapshot, then run cold scan') },
+  { id: 'DEV-D04', k: 'DEV-0014', st: 'PROPOSED', sev: 'MINOR', by: 'qc', at: at(-18 * M), act: c('高对比度深色主题下按键边框略淡', 'Keycap borders look slightly faint in high-contrast dark mode'), exp: c('边框对比度清晰可辨', 'Keycap borders remain crisp in dark mode'), rep: c('切换到深色外观并按 ? 打开快捷键面板', 'Switch to dark theme and press ?') }
+];
+
+const MSG = [
+  { id: 'm1', k: 'DEV-0016', kind: 'QUESTION', from: 'lead', to: 'you', at: at(-22 * M), x: c('如果上次关闭时窗口在外接副屏，下次启动时外接屏没插上：是直接居中放到主屏，还是按比例缩小到主屏同一侧？\n\n直接居中更稳妥，不会贴边遮挡任务栏。', 'When the external monitor used last time is unplugged on launch, should the window center on the primary screen or scale proportionally to the same edge?\n\nCentering on the primary screen is simpler and avoids clipping near the taskbar.') },
+  { id: 'm2', k: 'DEV-0008', kind: 'QUESTION', from: 'ds', to: 'lead', at: at(-11 * M), x: c('命令行参数里紧跟在 `--token=` 后面的值也要一并遮盖吗？', 'Should values passed inline via `--token=` in command arguments also be masked?'), wake: 'REPLIED' },
+  { id: 'm3', k: 'DEV-0008', kind: 'REPLY', from: 'lead', to: 'ds', at: at(-9 * M), re: 'm2', x: c('要遮盖，`--token=`、`--api-key=` 和环境变量统一处理。', 'Yes, mask `--token=`, `--api-key=`, and environment variables uniformly.') },
+  { id: 'm4', k: 'RPT-0003', kind: 'NOTE', from: 'pm', to: 'ds', at: at(-7 * M), x: c('去年同期为零时，同比增幅显示“—”即可，不要显示无穷大。', 'When prior-year revenue is zero, show "—" for YoY delta instead of infinity.') }
+];
+
+const HIST = {
+  'DEV-0001': [['you', at(-2 * D), c('创建了需求', 'created the requirement')], ['lead', at(-1 * D - 2 * H), c('提交了设计', 'submitted the design')], ['you', at(-1 * D), c('要求修改设计', 'requested changes'), c('没改动就别空跑，也不要阻止电脑休眠或发邮件，更不能停掉正在跑的开发任务。', 'Skip nights with no changes, do not block OS sleep or send emails, and never stop an active dev run.')], ['lead', at(-45 * M), c('按你的意见改好，再次提交', 'revised the design and submitted again')]],
+  'DEV-0002': [['lead', at(-8 * D), c('提交了设计', 'submitted the design')], ['you', at(-8 * D + H), c('批准了设计', 'approved the design')], ['pm', at(-7 * D), c('拆成 4 个子单', 'planned 4 tasks')]],
+  'DEV-0003': [['cx', at(-3 * D), c('交付', 'delivered')], ['qd', at(-2.5 * D), c('独立测试通过', 'passed independent QA')], ['you', at(-2 * D), c('接受了交付，任务完成', 'accepted the delivery; done')], ['qd', at(-25 * M), c('报告了一个问题', 'reported a problem')]],
+  'DEV-0004': [['cx', at(-75 * M), c('交付，等初审', 'delivered for initial review')], ['lead', at(-25 * M), c('初审通过', 'passed the initial review'), c('锁检查逻辑清晰，请独立测试重点压并发场景。', 'Lock check is clean; QA should stress concurrent reads.')], ['qd', at(-6 * M), c('开始独立测试', 'started independent QA')]],
+  'DEV-0005': [['pm', at(-7 * H), c('指派给 DSH Dev', 'assigned it to DSH Dev')], ['ds', at(-4 * H), c('交付，等初审', 'delivered for initial review')], ['lead', at(-3 * H), c('初审通过', 'passed the initial review')], ['qc', at(-90 * M), c('独立测试通过，记录了 1 个轻微问题', 'passed independent QA with 1 minor problem')], ['lead', at(-52 * M), c('终审通过，交给你验收', 'passed the final review; ready for you')]],
+  'DEV-0006': [['ds', at(-65 * M), c('交付，等初审', 'delivered for initial review')], ['lead', at(-28 * M), c('初审退回', 'returned it at the initial review'), c('符号链接目录边界没有单独测试，请补上防越界用例后再交。', 'Directory boundary checks around symlinks are not tested yet; add boundary cases and resubmit.')]],
+  'DEV-0009': [['pm', at(-56 * M), c('派发给 Codex Dev', 'dispatched it to Codex Dev')], ['sys', at(-19 * M), c('与运行失去联系，停用了它的凭据', 'lost contact with the run and disabled its credential')]],
+  'DEV-0010': [['pm', at(-3 * H), c('放弃了任务', 'abandoned the task'), c('产品定位为纯本地运行，直接导出到本地文件夹即可，无需上传云端。', 'The product runs locally by design; saving to a local folder is sufficient without cloud uploads.')]],
+  'DEV-0013': [['lead', at(-80 * M), c('终审通过，交给你验收', 'passed the final review; ready for you')], ['you', at(-70 * M), c('接受了交付', 'accepted the delivery')], ['sys', at(-65 * M), c('连不上 GitHub，提交还没校验', 'could not reach GitHub; the commit is not verified yet')]],
+  'DEV-0016': [['you', at(-1 * D), c('创建了需求', 'created the requirement')], ['lead', at(-22 * M), c('向你提了一个问题', 'asked you a question')]],
+  'DEV-0017': [['you', at(-1 * D), c('挂起了需求', 'put the requirement on hold'), c('先把缓存清理和日志脱敏两个需求做完，周报下周再恢复。', 'Finish cache pruning and log export first; resume the weekly digest next week.')]],
+  'DEV-0020': [['you', at(-4 * D), c('放弃了需求', 'abandoned the requirement'), c('安静办公环境下语音播报容易打扰他人，保留任务栏闪烁提醒即可。', 'Spoken alerts are disruptive in quiet offices; taskbar flashing is enough.')]],
+  'MOB-0001': [['ds', at(-7 * H), c('提交了整体交付', 'submitted the integrated delivery')], ['qc', at(-5 * H), c('独立测试通过', 'passed independent QA')], ['lead', at(-3 * H), c('终审通过，交给你验收', 'passed the final review; ready for you')]]
+};
+
+const CODES = {
+  ASSIGNEE_REQUIRED: c('等 PM 指派开发', 'Waiting for PM to assign a developer'),
+  PROVIDER_UNAVAILABLE: c('连不上 GitHub，提交还没校验', 'GitHub cannot be reached, so the commit is not verified yet'),
+  SCOPE_REVISION_REQUIRED: c('等负责人改设计，并由你批准', 'Waiting for a revised design that you approve'),
+  GIT_VERIFICATION_PENDING: c('提交正在校验', 'the commit is being verified'),
+  UNRESOLVED_DEFECTS: c('有未解决的问题，需要先修复', 'Open problems must be fixed first'),
+  PROVIDER_FAILED: c('模型服务返回错误，这次运行没有产出', 'The model service returned an error; this run produced nothing')
+};
+
+/* Tree expansion state: root, all 3 workspaces, and active multi-task requirements start expanded; Done groups start collapsed. */
+const S = {
+  lang: keep.get('lang', 'zh'), theme: keep.get('theme', 'system'), ws: 'ag', q: '', closed: new Set(),
+  tfold: new Set(['done:ag', 'done:rpt', 'done:mob', 'req:DEV-0012', 'req:DEV-0017', 'req:DEV-0021', 'req:RPT-0006', 'req:MOB-0001']),
+  tfoc: 'all', tab: 'overview', tabFor: null,
+  draft: {}, seen: {}, stale: {}, view: {}, files: new Set(), done: null, modal: null, pop: null, toast: null, pal: { q: '', i: 0 },
+  online: true, github: false, wake: true, notify: true, shown: null, armed: 0, g: 0, audit: new Set(), demo: false, rseq: 30
+};
+
+const T = (zh, en) => (S.lang === 'en' ? en : zh);
+const L = o => (o == null ? '' : typeof o === 'string' ? o : S.lang === 'en' ? o.en : o.zh);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, x => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[x]));
+const E = o => esc(L(o));
+function dur(ms) {
+  const m = Math.max(0, Math.floor(ms / M));
+  if (m < 1) return T('不到 1 分钟', 'under a minute');
+  if (m < 60) return T(`${m} 分钟`, `${m} min`);
+  const h = Math.floor(m / 60);
+  return h < 24 ? T(`${h} 小时`, `${h} h`) : T(`${Math.floor(h / 24)} 天`, `${Math.floor(h / 24)} d`);
+}
+const ago = t => (now() - t < M ? T('刚刚', 'just now') : T(`${dur(now() - t)}前`, `${dur(now() - t)} ago`));
+function clock(ms) { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+function hex(seed, n) { let h = 2166136261 >>> 0, o = ''; for (let i = 0; o.length < n; i++) { for (const ch of seed + i) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } o += h.toString(16).padStart(8, '0'); } return o.slice(0, n); }
+const uid = s => { const x = hex(s, 32); return `${x.slice(0, 8)}-${x.slice(8, 12)}-4${x.slice(13, 16)}-a${x.slice(17, 20)}-${x.slice(20, 32)}`; };
+
+const P = {
+  inbox: '<path d="M3.5 13h4.5l1.5 3h5l1.5-3h4.5"/><path d="M6 5h12l2.5 8v6a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-6z"/>',
+  layers: '<path d="M12 3 3 7.5 12 12l9-4.5z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/>',
+  work: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h1M4 12h1M4 18h1" stroke-width="2.4"/>',
+  gear: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+  chev: '<path d="m9 6 6 6-6 6"/>', chevd: '<path d="m6 9 6 6 6-6"/>', up: '<path d="m6 15 6-6 6 6"/>',
+  more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.8"/>',
+  doc: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h4"/>',
+  pkg: '<path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/>',
+  alert: '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/>', scope: '<circle cx="12" cy="12" r="8"/><path d="m6.5 17.5 11-11"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  bug: '<rect x="7" y="7" width="10" height="13" rx="5"/><path d="M12 11v9M4 13h3M17 13h3M5 8l2 2M19 8l-2 2M9 4l1.5 2.5M15 4l-1.5 2.5"/>',
+  chat: '<path d="M4 5h16v11H11l-4.5 4V16H4z"/>', check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+  ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/>',
+  list: '<path d="M4 6h16M4 12h16M4 18h16"/>', board: '<rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M9.5 4v16M14.5 4v9"/>',
+  agent: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9.5 13.5h.01M14.5 13.5h.01"/>', bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5h4"/>',
+  folder: '<path d="M3.5 6.5h6l2 2h9v10h-17z"/>', run: '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>', test: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17"/>', kbd: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+  off: '<path d="M4 4l16 16M8.5 8.6A9 9 0 0 0 4 11M20 11a9 9 0 0 0-7-3M7 15a6 6 0 0 1 8-1M12 19h.01"/>',
+  git: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M6 8.5v7M18 8.5c0 4.5-12 2.5-12 7"/>'
+};
+const ic = (n, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
+
+function sic(kind, f = 0) {
+  const col = { todo: '--st-todo', dev: '--st-dev', review: '--st-review', you: '--st-you', done: '--st-done', rework: '--st-rework', hold: '--st-todo', gone: '--st-todo', crit: '--st-crit', warn: '--st-dev' }[kind];
+  const o = `<svg width="15" height="15" viewBox="0 0 14 14" fill="none" aria-hidden="true" style="color:var(${col})">`, ring = '<circle cx="7" cy="7" r="5.75" stroke="currentColor" stroke-width="1.5"/>';
+  if (kind === 'done') return o + '<circle cx="7" cy="7" r="6.5" fill="currentColor"/><path d="m4.4 7.2 1.8 1.8 3.5-3.7" style="stroke:var(--panel)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  if (kind === 'gone') return o + '<circle cx="7" cy="7" r="6.5" fill="currentColor"/><path d="m5 5 4 4M9 5 5 9" style="stroke:var(--panel)" stroke-width="1.4" stroke-linecap="round"/></svg>';
+  if (kind === 'hold') return o + ring + '<path d="M5.6 4.9v4.2M8.4 4.9v4.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+  if (kind === 'rework') return o + ring + '<path d="M9.3 9V7.6A1.7 1.7 0 0 0 7.6 5.9H4.9M6.3 4.4 4.8 5.9l1.5 1.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  if (kind === 'crit' || kind === 'warn') return o + '<circle cx="7" cy="7" r="6.5" fill="currentColor"/><path d="M7 3.8v3.7M7 10h.01" style="stroke:var(--panel)" stroke-width="1.6" stroke-linecap="round"/></svg>';
+  if (!f) return o + ring + '</svg>';
+  const r = 3.1, a = f * 2 * Math.PI;
+  return o + ring + `<path d="M7 7V${7 - r}A${r} ${r} 0 ${f > 0.5 ? 1 : 0} 1 ${(7 + r * Math.sin(a)).toFixed(2)} ${(7 - r * Math.cos(a)).toFixed(2)}Z" fill="currentColor"/></svg>`;
+}
+function ring(done, total) {
+  if (total && done === total) return sic('done');
+  const C = 2 * Math.PI * 5.5, f = total ? done / total : 0;
+  return `<svg width="15" height="15" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="5.5" stroke-width="2" style="stroke:var(--line-2)"/>${f ? `<circle cx="7" cy="7" r="5.5" stroke-width="2" stroke-linecap="round" style="stroke:var(--st-done)" stroke-dasharray="${(f * C).toFixed(2)} ${C.toFixed(2)}" transform="rotate(-90 7 7)"/>` : ''}</svg>`;
+}
+const nm = id => (A[id] ? L(A[id].n) : T('未指派', 'Unassigned'));
+const roleOf = id => (A[id] ? T(...ROLE[A[id].role]) : '');
+const av = id => (!id ? `<span class="av none" title="${T('未指派', 'Unassigned')}"></span>` : `<span class="av ${id === 'you' ? 'you' : ''}" title="${esc(nm(id) + ' · ' + roleOf(id))}">${esc(L(A[id].ini))}</span>`);
+
+/* Safe Markdown & block diff (preserved from round 3) */
+function inline(src) {
+  const kept = [];
+  let s = esc(src).replace(/`([^`]+)`/g, (m, x) => { kept.push(`<code>${x}</code>`); return `\u0001${kept.length - 1}\u0001`; });
+  s = s.replace(/!\[([^\]]*)\]\([^)]*\)/g, (m, x) => `<span class="noimg">${T('图片', 'Image')}${x ? T('：', ': ') + x : ''}</span>`);
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, x, u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${x}</a>`);
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
+  return s.replace(/\u0001(\d+)\u0001/g, (m, n) => kept[+n]);
+}
+function blocks(src) {
+  const out = [], rows = String(src || '').replace(/\r/g, '').split('\n');
+  const start = /^(```|#{1,4}\s|\||>|\s*([-*]|\d+[.)])\s)/;
+  let i = 0, m;
+  while (i < rows.length) {
+    const l = rows[i];
+    if (!l.trim()) { i++; continue; }
+    if (/^```/.test(l)) { const b = []; i++; while (i < rows.length && !/^```/.test(rows[i])) b.push(rows[i++]); i++; out.push({ t: 'code', x: b.join('\n') }); continue; }
+    if ((m = /^(#{1,4})\s+(.*)$/.exec(l))) { out.push({ t: 'h', n: m[1].length, x: m[2] }); i++; continue; }
+    if (/^\s*(-{3,}|\*{3,})\s*$/.test(l)) { out.push({ t: 'hr', x: '' }); i++; continue; }
+    if (/^\|/.test(l) && /^\|[\s:|-]+$/.test(rows[i + 1] || '')) {
+      const cells = r => r.trim().replace(/^\||\|$/g, '').split('|').map(x => x.trim());
+      out.push({ t: 'row', hd: true, cells: cells(l), x: l }); i += 2;
+      while (i < rows.length && /^\|/.test(rows[i])) { out.push({ t: 'row', cells: cells(rows[i]), x: rows[i] }); i++; }
+      continue;
+    }
+    if ((m = /^(\s*)([-*]|\d+[.)])\s+(.*)$/.exec(l))) {
+      const b = { t: 'li', ord: /\d/.test(m[2]), d: m[1].length > 1 ? 1 : 0, x: m[3], n: parseInt(m[2], 10) || 1 }; i++;
+      for (let z = out.length - 1; z >= 0 && out[z].t === 'li'; z--) if (out[z].ord === b.ord && out[z].d === b.d) { b.n = out[z].n + 1; break; }
+      while (i < rows.length && /^\s{2,}\S/.test(rows[i]) && !start.test(rows[i])) b.x += ' ' + rows[i++].trim();
+      out.push(b); continue;
+    }
+    if (/^>\s?/.test(l)) { const b = []; while (i < rows.length && /^>\s?/.test(rows[i])) b.push(rows[i++].replace(/^>\s?/, '')); out.push({ t: 'q', x: b.join(' ') }); continue; }
+    const b = [rows[i++]];
+    while (i < rows.length && rows[i].trim() && !start.test(rows[i])) b.push(rows[i++]);
+    out.push({ t: 'p', x: b.join(' ') });
+  }
+  return out;
+}
+function mdHtml(bs) {
+  const cls = b => (b.s ? ` class="${b.s}${b.d ? ' d1' : ''}"` : b.d ? ' class="d1"' : '');
+  let h = '', i = 0;
+  while (i < bs.length) {
+    const b = bs[i];
+    if (b.t === 'li') {
+      const tag = b.ord ? 'ol' : 'ul'; let x = '';
+      while (i < bs.length && bs[i].t === 'li' && bs[i].ord === b.ord) { const it = bs[i++]; x += `<li${cls(it)}${b.ord ? ` value="${it.n}"` : ''}>${inline(it.x)}</li>`; }
+      h += `<${tag}>${x}</${tag}>`; continue;
+    }
+    if (b.t === 'row') {
+      let x = '';
+      while (i < bs.length && bs[i].t === 'row') { const r = bs[i++]; x += `<tr${cls(r)}>${r.cells.map(v => (r.hd ? `<th>${inline(v)}</th>` : `<td>${inline(v)}</td>`)).join('')}</tr>`; }
+      h += `<div class="tw"><table>${x}</table></div>`; continue;
+    }
+    i++;
+    if (b.t === 'skip') h += `<div class="skip">${T(`${b.n} 段未改动`, `${b.n} unchanged`)}</div>`;
+    else if (b.t === 'h') h += b.n <= 2 ? `<h3><span${cls(b)}>${inline(b.x)}</span></h3>` : `<h4><span${cls(b)}>${inline(b.x)}</span></h4>`;
+    else if (b.t === 'code') h += `<pre>${esc(b.x)}</pre>`;
+    else if (b.t === 'hr') h += '<hr>';
+    else if (b.t === 'q') h += `<blockquote>${inline(b.x)}</blockquote>`;
+    else h += `<p><span${cls(b)}>${inline(b.x)}</span></p>`;
+  }
+  return `<div class="md">${h}</div>`;
+}
+function diffBlocks(a, b) {
+  const key = x => x.t + (x.d || '') + '|' + x.x, A1 = a.map(key), B1 = b.map(key);
+  const t = Array.from({ length: A1.length + 1 }, () => new Array(B1.length + 1).fill(0));
+  for (let i = A1.length - 1; i >= 0; i--) for (let j = B1.length - 1; j >= 0; j--) t[i][j] = A1[i] === B1[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+  const out = []; let i = 0, j = 0;
+  while (i < A1.length || j < B1.length) {
+    if (i < A1.length && j < B1.length && A1[i] === B1[j]) { out.push({ ...b[j], s: '' }); i++; j++; }
+    else if (i < A1.length && (j >= B1.length || t[i + 1][j] >= t[i][j + 1])) out.push({ ...a[i++], s: 'del' });
+    else out.push({ ...b[j++], s: 'add' });
+  }
+  return out;
+}
+function onlyChanges(ds) {
+  const out = []; let run = [];
+  const flush = last => { if (!run.length) return; const keepHead = !last && run.at(-1).t === 'h' ? run.pop() : null; const hd = !last && !keepHead && run.at(-1)?.t === 'row' ? run.find(r => r.hd) : null; if (run.length) out.push({ t: 'skip', n: run.length }); if (keepHead) out.push(keepHead); if (hd) out.push(hd); run = []; };
+  for (const d of ds) { if (d.s) { flush(false); out.push(d); } else run.push(d); }
+  flush(true);
+  return out;
+}
+
+const kids = k => I.filter(i => i.p === k);
+const des = i => { const r = i.p ? by[i.p] : i; return r.design && DES[r.design] ? DES[r.design][0] : null; };
+const cand = i => (i.cand ? CAND[i.cand] : null);
+const runOf = i => (i.run ? RUN[i.run] : null);
+const defs = (k, st) => DEF.filter(d => d.k === k && (!st || st.includes(d.st)));
+const title = i => L(i.tt);
+const isDoneOrGone = i => i.st === 'DONE' || i.st === 'ABANDONED';
+function prog(i) {
+  const a = kids(i.k).filter(x => x.st !== 'ABANDONED' && x.scope !== 'EXCLUDED');
+  return { done: a.filter(x => x.st === 'DONE').length, total: a.length };
+}
+const SEV = { BLOCKER: ['阻断', 'Blocker', 'crit'], MAJOR: ['严重', 'Major', 'crit'], MINOR: ['轻微', 'Minor', 'warn'], INFO: ['提示', 'Info', ''] };
+const sevChip = (s, tag = '') => `<span class="chip ${SEV[s][2]}">${T(SEV[s][0], SEV[s][1])}${tag}</span>`;
+const REWORK = ['LEAD_REJECTED', 'QA_REJECTED', 'USER_REJECTED'];
+const REJ = { DEFECT: ['需要修复', 'Needs fixes'], SCOPE_CHANGE: ['需求变了', 'Requirement changed'], CLARIFICATION: ['需要澄清', 'Needs clarification'] };
+
+function icon(i) {
+  if (!i.p) {
+    if (i.st === 'DONE') return sic('done');
+    if (i.st === 'ABANDONED') return sic('gone');
+    if (i.st === 'ON_HOLD') return sic('hold');
+    if (i.st === 'USER_ACCEPTANCE') return sic('you', 0.9);
+    const d = des(i), p = prog(i);
+    if (p.total) return ring(p.done, p.total);
+    if (d?.st === 'IN_REVIEW') return sic('you', 0.9);
+    if (d?.st === 'DRAFT' || d?.st === 'CHANGES_REQUESTED') return sic('dev', 0.25);
+    return sic('todo');
+  }
+  const r = runOf(i);
+  if (r?.st === 'UNCERTAIN') return sic('crit');
+  return { NOT_STARTED: sic('todo'), IN_PROGRESS: sic('dev', 0.25), LEAD_REVIEW: sic('review', i.sg === 'FINAL' ? 0.75 : 0.42), QA_TEST: sic('review', 0.58), USER_ACCEPTANCE: sic('you', 0.9), DONE: sic('done'), ON_HOLD: sic('hold'), ABANDONED: sic('gone') }[i.st] || sic('rework');
+}
+
+function wsIcon(wId) {
+  const reqs = I.filter(i => !i.p && i.ws === wId && i.st !== 'ABANDONED');
+  const wsRuns = Object.values(RUN).filter(r => by[r.k]?.ws === wId);
+  if (wsRuns.some(r => r.st === 'UNCERTAIN')) return sic('crit');
+  return ring(reqs.filter(i => i.st === 'DONE').length, reqs.length);
+}
+
+const E2 = code => (CODES[code] ? L(CODES[code]) : code);
+function sentence(i) {
+  const d = des(i), r = runOf(i), q = MSG.find(m => m.k === i.k && m.to === 'you' && m.kind === 'QUESTION' && !m.answered);
+  if (i.p && by[i.p]?.st === 'ON_HOLD' && !['DONE', 'ABANDONED', 'ON_HOLD'].includes(i.st)) return T('需求已挂起', 'The requirement is on hold');
+  switch (i.st) {
+    case 'NOT_STARTED':
+      if (!i.p) {
+        if (q) return T(`${nm(q.from)} 在等你回答`, `${nm(q.from)} is waiting for your answer`);
+        if (!d) return T(`等 ${nm(i.lead)} 写设计`, `Waiting for ${nm(i.lead)} to write the design`);
+        if (d.st === 'DRAFT') return T(`${nm(i.lead)} 正在写设计`, `${nm(i.lead)} is writing the design`);
+        if (d.st === 'IN_REVIEW') return T('设计等你批准', 'The design awaits your approval');
+        if (d.st === 'CHANGES_REQUESTED') return T(`等 ${nm(i.lead)} 按你的意见改设计`, `Waiting for ${nm(i.lead)} to revise the design`);
+        return T('设计已批准，等 PM 拆解任务', 'Design approved; PM plans the tasks next');
+      }
+      if (i.bl?.length) return E2(i.bl[0]);
+      return T('可以开始，等 PM 派发', 'Ready; waiting for PM to dispatch');
+    case 'IN_PROGRESS': {
+      if (!i.p) { const p = prog(i), n = entries().filter(e => needsYou(e) && (e.k === i.k || by[e.k]?.p === i.k)).length; return T(`${p.done}/${p.total} 个任务完成${n ? `，${n} 件事等你` : ''}`, `${p.done} of ${p.total} tasks done${n ? `, ${n} waiting for you` : ''}`); }
+      if (r?.st === 'UNCERTAIN') return T('与运行失去联系，等你确认', 'Lost contact with the run; needs you');
+      if (!r) return T('开发已停下，等 PM 安排', 'Development stopped; PM decides next');
+      if (i.rw) return T(`${nm(i.as)} 正在返工（第 ${i.rw} 轮）`, `${nm(i.as)} is reworking (round ${i.rw})`);
+      return T(`${nm(i.as)} 正在开发`, `${nm(i.as)} is developing`);
+    }
+    case 'LEAD_REVIEW': return i.sg === 'FINAL' ? T(`测试已通过，等 ${nm(i.lead)} 终审`, `QA passed; waiting for ${nm(i.lead)}'s final review`) : T(`等 ${nm(i.lead)} 初审`, `Waiting for ${nm(i.lead)}'s initial review`);
+    case 'QA_TEST': return r ? T(`${nm(i.qa)} 正在独立测试（${r.done}/${r.total}）`, `${nm(i.qa)} is testing (${r.done}/${r.total})`) : T('等独立测试开始', 'Waiting for independent QA');
+    case 'USER_ACCEPTANCE': return !i.p && !i.accepted ? T('整体交付等你验收', 'The whole delivery awaits your acceptance') : i.accepted ? (i.bl?.length ? T(`你已接受；${E2(i.bl[0])}`, `Accepted; ${E2(i.bl[0])}`) : T('你已接受，可以完成', 'Accepted and ready to complete')) : T('等你验收', 'Awaiting your acceptance');
+    case 'LEAD_REJECTED': return i.rej?.stage === 'FINAL' ? T('终审退回，等返工', 'Returned at the final review; rework next') : T('初审退回，等返工', 'Returned at the initial review; rework next');
+    case 'QA_REJECTED': return T('测试没通过，等返工', 'QA failed; rework next');
+    case 'USER_REJECTED': return i.rej?.cls === 'SCOPE_CHANGE' ? T(`你说需求变了，等 ${nm(i.lead)} 改设计`, `You changed the requirement; ${nm(i.lead)} revises the design`) : T(`你已退回（${T(...REJ[i.rej.cls])}），等返工`, `You returned it (${T(...REJ[i.rej.cls])}); rework next`);
+    case 'ON_HOLD': return T('已挂起', 'On hold');
+    case 'ABANDONED': return !i.p ? T('已放弃', 'Abandoned') : i.scope === 'EXCLUDED' ? T('已放弃，不计入交付', 'Abandoned and excluded') : i.scope === 'REPLACED' ? T(`已放弃，由 ${i.repl.join(T('、', ', '))} 承担`, `Abandoned; replaced by ${i.repl.join(', ')}`) : T('已放弃，还没决定是否计入交付', 'Abandoned; scope not decided');
+    case 'DONE': return T('已完成', 'Done');
+  }
+  return i.st;
+}
+
+const KIND = {
+  DESIGN_REVIEW: ['doc', '设计审批', 'Design approval'], DELIVERY_ACCEPTANCE: ['pkg', '交付验收', 'Delivery acceptance'], SCOPE_DECISION: ['scope', '范围决定', 'Scope decision'],
+  RUN_RECONCILE: ['alert', '运行失联', 'Lost run'], CLOSURE_BLOCKED: ['lock', '等待关闭', 'Waiting to close'], DEFECT_TRIAGE: ['bug', '问题报告', 'Problem report'], AGENT_QUESTION: ['chat', '智能体提问', 'Agent question']
+};
+const ORDER = { AGENT_QUESTION: 1, DEFECT_TRIAGE: 2, CLOSURE_BLOCKED: 3 };
+function entries() {
+  const o = [];
+  const add = (kind, i, since, x = {}) => o.push({ id: kind.toLowerCase().replaceAll('_', '-') + '-' + (x.ref || i.k), kind, k: i.k, i, since, ...x });
+  for (const i of I) {
+    const d = !i.p ? des(i) : null, r = runOf(i);
+    if (i.st !== 'ABANDONED' && i.st !== 'DONE' && d?.st === 'IN_REVIEW') add('DESIGN_REVIEW', i, d.at, { from: d.by });
+    if (i.st === 'USER_ACCEPTANCE') i.accepted ? add('CLOSURE_BLOCKED', i, i.accepted, { from: 'you' }) : add('DELIVERY_ACCEPTANCE', i, i.ready || i.up, { from: i.as || i.lead });
+    if (i.p && i.st === 'ABANDONED' && i.scope === 'PENDING') add('SCOPE_DECISION', i, i.abandon.at, { from: i.abandon.by });
+    if (r?.st === 'UNCERTAIN') add('RUN_RECONCILE', i, r.last, { from: r.who });
+  }
+  for (const m of MSG) if (m.kind === 'QUESTION' && m.to === 'you' && !m.answered && !isDoneOrGone(by[m.k])) add('AGENT_QUESTION', by[m.k], m.at, { ref: m.id, msg: m, from: m.from });
+  for (const d of DEF) if (d.st === 'PROPOSED') add('DEFECT_TRIAGE', by[d.k], d.at, { ref: d.id, def: d, from: d.by, later: !['USER_ACCEPTANCE', 'DONE'].includes(by[d.k].st) });
+  return o.sort((a, b) => (a.later ? 9 : ORDER[a.kind] || 0) - (b.later ? 9 : ORDER[b.kind] || 0) || a.since - b.since);
+}
+const needsYou = e => e.kind !== 'CLOSURE_BLOCKED' && !e.later;
+const attention = () => entries().filter(needsYou).length;
+const ready = e => e.kind === 'CLOSURE_BLOCKED' && !e.i.bl?.length;
+function riskSet(k) { return defs(k, ['OPEN', 'PROPOSED']).map(d => [d.id, d.st, d.sev]); }
+function bindOf(e) {
+  const i = e.i, risk = JSON.stringify(riskSet(i.k));
+  if (e.kind === 'DESIGN_REVIEW') return { body: des(i).body, risk, key: hex(L(des(i).body) + risk, 16), sev: Object.fromEntries(defs(i.k).map(d => [d.id, d.sev + d.st])) };
+  if (e.kind === 'DELIVERY_ACCEPTANCE') return { risk, key: hex(i.cand + (cand(i).v || 0) + risk, 16), sev: Object.fromEntries(defs(i.k).map(d => [d.id, d.sev + d.st])), v: cand(i).v || 0 };
+  if (e.kind === 'DEFECT_TRIAGE') return { key: e.def.sev + e.def.st };
+  return { key: i.st + (i.scope || '') + (i.bl || []).join(',') };
+}
+
+const kbd = k => `<span class="kbd">${k}</span>`;
+const tip = (zh, en, k) => `title="${esc(T(zh, en))}${k ? ` (${k})` : ''}" aria-label="${esc(T(zh, en))}"`;
+const PREFS = [['general', 'globe', '通用', 'General'], ['notify', 'bell', '通知', 'Notifications'], ['workspace', 'folder', '工作区', 'Workspace'], ['agents', 'agent', '智能体', 'Agents'], ['checks', 'test', '测试命令', 'Test commands'], ['runs', 'run', '运行记录', 'Runs']];
+
+function route() {
+  let h = location.hash.slice(1);
+  try { h = decodeURIComponent(h); } catch {}
+  if (!h || h === 'all') return { dest: 'all' };
+  if (h === 'decide') return { dest: 'decide', id: null };
+  if (h.startsWith('d-')) return { dest: 'decide', id: h.slice(2) };
+  if (h.startsWith('ws-')) {
+    const rest = h.slice(3), board = rest.endsWith('-board'), id = board ? rest.slice(0, -6) : rest;
+    if (WS[id]) return { dest: 'ws', ws: id, view: board ? 'board' : 'list' };
+  }
+  if (h.startsWith('issue-') && by[h.slice(6)]) return { dest: 'issue', key: h.slice(6) };
+  if (h.startsWith('prefs')) return { dest: 'prefs', sec: PREFS.some(p => p[0] === h.slice(6)) ? h.slice(6) : 'general' };
+  return { dest: 'all' };
+}
+
+function current(r, list) {
+  if (r.dest !== 'decide') return null;
+  if (r.id && S.done?.id === r.id) return null;
+  return list.find(e => e.id === r.id) || list.find(needsYou) || list[0] || null;
+}
+
+/* Top bar across the full width */
+function topbar(r) {
+  const n = attention();
+  return `<header class="topbar" role="banner">
+    <a class="brand" href="#all">${`<span class="logo">A</span>`}<span>AgileDev</span></a>
+    <button class="top-search" data-a="palette" ${tip('搜索', 'Search', 'Ctrl K')}>${ic('search', 14)}<span class="cut">${T('搜索事项、工作区或操作…', 'Search issues, workspaces, actions…')}</span>${kbd('Ctrl K')}</button>
+    <span class="grow"></span>
+    <a class="needs-btn" href="#decide" ${r.dest === 'decide' ? 'aria-current="page"' : ''}>${ic('inbox', 15)}<span>${T('待我决策', 'Needs you')}</span><span class="n ${n ? '' : 'zero'}" aria-label="${T(`${n} 件事等你`, `${n} waiting for you`)}">${n}</span></a>
+    <button class="btn primary" data-a="new" ${tip('新建需求', 'New requirement', 'C')}>${ic('plus', 14)}${T('新建需求', 'New requirement')}</button>
+    <button class="btn ghost sm" data-a="lang" data-v="${S.lang === 'zh' ? 'en' : 'zh'}" ${tip('切换语言', 'Switch language')}>${S.lang === 'zh' ? 'EN' : '中文'}</button>
+    <button class="icon-btn" data-a="keys" ${tip('快捷键', 'Shortcuts', '?')}>${ic('kbd', 16)}</button>
+  </header>`;
+}
+
+/* Left rail: single workspace -> requirement -> task tree + Settings gear & connection line at bottom */
+function buildTreeNodes(list) {
+  const mine = new Set(list.filter(needsYou).map(e => e.k));
+  const out = [];
+  const rootOpen = !S.tfold.has('root');
+  const anyWait = mine.size > 0;
+  out.push({ tid: 'all', parent: null, depth: 0, cls: 't-root', fold: 'root', open: rootOpen, href: 'all', icon: ic('layers', 15), label: T('全部工作区', 'All workspaces'), you: !rootOpen && anyWait, cnt: '' });
+  if (!rootOpen) return out;
+
+  for (const w of Object.values(WS)) {
+    const fWs = 'ws:' + w.id, wsOpen = !S.tfold.has(fWs);
+    const reqs = I.filter(i => !i.p && i.ws === w.id);
+    const openReqs = reqs.filter(i => !isDoneOrGone(i)), doneReqs = reqs.filter(isDoneOrGone);
+    const wsWait = I.some(i => i.ws === w.id && mine.has(i.k));
+    out.push({ tid: fWs, parent: 'all', depth: 1, cls: 't-ws', fold: fWs, open: wsOpen, href: 'ws-' + w.id, icon: wsIcon(w.id), label: L(w.n), you: !wsOpen && wsWait, cnt: String(openReqs.length) });
+    if (!wsOpen) continue;
+
+    const pushReq = (req, parentTid, baseDepth) => {
+      const ch = kids(req.k), fReq = ch.length ? 'req:' + req.k : null, reqOpen = fReq ? !S.tfold.has(fReq) : false;
+      const selfWait = mine.has(req.k), kidWait = ch.some(x => mine.has(x.k));
+      out.push({ tid: 'iss:' + req.k, parent: parentTid, depth: baseDepth, cls: '', fold: fReq, open: reqOpen, href: 'issue-' + req.k, icon: icon(req), label: title(req), you: selfWait || (!reqOpen && kidWait), cnt: '' });
+      if (fReq && reqOpen) {
+        const ordered = ch.filter(x => !isDoneOrGone(x)).concat(ch.filter(isDoneOrGone));
+        for (const t of ordered) {
+          out.push({ tid: 'iss:' + t.k, parent: 'iss:' + req.k, depth: baseDepth + 1, cls: '', fold: null, open: false, href: 'issue-' + t.k, icon: icon(t), label: title(t), you: mine.has(t.k), cnt: '' });
+        }
+      }
+    };
+
+    for (const req of openReqs) pushReq(req, fWs, 2);
+
+    if (doneReqs.length) {
+      const fDone = 'done:' + w.id, doneOpen = !S.tfold.has(fDone);
+      const doneWait = doneReqs.some(r => mine.has(r.k) || kids(r.k).some(x => mine.has(x.k)));
+      out.push({ tid: fDone, parent: fWs, depth: 2, cls: 't-done-grp', fold: fDone, open: doneOpen, href: null, icon: sic('done'), label: T('已完成', 'Done'), you: !doneOpen && doneWait, cnt: String(doneReqs.length) });
+      if (doneOpen) for (const req of doneReqs) pushReq(req, fDone, 3);
+    }
+  }
+  return out;
+}
+
+function activeTreeTid(r, cur) {
+  if (r.dest === 'all') return 'all';
+  if (r.dest === 'ws') return 'ws:' + r.ws;
+  if (r.dest === 'issue') return 'iss:' + r.key;
+  if (r.dest === 'decide' && cur) return 'iss:' + cur.k;
+  return null;
+}
+
+function ensureVisibleInTree(k) {
+  const i = by[k];
+  if (!i) return;
+  S.tfold.delete('root');
+  S.tfold.delete('ws:' + i.ws);
+  const req = i.p ? by[i.p] : i;
+  if (isDoneOrGone(req)) S.tfold.delete('done:' + i.ws);
+  if (i.p) S.tfold.delete('req:' + i.p);
+}
+
+function rail(r, list, cur) {
+  const nodes = buildTreeNodes(list), actTid = activeTreeTid(r, cur);
+  if (!nodes.some(n => n.tid === S.tfoc)) S.tfoc = actTid || 'all';
+  const rows = nodes.map(n => {
+    const pad = 6 + n.depth * 15;
+    const isCur = n.tid === actTid && r.dest !== 'decide' && r.dest !== 'prefs';
+    const chev = n.fold ? `<span class="tchev" data-a="tfold" data-v="${n.fold}">${ic('chev', 12)}</span>` : '<span class="tsp"></span>';
+    return `<div class="tnode ${n.cls}" role="treeitem" tabindex="${n.tid === S.tfoc ? 0 : -1}" data-tid="${n.tid}" ${n.parent ? `data-parent="${n.parent}"` : ''} ${n.fold ? `data-fold="${n.fold}" aria-expanded="${n.open}"` : ''} ${n.href ? `data-href="${n.href}"` : ''} ${isCur ? 'aria-current="page"' : ''} style="padding-left:${pad}px" title="${esc(n.label)}">${chev}${n.icon}<span class="tlbl">${esc(n.label)}</span>${n.you ? `<span class="you-tag" title="${T('等你处理', 'Waiting for you')}">${T('你', 'You')}</span>` : ''}${n.cnt ? `<span class="tcnt">${n.cnt}</span>` : ''}</div>`;
+  }).join('');
+
+  return `<aside class="rail" aria-label="${T('工作区导航', 'Workspace navigation')}">
+    <div class="tree-wrap" id="ws-tree" role="tree" aria-label="${T('工作区树', 'Workspace tree')}" data-keep="tree">${rows}</div>
+    <div class="rail-foot">
+      <div class="foot-row">
+        <a class="gear-link" href="#prefs-general" ${r.dest === 'prefs' ? 'aria-current="page"' : ''}>${ic('gear', 15)}<span>${T('设置', 'Settings')}</span></a>
+      </div>
+      ${S.online
+        ? `<div class="conn"><span class="conn-dot"></span><span class="cut">${T('本地服务已连接', 'Local service connected')}</span></div>`
+        : `<div class="offline" role="alert">${ic('off', 14)}<span>${T('与服务断开，正在重连…', 'Disconnected. Reconnecting…')}</span></div>`}
+    </div>
+  </aside>`;
+}
+
+/* Shared card & section helpers (preserved from round 3) */
+const audit = (id, rows) => `<details class="audit" data-audit="${id}" ${S.audit.has(id) ? 'open' : ''}><summary>${ic('chev', 13)}${T('审计详情', 'Audit details')}</summary><dl>${rows.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd><button class="icon-btn" data-a="copy" data-v="${esc(v)}" ${tip('复制', 'Copy')}>${ic('copy', 14)}</button>`).join('')}</dl></details>`;
+const entTitle = e => (e.def ? L(e.def.act) : e.msg ? L(e.msg.x).split('\n')[0] : title(e.i));
+const head = (e, by_, tone = '') => `<header class="dhead"><div class="kind ${tone}">${ic(KIND[e.kind][0])}${T(KIND[e.kind][1], KIND[e.kind][2])}</div><h1 id="card-h">${esc(e.def ? L(e.def.act) : title(e.i))}</h1><p class="by">${by_}</p></header>`;
+const sec = (h, body, extra = '') => `<section class="sec"><div class="sec-h">${h}${extra}</div>${body}</section>`;
+const reasonBox = (id, label, ph, value) => `<label class="sl" for="${id}">${label}</label><textarea id="${id}" rows="2" data-bind="reason" placeholder="${esc(ph)}">${esc(value || '')}</textarea>`;
+const draft = e => (S.draft[e.id] ||= {});
+const off = () => (S.online ? '' : 'disabled');
+const changedTag = (e, id, d) => { const was = S.stale[e.id]?.was?.sev; return was && was[id] !== d.sev + d.st ? `<span class="chip warn">${was[id] ? T('刚变化', 'just changed') : T('新增', 'new')}</span>` : ''; };
+
+function risks(e, ds) {
+  return ds.map(d => `<div class="risk ${['BLOCKER', 'MAJOR'].includes(d.sev) && d.st === 'OPEN' ? 'hot' : ''}" data-def="${d.id}"><div class="rt">${sevChip(d.sev)}<span class="grow">${E(d.act)}</span>${d.st === 'PROPOSED' ? `<span class="chip">${T('待确认', 'unconfirmed')}</span>` : ''}${changedTag(e, d.id, d)}</div><dl class="kv"><dt>${T('应当', 'Expected')}</dt><dd>${E(d.exp)}</dd><dt>${T('复现', 'Steps')}</dt><dd>${E(d.rep)}</dd></dl></div>`).join('');
+}
+function designBody(e, i) {
+  const revs = DES[i.design], cur = revs[0], prev = revs.find((x, n) => n && x.dec), was = S.stale[e.id]?.was?.body, base = was || prev?.body;
+  const mode = base ? S.view[e.id] || (was ? 'diff' : 'full') : 'full';
+  const b = blocks(L(cur.body)), d = base ? diffBlocks(blocks(L(base)), b) : b.map(x => ({ ...x, s: '' }));
+  const shown = mode === 'diff' ? onlyChanges(d) : d.filter(x => x.s !== 'del');
+  const seg = base ? `<span class="seg" role="group"><button data-a="dview" data-v="full" aria-pressed="${mode === 'full'}">${T('全文', 'Full text')}</button><button data-a="dview" data-v="diff" aria-pressed="${mode === 'diff'}">${T('只看改动', 'Changes only')}</button></span>` : '';
+  return sec(T('设计', 'Design'), mdHtml(shown), seg);
+}
+const critList = arr => `<div class="clist">${arr.map(x => `<div class="crow"><span class="dotmark"></span><b>${E(x)}</b></div>`).join('')}</div>`;
+function filesBlock(i, cd) {
+  return `<div>${cd.files.map(([name, size, body], n) => {
+    const id = i.k + ':' + n, open = S.files.has(id);
+    return `<button class="frow" data-a="file" data-v="${id}" aria-expanded="${open}">${ic('chev', 13)}<span class="grow">${esc(name)}</span><small>${size > 9999 ? Math.round(size / 1024) + ' KB' : size + ' B'}</small></button>${open ? (body == null ? `<p class="prev-n" style="padding-left:26px">${T('这个文件不是文本，无法预览。', 'This file is not text and cannot be previewed.')}</p>` : `<pre class="prev" tabindex="0">${esc(body)}</pre>`) : ''}`;
+  }).join('')}</div>`;
+}
+
+const CARD = {
+  DESIGN_REVIEW(e) {
+    const i = e.i, revs = DES[i.design], cur = revs[0], prev = revs.find((x, n) => n && x.dec), dr = draft(e), ds = defs(i.k, ['OPEN', 'PROPOSED']);
+    const body = head(e, T(`${nm(cur.by)} 提交，${ago(cur.at)}`, `Submitted by ${nm(cur.by)}, ${ago(cur.at)}`)) +
+      (prev ? `<div class="quote"><small>${T(`你上次的意见，${ago(prev.dec.at)}`, `Your last request, ${ago(prev.dec.at)}`)}</small><p>${E(prev.dec.x)}</p></div>` : '') +
+      sec(T('需求', 'Requirement'), `<p class="lead">${E(i.desc)}</p>`) + designBody(e, i) + (cur.crit?.length ? sec(T('验收标准', 'Acceptance criteria'), critList(cur.crit)) : '') +
+      (ds.length ? sec(T('未解决的问题', 'Open problems'), risks(e, ds)) : '') +
+      audit(e.id, [[T('设计 ID', 'Design ID'), uid(i.design + revs.length)], ['SHA-256', hex(L(cur.body), 64)], [T('事项 ID', 'Issue ID'), uid(i.k)], [T('事项版本', 'Issue version'), String(8 + revs.length)], [T('风险集', 'Risk set'), hex(bindOf(e).risk, 64)]]);
+    const bar = dr.mode ? `${reasonBox('reason', T('需要改什么？', 'What should change?'), T(`${nm(i.lead)} 会照着改`, `${nm(i.lead)} will work from this`), dr.reason)}<div class="abar-row"><button class="btn primary" data-a="changes" data-need="reason" ${off()}>${T('退回修改', 'Send back')}</button><button class="btn ghost" data-a="mode" data-v="">${T('取消', 'Cancel')}</button></div>`
+      : `<div class="abar-row"><button class="btn primary" data-a="approve" data-main ${off()}>${T('批准', 'Approve')}</button><button class="btn" data-a="mode" data-v="changes">${T('要求修改', 'Request changes')}</button></div>`;
+    return { body, bar };
+  },
+  DELIVERY_ACCEPTANCE(e) {
+    const i = e.i, cd = cand(i), dr = draft(e), ds = defs(i.k, ['OPEN', 'PROPOSED']), open = ds.filter(d => d.st === 'OPEN'), hot = open.filter(d => ['BLOCKER', 'MAJOR'].includes(d.sev)), minor = open.filter(d => d.sev === 'MINOR'), pend = ds.filter(d => d.st === 'PROPOSED');
+    const pass = cd.res.filter(x => x[0] === 'PASS').length;
+    const facts = `<div class="facts"><span>${pass === i.crit.length ? sic('done') : sic('crit')}${T(`${pass}/${i.crit.length} 条标准通过`, `${pass} of ${i.crit.length} criteria pass`)}</span><span>${sic('done')}${T('初审和终审通过', 'Both lead reviews pass')}</span>${cd.commit ? `<span>${cd.checked ? sic('done') + T('提交已校验', 'Commit verified') : sic('todo') + T('提交待校验', 'Commit not verified yet')}</span>` : ''}${hot.length ? `<span>${sic('crit')}${T(`${hot.length} 个严重问题`, `${hot.length} serious problem${hot.length > 1 ? 's' : ''}`)}</span>` : ''}${minor.length ? `<span>${sic('warn')}${T(`${minor.length} 个轻微问题`, `${minor.length} minor problem${minor.length > 1 ? 's' : ''}`)}</span>` : ''}${pend.length ? `<span>${sic('todo')}${T(`${pend.length} 个待确认`, `${pend.length} unconfirmed`)}</span>` : ''}</div>`;
+    const rv = cd.rev.map(([s, who, t, x]) => `<div class="crow">${sic('done')}<b>${s === 'FINAL' ? T('终审', 'Final review') : T('初审', 'Initial review')} <span class="muted">${esc(nm(who))}，${ago(t)}</span></b><small>${E(x)}</small></div>`).join('');
+    const body = head(e, T(`${nm(cd.by)} 交付，${nm(i.qa)} 测试，等你 ${dur(now() - e.since)}`, `Delivered by ${nm(cd.by)}, tested by ${nm(i.qa)}, waiting ${dur(now() - e.since)}`)) + facts +
+      sec(T('做了什么', 'What was done'), `<p class="lead">${E(cd.sum)}</p>`) +
+      sec(T('验收标准', 'Acceptance criteria'), `<div class="clist">${i.crit.map((x, n) => { const q = cd.res[n]; return `<div class="crow">${q?.[0] === 'PASS' ? sic('done') : sic('todo')}<b>${E(x)}<span class="sr"> ${q?.[0] === 'PASS' ? T('通过', 'pass') : T('未测', 'not run')}</span></b><small>${E(q?.[1])}</small></div>`; }).join('')}</div>`) +
+      (ds.length ? sec(T('未解决的问题', 'Open problems'), risks(e, ds)) : '') + (!i.p && kids(i.k).length ? sec(T('包含的任务', 'Tasks included'), `<div class="tree">${kids(i.k).map(x => taskRow(x, [])).join('')}</div>`) : '') + sec(T('负责人评审', 'Lead reviews'), `<div class="clist">${rv}</div>`) +
+      sec(T('交付内容', 'Delivered files'), filesBlock(i, cd), cd.commit ? `<button class="lnk" style="margin-left:auto" data-a="ext">${T('在 GitHub 查看提交', 'View the commit on GitHub')}${ic('ext', 13)}</button>` : '') +
+      audit(e.id, [[T('交付 ID', 'Candidate ID'), uid(i.cand)], [T('交付摘要', 'Delivery digest'), hex(i.cand + 'digest' + (cd.v || 0), 64)], [T('快照', 'Snapshot'), hex(i.cand + 'snap', 64)], [T('初审 ID', 'Initial review ID'), uid(i.k + 'pre')], [T('测试报告 ID', 'QA report ID'), uid(i.k + 'qa')], [T('终审 ID', 'Final review ID'), uid(i.k + 'fin')], [T('风险集', 'Risk set'), hex(bindOf(e).risk, 64)], cd.commit && [T('提交', 'Commit'), hex(i.k + 'sha', 40)]]);
+    let bar;
+    if (dr.mode) {
+      const ph = { DEFECT: T('哪里不对？开发会照着改', 'What is wrong? The developer works from this'), SCOPE_CHANGE: T('现在想要什么？负责人会先改设计', 'What do you want now? The lead revises the design first'), CLARIFICATION: T('哪里没说清楚？', 'What is unclear?') }[dr.mode];
+      bar = `<div class="abar-row" role="radiogroup" aria-label="${T('退回的原因', 'Why it goes back')}">${Object.entries(REJ).map(([k, v]) => `<button class="btn" role="radio" aria-checked="${dr.mode === k}" aria-pressed="${dr.mode === k}" data-a="mode" data-v="${k}">${T(...v)}</button>`).join('')}</div><label class="sr" for="reason">${T('理由', 'Reason')}</label><textarea id="reason" rows="3" data-bind="reason" placeholder="${esc(ph)}">${esc(dr.reason || '')}</textarea><div class="abar-row"><button class="btn primary" data-a="reject" data-need="reason" ${off()}>${T('退回', 'Send back')}</button><button class="btn ghost" data-a="mode" data-v="">${T('取消', 'Cancel')}</button></div>`;
+    } else {
+      const label = minor.length ? T(`接受，并知悉 ${minor.length} 个轻微问题`, `Accept with ${minor.length} known minor problem${minor.length > 1 ? 's' : ''}`) : T('接受', 'Accept');
+      const acc = `<button class="btn ${hot.length ? '' : 'primary'}" data-a="accept" ${hot.length ? '' : 'data-main'} ${off()}>${label}</button>`;
+      const rej = Object.entries(REJ).map(([k, v], n) => `<button class="btn ${hot.length && !n ? 'primary' : ''}" data-a="mode" data-v="${k}">${T(...v)}</button>`).join('');
+      bar = `<div class="abar-row">${hot.length ? rej + acc : acc + rej}</div>`;
+    }
+    return { body, bar };
+  },
+  SCOPE_DECISION(e) {
+    const i = e.i, dr = draft(e), sib = kids(i.p).filter(x => x.k !== i.k && x.st !== 'ABANDONED'), cov = x => !i.crit.length || i.crit.some(q => x.crit.some(y => L(y) === L(q)));
+    dr.repl ||= []; const okRepl = dr.repl.length > 0 && i.crit.every(q => dr.repl.some(k => by[k].crit.some(y => L(y) === L(q))));
+    const body = head(e, T(`${nm(i.abandon.by)} 放弃，${ago(i.abandon.at)}`, `Abandoned by ${nm(i.abandon.by)}, ${ago(i.abandon.at)}`)) +
+      `<div class="quote"><small>${T('放弃的理由', 'Why it was abandoned')}</small><p>${E(i.abandon.x)}</p></div>` +
+      (i.crit.length ? sec(T('它负责的标准', 'Criteria it covered'), critList(i.crit)) : '') +
+      sec(T('这些标准怎么办？', 'What happens to these criteria?'), `<div><label class="opt"><input type="radio" name="scope" value="EXCLUDE" data-scope ${dr.scope === 'EXCLUDE' ? 'checked' : ''}><span><b>${T('排除', 'Exclude')}</b><small>${T(`不再计入「${title(by[i.p])}」的交付`, `No longer part of "${title(by[i.p])}"`)}</small></span></label>
+      <label class="opt"><input type="radio" name="scope" value="REPLACE" data-scope ${dr.scope === 'REPLACE' ? 'checked' : ''}><span class="grow"><b>${T('由其他任务承担', 'Covered by another task')}</b><small>${T('选出来的任务要覆盖全部标准', 'The chosen tasks must cover every criterion')}</small>${dr.scope === 'REPLACE' ? `<span class="sub">${sib.map(x => `<label class="chk"><input type="checkbox" data-repl="${x.k}" ${dr.repl.includes(x.k) ? 'checked' : ''} ${cov(x) ? '' : 'disabled'}><span class="${cov(x) ? '' : 'muted'}">${esc(title(x))}</span></label>`).join('')}</span>` : ''}</span></label></div>`) +
+      audit(e.id, [[T('任务 ID', 'Task ID'), uid(i.k)], [T('需求 ID', 'Requirement ID'), uid(i.p)], [T('需求范围', 'Requirement scope'), hex(i.p + 'scope', 64)], [T('任务范围', 'Task scope'), hex(i.k + 'scope', 64)], [T('设计 ID', 'Design ID'), uid((by[i.p].design || 'des') + 1)]]);
+    const okay = dr.scope === 'EXCLUDE' || (dr.scope === 'REPLACE' && okRepl);
+    return { body, bar: `${dr.scope ? reasonBox('reason', T('理由', 'Reason'), '', dr.reason) : ''}<div class="abar-row"><button class="btn primary" data-a="scope" data-need="reason" ${okay ? '' : 'data-block'} ${off()}>${dr.scope === 'REPLACE' ? T('确认替换', 'Confirm replacement') : dr.scope === 'EXCLUDE' ? T('确认排除', 'Confirm exclusion') : T('先选一项', 'Choose one first')}</button></div>` };
+  },
+  RUN_RECONCILE(e) {
+    const i = e.i, r = runOf(i), dr = draft(e);
+    const body = head(e, T(`${nm(r.who)} 在 ${ago(r.last)}失去联系`, `${nm(r.who)} lost contact ${ago(r.last)}`), 'crit') +
+      `<p class="lead">${T('服务无法确认这次运行是否还在继续。确认它已停止之前，这个任务不会重新派发。', 'The service cannot tell whether this run is still going. The task will not be dispatched again until you confirm that it stopped.')}</p>` +
+      sec(T('运行情况', 'The run'), `<dl class="kv"><dt>${T('执行者', 'Agent')}</dt><dd>${esc(nm(r.who))}${T('（', ' (')}${A[r.who].h}${T('）', ')')}</dd><dt>${T('开始', 'Started')}</dt><dd>${ago(r.start)}</dd><dt>${T('最后联系', 'Last contact')}</dt><dd>${ago(r.last)}</dd><dt>${T('进程', 'Process')}</dt><dd class="mono">${r.pid}</dd></dl>`) +
+      sec(T('怎么确认', 'How to check'), `<p class="lead">${T(`打开任务管理器的“详细信息”，确认没有 PID ${r.pid}；再看一眼 ${A[r.who].h} 里没有仍在运行的会话。`, `In Task Manager, Details, check that PID ${r.pid} is gone. Then check that no session is still running in ${A[r.who].h}.`)}</p>`) +
+      audit(e.id, [[T('运行 ID', 'Run ID'), uid(r.id)], [T('运行版本', 'Run version'), '4'], [T('工作目录', 'Working directory'), `D:\\Workspaces\\.agiledev\\runs\\${hex(r.id, 8)}`], [T('记录的原因', 'Recorded cause'), 'COORDINATOR_LOST']]);
+    return { body, bar: `<label class="chk"><input type="checkbox" data-stopped ${dr.stopped ? 'checked' : ''}><span>${T('我确认它已经停止', 'I confirm that it has stopped')}</span></label>${dr.stopped ? reasonBox('reason', T('你是怎么确认的？', 'How did you confirm it?'), '', dr.reason) : ''}<div class="abar-row"><button class="btn primary" data-a="reconcile" data-need="reason" ${dr.stopped ? '' : 'data-block'} ${off()}>${T('确认已停止', 'Confirm stopped')}</button></div>` };
+  },
+  CLOSURE_BLOCKED(e) {
+    const i = e.i, code = i.bl?.[0], known = !code || CODES[code];
+    const line = !code ? T('检查都通过了，可以完成。', 'Every check passes. You can complete it.') : known ? E2(code) + T('。', '.') : `${T('服务返回了一个还没有说明的状态', 'The service returned a state without a description')}${T('：', ': ')}<span class="mono">${esc(code)}</span>`;
+    const body = head(e, T(`你在 ${ago(i.accepted)}接受了这次交付`, `You accepted this delivery ${ago(i.accepted)}`), 'quiet') +
+      `<div class="status"><span>${code ? sic('warn') : sic('done')}</span><p>${line}</p></div>` +
+      (code ? sec(T('谁来处理', 'Who acts next'), `<p class="lead">${known ? T('恢复连接后重新校验就行，你或 Claude PM 都可以发起。你的接受仍然有效。', 'Check again once the connection is back. You or Claude PM can start it. Your acceptance stays valid.') : T('请 Claude Lead 查看这个状态。', 'Ask Claude Lead to look at this state.')}</p>`) : '') +
+      audit(e.id, [[T('交付摘要', 'Delivery digest'), hex(i.cand + 'digest0', 64)], [T('接受记录 ID', 'Acceptance ID'), uid(i.k + 'acc')], [T('提交', 'Commit'), hex(i.k + 'sha', 40)], code && [T('状态码', 'State code'), code]]);
+    const bar = `<div class="abar-row">${code ? `<button class="btn" data-a="retry" ${S.checking ? 'disabled' : ''} ${off()}>${ic('refresh', 14)}${S.checking ? T('正在校验…', 'Checking…') : T('重新校验', 'Check again')}</button>` : `<button class="btn primary" data-a="complete" data-main ${off()}>${T('完成', 'Complete')}</button>`}</div>`;
+    return { body, bar };
+  },
+  DEFECT_TRIAGE(e) {
+    const d = e.def, i = e.i, dr = draft(e), closed = i.st === 'DONE', can = !e.later;
+    dr.sev ||= d.sev;
+    const body = head(e, T(`${nm(d.by)} 报告，${ago(d.at)}`, `Reported by ${nm(d.by)}, ${ago(d.at)}`)) +
+      sec(T('具体情况', 'Details'), `<dl class="kv"><dt>${T('应当', 'Expected')}</dt><dd>${E(d.exp)}</dd><dt>${T('复现', 'Steps')}</dt><dd>${E(d.rep)}</dd><dt>${T('任务', 'Task')}</dt><dd>${closed ? T('已完成', 'Done') : esc(sentence(i))}</dd></dl>`) +
+      (!can ? '' : sec(T('严重程度', 'Severity'), `<div><span class="seg" role="radiogroup" aria-label="${T('严重程度', 'Severity')}">${Object.entries(SEV).map(([k, v]) => `<button role="radio" data-a="sev" data-v="${k}" aria-checked="${dr.sev === k}">${T(v[0], v[1])}</button>`).join('')}</span></div>`)) +
+      (can ? '' : `<p class="muted" style="font-size:13.5px">${T('任务交付到你这里之后，可以确认它是不是问题。', 'You can confirm it once the task is delivered to you.')}</p>`) +
+      audit(e.id, [[T('问题编号', 'Problem key'), d.id], [T('问题 ID', 'Problem ID'), uid(d.id)], [T('问题版本', 'Problem version'), '1'], [T('观察到的快照', 'Observed snapshot'), hex((i.cand || 'snap') + 'snap', 64)]]);
+    let bar;
+    if (dr.mode === 'reject') bar = `${reasonBox('reason', T('为什么不是问题？', 'Why is this not a problem?'), '', dr.reason)}<div class="abar-row"><button class="btn primary" data-a="triage" data-v="REJECT" data-need="reason" ${off()}>${T('标记为不是问题', 'Mark as not a problem')}</button><button class="btn ghost" data-a="mode" data-v="">${T('取消', 'Cancel')}</button></div>`;
+    else if (dr.mode === 'convert') bar = `<label class="sl" for="rtitle">${T('新需求的标题', 'Title of the new requirement')}</label><input type="text" id="rtitle" data-bind="rtitle" value="${esc(dr.rtitle ?? L(d.act))}"><label class="sl" for="reason">${T('为什么单独做？', 'Why handle it separately?')}</label><textarea id="reason" rows="2" data-bind="reason">${esc(dr.reason || '')}</textarea><div class="abar-row"><button class="btn primary" data-a="triage" data-v="CONVERT" data-need="reason" ${off()}>${T('建成新需求', 'Create the requirement')}</button><button class="btn ghost" data-a="mode" data-v="">${T('取消', 'Cancel')}</button></div>`;
+    else if (dr.mode === 'reopen') bar = `${reasonBox('reason', T('为什么现在就修？', 'Why fix it now?'), T('任务会重新打开', 'The task is reopened'), dr.reason)}<div class="abar-row"><button class="btn primary" data-a="triage" data-v="REOPEN" data-need="reason" ${off()}>${T('确认并重开任务', 'Confirm and reopen')}</button><button class="btn ghost" data-a="mode" data-v="">${T('取消', 'Cancel')}</button></div>`;
+    else {
+      const bad = ['BLOCKER', 'MAJOR'].includes(dr.sev), later = `<button class="btn ${bad ? '' : 'primary'}" data-a="triage" data-v="DEFER" ${bad ? '' : 'data-main'} ${off()}>${T('确认，以后修', 'Confirm, fix later')}</button>`, nowBtn = `<button class="btn ${bad ? 'primary' : ''}" data-a="mode" data-v="reopen" ${bad ? 'data-main' : ''}>${T('确认，现在修', 'Confirm, fix now')}</button>`;
+      const yes = closed ? (bad ? nowBtn + later : later + nowBtn) : can ? `<button class="btn primary" data-a="triage" data-v="CONFIRM" data-main ${off()}>${T('确认是问题', 'Confirm')}</button>` : '';
+      bar = `<div class="abar-row">${yes}<button class="btn" data-a="mode" data-v="reject">${T('不是问题', 'Not a problem')}</button><button class="btn" data-a="mode" data-v="convert">${T('转为新需求', 'Make it a requirement')}</button></div>`;
+    }
+    return { body, bar };
+  },
+  AGENT_QUESTION(e) {
+    const m = e.msg, dr = draft(e);
+    const body = head(e, T(`${nm(m.from)} 提问，${ago(m.at)}`, `Asked by ${nm(m.from)}, ${ago(m.at)}`)) + mdHtml(blocks(L(m.x))) + sec(T('需求', 'Requirement'), `<p class="dim" style="font-size:14px;line-height:1.7">${E(e.i.desc)}</p>`) +
+      audit(e.id, [[T('消息 ID', 'Message ID'), uid(m.id)], [T('事项 ID', 'Issue ID'), uid(e.k)], [T('发送者 ID', 'Sender ID'), uid(m.from)]]);
+    return { body, bar: `<label class="sr" for="reason">${T('回复', 'Reply')}</label><textarea id="reason" rows="3" data-bind="reason" placeholder="${T('写下你的回答', 'Write your answer')}">${esc(dr.reason || '')}</textarea><div class="abar-row"><button class="btn primary" data-a="reply" data-need="reason" ${off()}>${T('回复', 'Reply')}</button></div>` };
+  }
+};
+
+/* Decisions view: keeps one-card decisions unchanged while listing open/accepted/later entries alongside */
+function vDecide(r, list, cur) {
+  const row = e => `<a class="ent ${e.kind === 'RUN_RECONCILE' ? 'crit' : ''}" href="#d-${e.id}" data-ent ${cur?.id === e.id ? 'aria-current="true"' : ''}>${ic(KIND[e.kind][0])}<span class="t">${esc(entTitle(e))}</span><span></span><span class="s"><span class="cut">${E(WS[e.i.ws].n)} · ${T(KIND[e.kind][1], KIND[e.kind][2])}</span><time>${ready(e) ? T('可完成', 'ready') : dur(now() - e.since)}</time></span></a>`;
+  const you = list.filter(needsYou), close = list.filter(e => e.kind === 'CLOSURE_BLOCKED'), later = list.filter(e => e.later);
+  const qHtml = `<aside class="dqueue" data-keep="dqueue" aria-label="${T('待办队列', 'Decision queue')}">${you.length ? `<div class="ctx-h">${T('需要你', 'Needs you')}</div>${you.map(row).join('')}` : `<div class="ctx-h">${T('没有等你决定的事', 'Nothing is waiting for you')}</div>`}${close.length ? `<div class="ctx-h">${T('已接受', 'Accepted')}</div>${close.map(row).join('')}` : ''}${later.length ? `<div class="ctx-h">${T('以后再看', 'Later')}</div>${later.map(row).join('')}` : ''}</aside>`;
+
+  if (S.done && S.done.id === r.id) {
+    const left = list.filter(e => needsYou(e) || ready(e)), next = list.find(e => e.id === S.done.next) || left[0];
+    return `<div class="dlayout">${qHtml}<div class="dpane"><header class="bar"><div class="crumb"><a href="#all">${T('全部工作区', 'All workspaces')}</a>${ic('chev', 12)}<b>${esc(S.done.title)}</b></div><a class="btn ghost sm" href="#issue-${S.done.k}">${T('查看事项', 'Open issue')}</a></header><div class="scroll"><div class="center"><div class="result" role="status"><span class="ok">${ic('check', 22)}</span><h2>${esc(S.done.text)}</h2>${S.done.after ? `<p>${esc(S.done.after)}</p>` : ''}${next ? `<a class="btn primary" id="next" href="#d-${next.id}">${T('下一件', 'Next')}${ic('arrow', 14)}</a>` : `<p>${T('没有等你决定的事了。', 'Nothing else is waiting for you.')}</p>`}</div></div></div></div></div>`;
+  }
+  if (!cur) {
+    const live = Object.values(RUN).filter(x => x.st === 'RUNNING').length;
+    return `<div class="dlayout">${qHtml}<div class="dpane"><header class="bar"><h1>${T('待我决策', 'Needs you')}</h1></header><div class="scroll"><div class="center"><div class="empty">${sic('done')}<h2>${T('没有等你决定的事', 'Nothing is waiting for you')}</h2>${live ? `<a class="btn" href="#all">${T(`${live} 个运行正在进行`, `${live} run${live > 1 ? 's' : ''} in progress`)}</a>` : ''}</div></div></div></div></div>`;
+  }
+  const n = list.indexOf(cur), st = S.stale[cur.id], wait = st && !st.looked;
+  const { body, bar } = CARD[cur.kind](cur);
+  const what = cur.kind === 'DESIGN_REVIEW' ? T('设计刚更新。你还没有看过新内容，所以没有记录任何决定。', 'The design just changed. You have not seen the new content, so nothing was recorded.') : T('交付的问题刚变化。没有记录任何决定。', 'The problems on this delivery just changed. Nothing was recorded.');
+  return `<div class="dlayout">${qHtml}<div class="dpane"><header class="bar"><div class="crumb"><a href="#all">${T('全部工作区', 'All workspaces')}</a>${ic('chev', 12)}<a href="#ws-${cur.i.ws}">${E(WS[cur.i.ws].n)}</a>${ic('chev', 12)}${cur.i.p ? `<a href="#issue-${cur.i.p}">${esc(title(by[cur.i.p]))}</a>${ic('chev', 12)}` : ''}<b>${cur.k}</b></div><a class="btn ghost sm" href="#issue-${cur.k}">${T('查看事项', 'Open issue')}</a><span class="pos">${n + 1} / ${list.length}</span><button class="icon-btn" data-a="step" data-v="-1" ${n ? '' : 'disabled'} ${tip('上一件', 'Previous', 'K')}>${ic('up')}</button><button class="icon-btn" data-a="step" data-v="1" ${n < list.length - 1 ? '' : 'disabled'} ${tip('下一件', 'Next', 'J')}>${ic('chevd')}</button></header>
+    <div class="scroll" data-keep="card-${cur.id}" id="card-scroll"><article class="sheet" aria-labelledby="card-h">${body}</article></div>
+    <div class="abar ${performance.now() - S.armed < 600 ? 'cool' : ''}" id="abar"><div class="abar-in">${wait ? `<div class="changed" role="alert">${ic('refresh', 17)}<span class="grow">${what}</span><button class="btn sm" data-a="look">${T('看改动', 'See what changed')}</button></div>` : bar}</div></div></div></div>`;
+}
+
+/* Actor & status helpers */
+function actorIdForIssue(i, list) {
+  if (list?.some(e => e.k === i.k && needsYou(e))) return 'you';
+  if (i.st === 'USER_ACCEPTANCE') return i.accepted && i.bl?.length ? 'pm' : 'you';
+  if (i.st === 'QA_TEST') return i.qa || 'pm';
+  if (i.st === 'LEAD_REVIEW') return i.lead;
+  if (i.st === 'NOT_STARTED') {
+    if (!i.p) { const d = des(i); return d?.st === 'IN_REVIEW' ? 'you' : d?.st === 'APPROVED' ? 'pm' : i.lead; }
+    return 'pm';
+  }
+  if (i.st === 'IN_PROGRESS') return !i.p ? 'pm' : i.as;
+  if (REWORK.includes(i.st)) return i.rej?.cls === 'SCOPE_CHANGE' ? i.lead : i.as;
+  return i.as || i.lead;
+}
+function whoChip(i, list) { const id = actorIdForIssue(i, list); return id ? av(id) : av(null); }
+function rowBits(i, list, board) {
+  const e = list.find(x => x.k === i.k && needsYou(x)), r = runOf(i);
+  return (e ? `<span class="chip you">${T('等你', 'You')}</span>` : '') + (board && i.rw && i.st !== 'DONE' ? `<span class="chip rework">${T(`返工 ${i.rw}`, `Rework ${i.rw}`)}</span>` : '') + (r?.st === 'RUNNING' ? `<span class="chip"><span class="live"></span><span data-el="${r.start}">${clock(now() - r.start)}</span></span>` : '');
+}
+const match = i => !S.q || (i.k + ' ' + title(i)).toLowerCase().includes(S.q.toLowerCase());
+const taskRow = (i, list) => `<a class="row" href="#issue-${i.k}" data-row>${icon(i)}<span class="key mono">${i.k}</span><span class="grow cut">${esc(title(i))}</span>${rowBits(i, list)}<span class="st cut">${esc(sentence(i))}</span>${whoChip(i, list)}</a>`;
+
+const VERB = {
+  DESIGN_REVIEW: ['审核设计', 'Review the design'],
+  DELIVERY_ACCEPTANCE: ['验收', 'Accept'],
+  SCOPE_DECISION: ['决定范围', 'Decide scope'],
+  RUN_RECONCILE: ['确认已停止', 'Confirm stopped'],
+  CLOSURE_BLOCKED: ['完成关闭', 'Complete'],
+  DEFECT_TRIAGE: ['处理问题报告', 'Review report'],
+  AGENT_QUESTION: ['回答提问', 'Answer']
+};
+
+/* Page 1: All workspaces */
+function vAll(list) {
+  const wsRows = Object.values(WS).map(w => {
+    const openReqs = I.filter(i => !i.p && i.ws === w.id && !isDoneOrGone(i)).length;
+    const waitN = list.filter(e => e.i.ws === w.id && needsYou(e)).length;
+    const runN = Object.values(RUN).filter(r => r.st === 'RUNNING' && by[r.k]?.ws === w.id).length;
+    return `<tr data-a="go" data-v="ws-${w.id}">
+      <td><div class="cell-main">${wsIcon(w.id)}<b>${E(w.n)}</b><span class="muted mono cut">${w.repo ? esc(w.repo) : T('文件交付', 'Files')}</span></div></td>
+      <td class="num">${T(`${openReqs} 个未完成需求`, `${openReqs} open`)}</td>
+      <td class="num">${waitN ? `<span class="chip you">${T(`${waitN} 件等你`, `${waitN} waiting`)}</span>` : `<span class="muted">${T('无', 'None')}</span>`}</td>
+      <td class="num">${runN ? `<span class="chip"><span class="live"></span>${T(`${runN} 个运行中`, `${runN} running`)}</span>` : `<span class="muted">${T('空闲', 'Idle')}</span>`}</td>
+    </tr>`;
+  }).join('');
+
+  const waiting = list.filter(e => needsYou(e) || ready(e));
+  const waitRows = waiting.map(e => `<tr data-a="go" data-v="d-${e.id}">
+    <td><div class="cell-main">${ic(KIND[e.kind][0], 15)}<span class="cut" style="font-weight:500">${esc(entTitle(e))}</span></div></td>
+    <td><span class="chip">${E(WS[e.i.ws].n)}</span></td>
+    <td class="mono muted">${e.k}</td>
+    <td class="dim">${T(KIND[e.kind][1], KIND[e.kind][2])}</td>
+    <td class="muted num">${ago(e.since)}</td>
+    <td style="text-align:right"><span class="chip you">${T(...VERB[e.kind])}</span></td>
+  </tr>`).join('');
+
+  return `<header class="bar"><h1>${T('全部工作区', 'All workspaces')}</h1></header>
+  <div class="scroll" data-keep="all"><div class="all-wrap">
+    <section class="sec">
+      <div class="sec-h">${T('工作区', 'Workspaces')}</div>
+      <table class="ws-tbl">
+        <thead><tr><th>${T('工作区', 'Workspace')}</th><th>${T('未完成需求', 'Open requirements')}</th><th>${T('待我决策', 'Waiting for you')}</th><th>${T('正在运行', 'Running now')}</th></tr></thead>
+        <tbody>${wsRows}</tbody>
+      </table>
+    </section>
+    <section class="sec">
+      <div class="sec-h">${T('等你处理', 'Waiting for you')}<span class="muted" style="font-weight:400">${waiting.length}</span></div>
+      ${waiting.length ? `<table class="wait-tbl">
+        <thead><tr><th>${T('事项', 'Item')}</th><th>${T('工作区', 'Workspace')}</th><th>${T('编号', 'Key')}</th><th>${T('类型', 'Kind')}</th><th>${T('等待时长', 'Waiting')}</th><th></th></tr></thead>
+        <tbody>${waitRows}</tbody>
+      </table>` : `<p class="muted">${T('没有等你决定的事。', 'Nothing is waiting for you.')}</p>`}
+    </section>
+  </div></div>`;
+}
+
+/* Page 2: Workspace (List and Board) */
+function vWorkspace(r, list) {
+  const w = WS[r.ws], roots = I.filter(i => !i.p && i.ws === w.id), board = r.view === 'board';
+  const seg = `<span class="seg" role="group" aria-label="${T('视图', 'View')}"><button data-a="go" data-v="ws-${w.id}" aria-pressed="${!board}">${ic('list', 14)}${T('列表', 'List')}</button><button data-a="go" data-v="ws-${w.id}-board" aria-pressed="${board}">${ic('board', 14)}${T('看板', 'Board')}</button></span>`;
+  const repoBadge = w.repo ? `<span class="repo-pill mono">${ic('git', 12)}${esc(w.repo)}</span>` : `<span class="repo-pill">${ic('folder', 12)}${T('文件交付', 'File delivery')}</span>`;
+  const bar = `<header class="bar"><div class="crumb"><a href="#all">${T('全部工作区', 'All workspaces')}</a>${ic('chev', 12)}<b>${E(w.n)}</b>${repoBadge}</div><label class="search">${ic('search', 14)}<span class="sr">${T('筛选', 'Filter')}</span><input id="q" value="${esc(S.q)}" placeholder="${T('筛选需求或子单', 'Filter issues')}" data-q></label>${seg}<button class="btn primary" data-a="new-ws" data-v="${w.id}">${ic('plus', 14)}${T('新建需求', 'New requirement')}</button></header>`;
+
+  if (board) {
+    const parentsWithKids = new Set(I.filter(x => x.p && x.ws === w.id).map(x => x.p));
+    const t = I.filter(i => i.ws === w.id && (i.p || (!parentsWithKids.has(i.k) && i.st !== 'NOT_STARTED')) && match(i));
+    const col = [['未开始', 'To do', sic('todo'), i => i.st === 'NOT_STARTED'], ['开发', 'Development', sic('dev', 0.25), i => i.st === 'IN_PROGRESS' || REWORK.includes(i.st)], ['评审', 'Review', sic('review', 0.42), i => i.st === 'LEAD_REVIEW'], ['独立测试', 'Independent QA', sic('review', 0.58), i => i.st === 'QA_TEST'], ['等你验收', 'Your acceptance', sic('you', 0.9), i => i.st === 'USER_ACCEPTANCE'], ['已完成', 'Done', sic('done'), i => i.st === 'DONE']];
+    const card = i => `<a class="card" href="#issue-${i.k}" data-row><span class="ct">${esc(title(i))}</span><span class="par cut">${i.p ? esc(title(by[i.p])) : T('独立需求', 'Requirement')}</span><span class="cf">${i.st === 'LEAD_REVIEW' ? `<span class="chip">${i.sg === 'FINAL' ? T('终审', 'Final') : T('初审', 'Initial')}</span>` : ''}${i.accepted ? `<span class="chip ok">${T('已接受', 'Accepted')}</span>` : ''}${rowBits(i, list, true)}${whoChip(i, list)}</span></a>`;
+    const rest = t.filter(i => ['ON_HOLD', 'ABANDONED'].includes(i.st));
+    return bar + `<div class="scroll" data-keep="board-${w.id}"><div class="board">${col.map(([zh, en, icn, f]) => { const x = t.filter(f); return `<section class="col"><h2 class="col-h" style="font-size:12.5px">${icn}<span>${T(zh, en)}</span><span>${x.length}</span></h2>${x.map(card).join('')}</section>`; }).join('')}${rest.length ? `<p class="muted" style="grid-column:1/-1;align-self:end">${T('不在看板上', 'Not on the board')}${T('：', ': ')}${rest.map(i => `<a href="#issue-${i.k}" class="lnk" style="font-weight:400">${esc(title(i))}${T(i.st === 'ON_HOLD' ? '（挂起）' : '（放弃）', i.st === 'ON_HOLD' ? ' (on hold)' : ' (abandoned)')}</a>`).join(T('、', ', '))}</p>` : ''}</div></div>`;
+  }
+
+  const ordered = roots.filter(i => !isDoneOrGone(i)).concat(roots.filter(isDoneOrGone));
+  const groups = ordered.map(i => {
+    const ch = kids(i.k).filter(match), self = match(i);
+    if (S.q && !ch.length && !self) return '';
+    const doneDef = isDoneOrGone(i), closed = S.closed.has(i.k) || (doneDef && !S.closed.has('+' + i.k) && !S.q);
+    const waitAny = list.some(e => needsYou(e) && (e.k === i.k || (closed && by[e.k]?.p === i.k)));
+    return `<div class="ghead ${closed ? 'closed' : ''}"><button class="tg" data-a="fold" data-v="${i.k}" aria-expanded="${!closed}" ${tip('展开或收起', 'Expand or collapse')}>${ic('chev', 14)}</button><a href="#issue-${i.k}" data-row>${icon(i)}<span class="key mono" style="width:68px;font-weight:400;color:var(--fg-3)">${i.k}</span><span class="cut">${esc(title(i))}</span></a>${waitAny ? `<span class="chip you">${T('等你', 'You')}</span>` : ''}<span class="gm">${esc(sentence(i))}</span></div>${closed ? '' : ch.map(x => taskRow(x, list)).join('')}`;
+  }).join('');
+  return bar + `<div class="scroll" data-keep="list-${w.id}"><div class="list">${groups || `<div class="center"><div class="empty"><h2>${T('没有匹配的事项', 'No matching issues')}</h2></div></div>`}</div></div>`;
+}
+
+/* State-to-actions engine: visible toolbar buttons vs rare More menu items; never shows disabled buttons. */
+function actionsForIssue(i, list) {
+  const term = isDoneOrGone(i), r = runOf(i), d = !i.p ? des(i) : null, ch = !i.p ? kids(i.k) : [];
+  const p = !i.p ? prog(i) : null;
+  const entry = list.find(e => e.k === i.k && (needsYou(e) || ready(e) || (e.kind === 'CLOSURE_BLOCKED' && e.i.bl?.length)));
+  const primary = entry ? { href: 'd-' + entry.id, label: entry.kind === 'CLOSURE_BLOCKED' && entry.i.bl?.length ? T('查看校验阻塞', 'Check blocker') : T(...VERB[entry.kind]) } : null;
+
+  const canAssignTask = Boolean(i.p) && (i.st === 'NOT_STARTED' || REWORK.includes(i.st)) && !r;
+  const canAssignReq = !i.p && !r && !i.cand && ((i.st === 'IN_PROGRESS' && p.total > 0 && p.done === p.total) || (i.st === 'NOT_STARTED' && d?.st === 'APPROVED' && ch.length === 0));
+  const canAssign = canAssignTask || canAssignReq;
+
+  const parentHeld = Boolean(i.p && by[i.p]?.st === 'ON_HOLD');
+  const parentApproved = !i.p ? d?.st === 'APPROVED' : des(by[i.p])?.st === 'APPROVED';
+  const scopeBlocked = i.st === 'USER_REJECTED' && i.rej?.cls === 'SCOPE_CHANGE';
+  const canDispatch = canAssign && Boolean(i.as) && !parentHeld && parentApproved && !scopeBlocked && !(i.bl && i.bl.length);
+
+  const canQa = (Boolean(i.p) || i.st === 'IN_PROGRESS' || i.st === 'LEAD_REVIEW' || i.st === 'QA_TEST') &&
+    !['DONE', 'ABANDONED', 'ON_HOLD', 'USER_ACCEPTANCE'].includes(i.st) &&
+    !(i.st === 'LEAD_REVIEW' && i.sg === 'FINAL') &&
+    !(i.st === 'QA_TEST' && r);
+
+  const frequent = [];
+  if (!term) frequent.push(['edit', T('编辑', 'Edit')]);
+  if (!i.p && !term) frequent.push(['new-task', T('新建子单', 'New task')]);
+  if (canAssign) frequent.push(['assign', T('指派', 'Assign')]);
+  if (canDispatch) frequent.push(['dispatch', T('派发', 'Dispatch')]);
+  if (canQa) frequent.push(['qa', T('配置 QA', 'Configure QA')]);
+  if (!term) {
+    frequent.push(i.st === 'ON_HOLD' ? ['resume', T('恢复', 'Resume')] : ['hold', T('挂起', 'Hold')]);
+    frequent.push(['abandon', T('放弃', 'Abandon')]);
+  } else {
+    const excludedChild = Boolean(i.p && i.st === 'ABANDONED' && (i.scope === 'EXCLUDED' || i.scope === 'REPLACED'));
+    if (!excludedChild) frequent.push(['reopen', T('重新打开', 'Reopen')]);
+  }
+
+  const rare = [];
+  if (!i.p && !term) rare.push(['write-design', T('写设计', 'Write design')]);
+  if (!i.p && !term && (d?.st === 'APPROVED' || ch.length > 0)) rare.push(['plan-tasks', T('拆解任务', 'Plan tasks')]);
+  if (i.cand && !i.artifact && WS[i.ws].repo && ['LEAD_REVIEW', 'QA_TEST', 'USER_ACCEPTANCE'].includes(i.st)) rare.push(['attach-commit', T('填写提交', 'Attach commit')]);
+  if (!term) rare.push(['grant', T('授权智能体', 'Grant an agent')]);
+  if (i.p && i.st === 'ABANDONED' && (i.scope === 'EXCLUDED' || i.scope === 'REPLACED')) rare.push(['restore', T('恢复到范围', 'Restore to scope')]);
+  if (!term) rare.push(['schedule', T('编辑排期', 'Edit schedule')]);
+
+  return { primary, frequent, rare };
+}
+
+function steps(i) {
+  if (i.st === 'ON_HOLD' || i.st === 'ABANDONED') return '';
+  let names, cur;
+  if (i.p) {
+    names = [T('开发', 'Develop'), T('初审', 'Initial review'), T('独立测试', 'Independent QA'), T('终审', 'Final review'), T('你验收', 'Your acceptance')];
+    cur = { NOT_STARTED: 0, IN_PROGRESS: 0, LEAD_REJECTED: 0, QA_REJECTED: 0, USER_REJECTED: 0, LEAD_REVIEW: i.sg === 'FINAL' ? 3 : 1, QA_TEST: 2, USER_ACCEPTANCE: 4, DONE: 5 }[i.st];
+  } else {
+    names = [T('设计', 'Design'), T('拆解', 'Plan'), T('任务', 'Tasks'), T('整体验收', 'Whole acceptance')];
+    const d = des(i); cur = i.st === 'DONE' ? 4 : i.st === 'USER_ACCEPTANCE' ? 3 : d?.st !== 'APPROVED' ? 0 : !kids(i.k).length ? 1 : 2;
+  }
+  if (cur === undefined) return '';
+  return `<ol class="steps">${names.map((n, x) => `<li class="${x < cur ? 'done' : x === cur ? 'cur' : ''}" ${x === cur ? 'aria-current="step"' : ''}>${x < cur ? sic('done') : x === cur ? sic(REWORK.includes(i.st) ? 'rework' : i.st === 'USER_ACCEPTANCE' ? 'you' : 'dev', 0.5) : sic('todo')}${n}</li>`).join('')}</ol>`;
+}
+
+/* Page 3: Requirement & Task page */
+function vIssue(r, list) {
+  const i = by[r.key], w = WS[i.ws], d = !i.p ? des(i) : null, cd = cand(i), live = runOf(i);
+  if (S.tabFor !== i.k) { S.tabFor = i.k; S.tab = 'overview'; }
+  const ms = MSG.filter(m => m.k === i.k), hs = HIST[i.k] || [];
+  const tabs = [['overview', T('概览', 'Overview')], ['history', T('历史', 'History')], ['talk', T('讨论', 'Discussion'), ms.length]];
+  const prop = (label, v) => `<div class="prop"><small>${label}</small><span>${v}</span></div>`;
+  const { primary, frequent, rare } = actionsForIssue(i, list);
+
+  const toolbar = `<div class="act-bar" role="toolbar" aria-label="${T('事项操作', 'Issue actions')}">
+    ${primary ? `<a class="btn primary sm" href="#${primary.href}">${primary.label}</a>` : ''}
+    ${frequent.map(([act, lbl]) => `<button class="btn sm" data-a="${act}" data-v="${i.k}">${lbl}</button>`).join('')}
+    ${rare.length ? `<button class="btn ghost sm" data-a="more" data-v="${i.k}" aria-haspopup="menu">${ic('more', 15)}${T('更多', 'More')}</button>` : ''}
+  </div>`;
+
+  let body = '';
+  if (S.tab === 'overview') {
+    const open = defs(i.k, ['OPEN', 'PROPOSED']), ch = !i.p ? kids(i.k) : [];
+    const tasksTbl = ch.length ? `<table class="task-tbl">
+      <thead><tr><th>${T('子单', 'Task')}</th><th>${T('状态', 'Status')}</th><th>${T('当前处理', 'Who acts')}</th></tr></thead>
+      <tbody>${ch.map(x => {
+        const who = actorIdForIssue(x, list), xr = runOf(x), wait = list.some(e => e.k === x.k && needsYou(e));
+        return `<tr data-a="go" data-v="issue-${x.k}">
+          <td><div class="cell-main">${icon(x)}<span class="mono muted">${x.k}</span><span class="cut" style="font-weight:500">${esc(title(x))}</span>${wait ? `<span class="chip you">${T('你', 'You')}</span>` : ''}</div></td>
+          <td><div class="cell-main"><span class="dim">${esc(sentence(x))}</span>${xr?.st === 'RUNNING' ? `<span class="chip"><span class="live"></span><span data-el="${xr.start}">${clock(now() - xr.start)}</span></span>` : ''}</div></td>
+          <td><span class="cell-who">${av(who)}<span>${esc(nm(who))}</span></span></td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table>` : '';
+
+    body = sec(i.p ? T('说明', 'Description') : T('需求', 'Requirement'), `<p class="lead">${E(i.desc) || `<span class="muted">${T('暂无补充说明。', 'No additional description.')}</span>`}</p>`) +
+      (i.hold ? `<div class="quote"><small>${T(`${nm(i.hold.by)} 挂起，${ago(i.hold.at)}`, `Held by ${nm(i.hold.by)}, ${ago(i.hold.at)}`)}</small><p>${E(i.hold.x)}</p></div>` : '') +
+      (i.abandon ? `<div class="quote"><small>${T(`${nm(i.abandon.by)} 放弃，${ago(i.abandon.at)}`, `Abandoned by ${nm(i.abandon.by)}, ${ago(i.abandon.at)}`)}</small><p>${E(i.abandon.x)}</p></div>` : '') +
+      (i.rej ? `<div class="quote"><small>${i.rej.by === 'you' ? T('你的退回理由', 'Your reason') : i.rej.stage === 'FINAL' ? T(`${nm(i.rej.by)} 终审退回`, `${nm(i.rej.by)}, final review`) : T(`${nm(i.rej.by)} 初审退回`, `${nm(i.rej.by)}, initial review`)}${T('，', ', ')}${ago(i.rej.at)}</small><p>${E(i.rej.x)}</p></div>` : '') +
+      (d ? sec(T('设计', 'Design'), d.st === 'APPROVED' ? `<details class="audit" ${S.audit.has('des' + i.k) ? 'open' : ''} data-audit="des${i.k}"><summary>${ic('chev', 13)}${T(`已批准，${ago(d.at)}`, `Approved, ${ago(d.at)}`)}</summary><div style="padding-top:12px">${mdHtml(blocks(L(d.body)))}</div></details>` : mdHtml(blocks(L(d.body))), d.st === 'DRAFT' ? `<span class="chip">${T('草稿', 'Draft')}</span>` : d.st === 'IN_REVIEW' ? `<span class="chip you">${T('等你批准', 'Awaits you')}</span>` : d.st === 'CHANGES_REQUESTED' ? `<span class="chip rework">${T('已要求修改', 'Changes requested')}</span>` : '') : '') +
+      (!i.p ? sec(T('子单', 'Tasks'), ch.length ? tasksTbl : `<p class="muted">${T('还没有子单。批准设计后可拆解或直接新建子单。', 'No tasks yet. Plan tasks after design approval or add a new task directly.')}</p>`) : '') +
+      (i.crit.length ? sec(T('验收标准', 'Acceptance criteria'), i.p && cd?.res.length ? `<div class="clist">${i.crit.map((x, n) => `<div class="crow">${cd.res[n]?.[0] === 'PASS' ? sic('done') : sic('todo')}<b>${E(x)}</b></div>`).join('')}</div>` : critList(i.crit)) : '') +
+      (open.length ? sec(T('未解决的问题', 'Open problems'), open.map(x => `<div class="risk"><div class="rt">${sevChip(x.sev)}<span class="grow">${E(x.act)}</span>${x.st === 'PROPOSED' ? `<span class="chip">${T('待确认', 'unconfirmed')}</span>` : ''}</div></div>`).join('')) : '') +
+      (cd ? sec(T('交付', 'Delivery'), `<p class="lead">${E(cd.sum)}</p>${filesBlock(i, cd)}`, cd.commit ? `<button class="lnk" style="margin-left:auto" data-a="ext">${T('在 GitHub 查看提交', 'View the commit on GitHub')}${ic('ext', 13)}</button>` : '') : '') +
+      audit('iss' + i.k, [[T('事项 ID', 'Issue ID'), uid(i.k)], [T('版本', 'Version'), '12'], [T('范围版本', 'Scope revision'), '2'], [T('状态码', 'State code'), i.st + (i.sg ? ' · ' + i.sg : '')], d && ['SHA-256', hex(L(d.body), 64)], cd && [T('快照', 'Snapshot'), hex(i.cand + 'snap', 64)], cd?.sha && [T('提交', 'Commit'), cd.sha]]);
+  } else if (S.tab === 'history') {
+    body = hs.length ? `<ol class="tl">${hs.slice().reverse().map(([who, t, x, q]) => `<li>${av(who)}<p><b>${esc(nm(who))}</b> ${E(x)}</p><time>${ago(t)}</time>${q ? `<small>${E(q)}</small>` : ''}</li>`).join('')}</ol>` + audit('his' + i.k, hs.slice().reverse().map(([who, t], n) => [new Date(t).toLocaleString(S.lang === 'en' ? 'en' : 'zh-CN', { hour12: false }), `event ${1200 + hs.length - n} · ${uid(i.k + n).slice(0, 8)}`])) : `<p class="muted">${T('还没有记录。', 'No records yet.')}</p>`;
+  } else {
+    const one = m => `<div class="msg">${av(m.from)}<div class="mh"><b>${esc(nm(m.from))}</b><span>${T('对', 'to')} ${esc(nm(m.to))}</span><span>${ago(m.at)}</span>${m.kind === 'QUESTION' && !MSG.some(x => x.re === m.id) && !m.answered ? `<span class="chip ${m.to === 'you' ? 'you' : ''}">${m.to === 'you' ? T('等你回答', 'Waiting for you') : T('等回答', 'Waiting')}</span>` : ''}</div><div class="mb">${mdHtml(blocks(L(m.x)))}</div>${m.wake ? `<div class="mb muted" style="font-size:12.5px">${T(`已唤起 ${A[m.to].h} 回答`, `Woke ${A[m.to].h} to answer`)}</div>` : ''}</div>`;
+    const people = [i.lead, 'pm', i.as, i.qa].filter((x, n, a) => x && a.indexOf(x) === n), dr = (S.draft['talk' + i.k] ||= {});
+    body = `<div class="msgs">${ms.map(one).join('') || `<p class="muted">${T('还没有消息。', 'No messages yet.')}</p>`}</div><div class="composer"><label class="sr" for="say">${T('消息', 'Message')}</label><textarea id="say" rows="2" data-say="${i.k}" placeholder="${T('给智能体留言', 'Leave a message for an agent')}">${esc(dr.x || '')}</textarea><div class="abar-row"><label class="sr" for="sayto">${T('收件人', 'Recipient')}</label><select class="sel" id="sayto">${people.map(x => `<option value="${x}">${esc(nm(x))}</option>`).join('')}</select><button class="btn" data-a="say" ${off()}>${T('发送', 'Send')}</button></div></div>`;
+  }
+
+  const p = !i.p ? prog(i) : null;
+  return `<header class="bar"><div class="crumb"><a href="#all">${T('全部工作区', 'All workspaces')}</a>${ic('chev', 12)}<a href="#ws-${w.id}">${E(w.n)}</a>${ic('chev', 12)}${i.p ? `<a href="#issue-${i.p}">${esc(title(by[i.p]))}</a>${ic('chev', 12)}` : ''}<b>${i.k}</b></div></header>
+  <div class="scroll" data-keep="issue-${i.k}"><div class="issue"><div class="i-main">
+    <h1>${esc(title(i))}</h1>
+    ${toolbar}
+    <div class="status ${primary ? 'you' : ''}">${icon(i)}<p>${esc(sentence(i))}</p>${live?.st === 'RUNNING' ? `<span class="chip"><span class="live"></span><span data-el="${live.start}">${clock(now() - live.start)}</span></span>` : ''}</div>
+    ${steps(i)}
+    <div class="tabs" role="tablist">${tabs.map(([id, l, n]) => `<button role="tab" data-a="tab" data-v="${id}" aria-selected="${S.tab === id}">${l}${n ? `<span class="c">${n}</span>` : ''}</button>`).join('')}</div>
+    <div class="ov">${body}</div>
+  </div>
+  <aside class="i-side" aria-label="${T('属性', 'Properties')}">
+    ${prop(T('工作区', 'Workspace'), `<a class="lnk" style="color:inherit;font-weight:500" href="#ws-${w.id}">${E(w.n)}</a>`)}
+    ${i.p ? prop(T('所属需求', 'Requirement'), `<a class="lnk" style="color:inherit" href="#issue-${i.p}"><span class="cut">${esc(title(by[i.p]))}</span></a>`) : prop(T('子单进度', 'Tasks'), p.total ? `${p.done} / ${p.total}` : T('未拆解', 'Not planned'))}
+    ${i.p || i.as ? prop(T('开发', 'Developer'), `${av(i.as)}<span class="cut">${esc(nm(i.as))}</span>`) : ''}
+    ${i.p || i.qa ? prop(T('独立测试', 'Independent QA'), `${av(i.qa)}<span class="cut">${esc(nm(i.qa))}</span>`) : ''}
+    ${prop(T('负责人', 'Lead'), `${av(i.lead)}<span class="cut">${esc(nm(i.lead))}</span>`)}
+    ${i.p && i.type ? prop(T('类型', 'Type'), { Feature: T('功能', 'Feature'), Fix: T('修复', 'Fix'), Research: T('调研', 'Research'), Docs: T('文档', 'Docs'), Test: T('测试', 'Test') }[i.type] || i.type) : ''}
+    ${prop(T('交付方式', 'Delivery'), i.artifact || !w.repo ? T('文件', 'Files') : T('Git 提交', 'Git commit'))}
+    ${i.due ? prop(T('截止日期', 'Due date'), esc(i.due)) : ''}
+    ${prop(T('更新', 'Updated'), ago(i.up))}
+  </aside></div></div>`;
+}
+
+/* Settings page with horizontal section tabs so the left rail stays the workspace tree */
+function vPrefs(r) {
+  const p = PREFS.find(x => x[0] === r.sec) || PREFS[0], w = WS[S.ws];
+  const row = (b, s, ctl = '') => `<div class="srow"><div class="sl"><b>${b}</b>${s ? `<small>${s}</small>` : ''}</div>${ctl}</div>`;
+  const sw = (k, label) => `<button class="sw" role="switch" data-a="switch" data-v="${k}" aria-checked="${S[k]}" aria-label="${esc(label)}"></button>`;
+  const seg = (k, opts) => `<span class="seg" role="group">${opts.map(([v, l]) => `<button data-a="${k}" data-v="${v}" aria-pressed="${S[k] === v}">${l}</button>`).join('')}</span>`;
+  const st = { SUCCEEDED: ['完成', 'Done', 'ok'], FAILED: ['失败', 'Failed', 'crit'], RUNNING: ['运行中', 'Running', ''], UNCERTAIN: ['失联', 'Lost', 'crit'], CANCELLED: ['已停止', 'Stopped', ''] }, kindName = { work: T('开发', 'Development'), qa: T('独立测试', 'Independent QA'), consult: T('回答提问', 'Answering') };
+  const body = {
+    general: () => row(T('语言', 'Language'), '', seg('lang', [['zh', '中文'], ['en', 'English']])) + row(T('外观', 'Appearance'), '', seg('theme', [['system', T('跟随系统', 'System')], ['light', T('浅色', 'Light')], ['dark', T('深色', 'Dark')]])) + row(T('缩放', 'Zoom'), T('按住 Ctrl 滚动鼠标滚轮。', 'Hold Ctrl and scroll.'), '<span class="mono muted">100%</span>'),
+    notify: () => row(T('有事等我时提醒', 'Alert me when something waits for me'), T('任务栏闪烁，窗口标题显示数量。', 'Flashes the taskbar and shows the count in the title.'), sw('notify', T('有事等我时提醒', 'Alert me'))),
+    workspace: () => Object.values(WS).map(x => row(E(x.n), `<span class="mono">${esc(x.dir)}</span> · ${x.repo ? `<span class="mono">${esc(x.repo)}</span>` : T('文件交付（未绑定仓库）', 'File delivery (no repository)')}`, x.repo ? '' : `<button class="btn sm" data-a="stub">${T('绑定仓库', 'Bind repo')}</button>`)).join('') + row(T('其他项目', 'Other projects'), '', `<button class="btn sm" data-a="stub">${ic('plus', 14)}${T('添加工作区', 'Add a workspace')}</button>`),
+    agents: () => ['lead', 'pm', 'cx', 'ds', 'qc', 'qd'].map(id => row(esc(nm(id)), `${roleOf(id)} · ${A[id].h}`, A[id].h === 'DSH' ? `<span class="chip ok">${T('可被唤起', 'Can be woken')}</span>` : `<span class="chip">${T('唤起未验证', 'Wake not verified')}</span>`)).join('') + row(T('允许智能体互相唤起', 'Let agents wake each other'), T('会消耗对方的额度。每个事项每天最多 3 次，每次最多 10 分钟。', "Uses the other agent's quota. At most 3 times per issue per day, 10 minutes each."), sw('wake', T('允许智能体互相唤起', 'Let agents wake each other'))),
+    checks: () => row(T('单元测试', 'Unit tests'), '<span class="mono">node --test .qa/unit.test.mjs</span>') + row(T('并发压测', 'Concurrency check'), '<span class="mono">node .qa/concurrency.mjs</span>') + row(T('只有这里的命令能作为独立测试的证据。', 'Only these commands count as independent QA evidence.'), '', `<button class="btn sm" data-a="stub">${ic('plus', 14)}${T('添加命令', 'Add a command')}</button>`),
+    runs: () => [...Object.values(RUN), ...OLDRUNS].sort((a, b) => b.start - a.start).map(x => row(`<a class="lnk" style="color:inherit;font-weight:500" href="#issue-${x.k}">${esc(title(by[x.k]))}</a>`, `${E(WS[by[x.k].ws].n)} · ${esc(nm(x.who))} · ${kindName[x.kind]} · ${T(`${ago(x.start)}开始`, `started ${ago(x.start)}`)}${x.dur ? T(`，用时 ${dur(x.dur)}`, `, took ${dur(x.dur)}`) : ''}${x.err ? `<br>${esc(E2(x.err))}` : ''}`, `<span class="chip ${st[x.st][2]}">${T(st[x.st][0], st[x.st][1])}</span>`)).join('')
+  }[p[0]]();
+
+  return `<header class="bar"><div class="crumb"><a href="#all">${T('全部工作区', 'All workspaces')}</a>${ic('chev', 12)}<b>${T('设置', 'Settings')}</b></div></header>
+  <div class="scroll" data-keep="prefs-${p[0]}"><div class="set">
+    <div class="tabs" role="tablist">${PREFS.map(([id, icn, zh, en]) => `<button role="tab" data-a="go" data-v="prefs-${id}" aria-selected="${p[0] === id}">${ic(icn, 14)}${T(zh, en)}</button>`).join('')}</div>
+    <h2>${T(p[2], p[3])}</h2>
+    <div>${body}</div>
+  </div></div>`;
+}
+
+/* Modals, command palette & More popover */
+function layer(list) {
+  let h = '';
+  const m = S.modal;
+  const closeBtn = `<button type="button" class="icon-btn" data-a="close" ${tip('关闭', 'Close', 'Esc')}>${ic('x')}</button>`;
+  if (m?.type === 'new') {
+    const defWs = m.ws || S.ws;
+    h += `<div class="layer" data-a="close-bg"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" data-form="new"><div class="dlg-h"><h2 id="dt">${T('新建需求', 'New requirement')}</h2>${closeBtn}</div><div class="dlg-b"><label class="field"><span>${T('工作区', 'Workspace')}</span><select id="nws">${Object.values(WS).map(w => `<option value="${w.id}" ${w.id === defWs ? 'selected' : ''}>${E(w.n)}</option>`).join('')}</select></label><label class="field"><span>${T('标题', 'Title')}</span><input id="nt" required maxlength="300" autocomplete="off" placeholder="${T('要解决什么问题或达成什么结果？', 'What should this requirement achieve?')}"></label><label class="field"><span>${T('想要什么（可选）', 'What you want (optional)')}</span><textarea id="nd" rows="4"></textarea></label></div><div class="dlg-f"><button type="button" class="btn" data-a="close">${T('取消', 'Cancel')}</button><button class="btn primary">${T('创建', 'Create')}</button></div></form></div>`;
+  }
+  if (m?.type === 'new-task') {
+    const p = by[m.k];
+    h += `<div class="layer" data-a="close-bg"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" data-form="new-task"><div class="dlg-h"><h2 id="dt">${T('新建子单', 'New task')} · ${esc(p.k)}</h2>${closeBtn}</div><div class="dlg-b"><p class="dim">${esc(title(p))}</p><label class="field"><span>${T('标题', 'Title')}</span><input id="tt" required maxlength="300" autocomplete="off" placeholder="${T('动作 → 可观察的结果', 'Action → observable outcome')}"></label><label class="field"><span>${T('类型', 'Type')}</span><select id="ttype"><option value="Feature">${T('功能', 'Feature')}</option><option value="Fix">${T('修复', 'Fix')}</option><option value="Test">${T('测试', 'Test')}</option><option value="Docs">${T('文档', 'Docs')}</option><option value="Research">${T('调研', 'Research')}</option></select></label><label class="field"><span>${T('说明（可选）', 'Description (optional)')}</span><textarea id="td" rows="3"></textarea></label></div><div class="dlg-f"><button type="button" class="btn" data-a="close">${T('取消', 'Cancel')}</button><button class="btn primary">${T('添加子单', 'Create task')}</button></div></form></div>`;
+  }
+  if (m?.type === 'edit') {
+    const i = by[m.k];
+    h += `<div class="layer" data-a="close-bg"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" data-form="edit"><div class="dlg-h"><h2 id="dt">${T('编辑', 'Edit')} · ${esc(i.k)}</h2>${closeBtn}</div><div class="dlg-b"><label class="field"><span>${T('标题', 'Title')}</span><input id="et" required maxlength="300" value="${esc(title(i))}"></label><label class="field"><span>${i.p ? T('说明', 'Description') : T('需求说明', 'Requirement description')}</span><textarea id="ed" rows="5">${esc(L(i.desc))}</textarea></label></div><div class="dlg-f"><button type="button" class="btn" data-a="close">${T('取消', 'Cancel')}</button><button class="btn primary">${T('保存', 'Save')}</button></div></form></div>`;
+  }
+  if (m?.type === 'assign') {
+    const i = by[m.k], devs = ['cx', 'ds'], cur = i.as || 'cx';
+    h += `<div class="layer" data-a="close-bg"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" data-form="assign"><div class="dlg-h"><h2 id="dt">${T('指派开发', 'Assign developer')} · ${esc(i.k)}</h2>${closeBtn}</div><div class="dlg-b">${devs.map(id => `<label class="opt"><input type="radio" name="as" value="${id}" ${cur === id ? 'checked' : ''}><span><b>${esc(nm(id))}</b><small>${A[id].h}${i.qa === id ? ' · ' + T('当前为独立测试，指派后需更换 QA', 'Currently QA') : ''}</small></span></label>`).join('')}</div><div class="dlg-f"><button type="button" class="btn" data-a="close">${T('取消', 'Cancel')}</button><button class="btn primary">${T('确认指派', 'Assign')}</button></div></form></div>`;
+  }
+  if (m?.type === 'qa') {
+    const i = by[m.k], qas = ['qc', 'qd'], cur = i.qa || (i.as === 'cx' ? 'qd' : 'qc');
+    h += `<div class="layer" data-a="close-bg"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" data-form="qa"><div class="dlg-h"><h2 id="dt">${T('配置独立测试', 'Configure QA')} · ${esc(i.k)}</h2>${closeBtn}</div><div class="dlg-b"><p class="dim">${T('独立测试智能体必须与开发执行者相互独立。', 'Independent QA must use a separate execution identity from the developer.')}</p>${qas.map(id => `<label class="opt"><input type="radio" name="qa" value="${id}" ${cur === id ? 'checked' : ''}><span><b>${esc(nm(id))}</b><small>${A[id].h}</small></span></label>`).join('')}</div><div class="dlg-f"><button type="button" class="btn" data-a="close">${T('取消', 'Cancel')}</button><button class="btn primary">${T('保存配置', 'Save QA')}</button></div></form></div>`;
+  }
+  if (m?.type === 'write-design') {
+    const i = by[m.k], d = des(i);
+    h += `<div class="layer" data-a="close-bg"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" data-form="write-design"><div class="dlg-h"><h2 id="dt">${T('写设计', 'Write design')} · ${esc(i.k)}</h2>${closeBtn}</div><div class="dlg-b"><label class="field"><span>${T('设计正文（Markdown）', 'Design (Markdown)')}</span><textarea id="wd" rows="7" required>${esc(d ? L(d.body) : `## ${T('做法', 'Approach')}\n`)}</textarea></label><label class="chk"><input type="checkbox" id="wsub" checked><span>${T('保存后直接提交审批（进入“待我决策”）', 'Submit for approval right away (adds to Needs you)')}</span></label></div><div class="dlg-f"><button type="button" class="btn" data-a="close">${T('取消', 'Cancel')}</button><button class="btn primary">${T('保存设计', 'Save design')}</button></div></form></div>`;
+  }
+  if (m?.type === 'schedule') {
+    const i = by[m.k];
+    h += `<div class="layer" data-a="close-bg"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" data-form="schedule"><div class="dlg-h"><h2 id="dt">${T('编辑排期', 'Edit schedule')} · ${esc(i.k)}</h2>${closeBtn}</div><div class="dlg-b"><label class="field"><span>${T('截止日期', 'Due date')}</span><input type="date" id="sdue" value="${esc(i.due || '2026-12-07')}"></label><p class="muted">${T('排期属于元数据，修改不会使已有的设计批准或验收证据失效。', 'Schedule fields are metadata and do not invalidate design or delivery approvals.')}</p></div><div class="dlg-f"><button type="button" class="btn" data-a="close">${T('取消', 'Cancel')}</button><button class="btn primary">${T('保存排期', 'Save schedule')}</button></div></form></div>`;
+  }
+  if (m?.type === 'attach-commit') {
+    const i = by[m.k];
+    h += `<div class="layer" data-a="close-bg"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" data-form="attach-commit"><div class="dlg-h"><h2 id="dt">${T('填写提交', 'Attach commit')} · ${esc(i.k)}</h2>${closeBtn}</div><div class="dlg-b"><label class="field"><span>${T('40 位提交 SHA', 'Full 40-char commit SHA')}</span><input id="csha" class="mono" required minlength="7" value="${hex(i.k + 'sha', 40)}"></label></div><div class="dlg-f"><button type="button" class="btn" data-a="close">${T('取消', 'Cancel')}</button><button class="btn primary">${T('保存提交', 'Attach')}</button></div></form></div>`;
+  }
+  if (m?.type === 'reason') {
+    h += `<div class="layer" data-a="close-bg"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" data-form="reason"><div class="dlg-h"><h2 id="dt">${esc(m.title)}</h2>${closeBtn}</div><div class="dlg-b">${m.note ? `<p class="dim">${esc(m.note)}</p>` : ''}<label class="field"><span>${T('理由', 'Reason')}</span><textarea id="nr" rows="3" required></textarea></label></div><div class="dlg-f"><button type="button" class="btn" data-a="close">${T('取消', 'Cancel')}</button><button class="btn primary">${esc(m.ok)}</button></div></form></div>`;
+  }
+  if (m?.type === 'keys') {
+    h += `<div class="layer" data-a="close-bg"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt"><div class="dlg-h"><h2 id="dt">${T('快捷键', 'Shortcuts')}</h2>${closeBtn}</div><div class="dlg-b"><div class="keys">${[
+      ['↑ / ↓', T('在左侧工作区树中上下移动', 'Move up / down in the workspace tree')],
+      ['← / →', T('收起或展开工作区树节点', 'Collapse or expand tree nodes')],
+      ['J / K', T('决策视图：下一件 / 上一件', 'Decisions: next / previous card')],
+      ['Ctrl ↵', T('执行卡片主要操作或提交弹窗', 'Run main card action or submit dialog')],
+      ['R', T('在决策卡片上填写退回理由', 'Open reason box on a decision card')],
+      ['G A / D / W / S', T('去全部工作区 / 待我决策 / 当前工作区 / 设置', 'Go to All / Decisions / Workspace / Settings')],
+      ['C', T('新建需求', 'New requirement')],
+      ['Ctrl K', T('全局搜索', 'Search')],
+      ['Esc', T('关闭或取消', 'Close or cancel')]
+    ].map(([k, v]) => `<span>${kbd(k)}</span><span>${v}</span>`).join('')}</div></div></div></div>`;
+  }
+  if (m?.type === 'pal') {
+    const q = S.pal.q.toLowerCase(), items = palItems(!q, list).filter(x => !q || (x.k + ' ' + x.t).toLowerCase().includes(q)).slice(0, 14);
+    h += `<div class="layer" data-a="close-bg"><div class="dlg pal" role="dialog" aria-modal="true" aria-label="${T('搜索', 'Search')}"><div class="pal-in">${ic('search')}<input id="pq" placeholder="${T('搜索工作区、需求、子单或操作', 'Search workspaces, issues, and actions')}" value="${esc(S.pal.q)}" data-pal autocomplete="off"></div><div class="pal-l" role="listbox">${items.map((x, n) => `<button class="pal-i" role="option" aria-selected="${n === S.pal.i}" data-a="pal" data-v="${esc(x.go)}">${x.icon}<span class="cut">${esc(x.t)}</span>${x.k ? `<span class="mono muted" style="margin-left:auto">${esc(x.k)}</span>` : ''}</button>`).join('') || `<p class="muted" style="padding:14px">${T('没有结果', 'No results')}</p>`}</div></div></div>`;
+  }
+  if (S.pop?.type === 'more') {
+    const i = by[S.pop.k], { rare } = actionsForIssue(i, list);
+    if (rare.length) {
+      const pos = `left:${S.pop.x}px;top:${S.pop.y}px`;
+      h += `<div class="pop" role="menu" style="${pos}">${rare.map(([act, lbl]) => `<button role="menuitem" data-a="${act}" data-v="${i.k}">${lbl}</button>`).join('')}</div>`;
+    }
+  }
+  if (S.toast) h += `<div class="toast">${esc(S.toast)}</div>`;
+  return h;
+}
+
+function palItems(first, list) {
+  const mine = new Set(list.map(e => e.k)), pool = first ? I.filter(i => mine.has(i.k)).concat(I.filter(i => !mine.has(i.k)).slice(0, 5)) : I;
+  return [
+    { t: T('全部工作区', 'All workspaces'), k: '', go: 'all', icon: ic('layers') },
+    ...Object.values(WS).map(w => ({ t: L(w.n), k: T('工作区', 'Workspace'), go: 'ws-' + w.id, icon: wsIcon(w.id) })),
+    ...pool.map(i => ({ t: title(i), k: i.k, go: 'issue-' + i.k, icon: icon(i) })),
+    { t: T('待我决策', 'Needs you'), k: '', go: 'decide', icon: ic('inbox') },
+    ...PREFS.map(p => ({ t: T('设置', 'Settings') + T('：', ': ') + T(p[2], p[3]), k: '', go: 'prefs-' + p[0], icon: ic(p[1]) })),
+    { t: T('新建需求', 'New requirement'), k: '', go: '!new', icon: ic('plus') },
+    { t: T('快捷键', 'Shortcuts'), k: '', go: '!keys', icon: ic('kbd') }
+  ];
+}
+
+function demo() {
+  const b = (a, zh, en) => `<button class="btn" data-a="demo" data-v="${a}">${T(zh, en)}</button>`;
+  return `<details class="demo" ${S.demo ? 'open' : ''}><summary data-a="demo-toggle">${ic('gear', 14)}${T('演示控制', 'Demo')}</summary><div class="db"><span class="seg"><button data-a="lang" data-v="zh" aria-pressed="${S.lang === 'zh'}">中文</button><button data-a="lang" data-v="en" aria-pressed="${S.lang === 'en'}">EN</button></span><span class="seg"><button data-a="theme" data-v="light" aria-pressed="${S.theme === 'light'}">${T('浅', 'Light')}</button><button data-a="theme" data-v="dark" aria-pressed="${S.theme === 'dark'}">${T('深', 'Dark')}</button><button data-a="theme" data-v="system" aria-pressed="${S.theme === 'system'}">${T('系统', 'System')}</button></span>${b('design', '看卡片时，设计被改了', 'Design changes while you read')}${b('sev', '看卡片时，问题升级了', 'A problem gets worse while you read')}${b('meta', '看卡片时，只改了排期', 'Only the schedule changes')}${b('github', S.github ? 'GitHub 断开' : 'GitHub 恢复', S.github ? 'GitHub goes down' : 'GitHub comes back')}${b('code', '出现没收录的状态码', 'An unknown state code appears')}${b('offline', S.online ? '断开本地服务' : '恢复本地服务', S.online ? 'Disconnect the service' : 'Reconnect the service')}${b('reset', '恢复初始示例数据', 'Reset example data')}</div></details>`;
+}
+
+const $app = document.getElementById('app'), $layer = document.getElementById('layer'), $live = document.getElementById('live');
+let lastList = [], lastCur = null, toastTimer, coolTimer;
+
+function applyPrefs() {
+  document.documentElement.lang = S.lang === 'en' ? 'en' : 'zh-CN';
+  if (S.theme === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = S.theme;
+}
+function track(cur) {
+  if (!cur) { S.shown = null; return; }
+  const b = bindOf(cur);
+  if (S.shown !== cur.id) { S.shown = cur.id; S.seen[cur.id] = b; delete S.stale[cur.id]; S.armed = performance.now(); return; }
+  if (S.seen[cur.id].key !== b.key) {
+    if (['DESIGN_REVIEW', 'DELIVERY_ACCEPTANCE'].includes(cur.kind)) { S.stale[cur.id] = { was: S.stale[cur.id] && !S.stale[cur.id].looked ? S.stale[cur.id].was : S.seen[cur.id], looked: false }; delete S.view[cur.id]; S.armed = performance.now(); }
+    S.seen[cur.id] = b;
+  }
+}
+
+function render() {
+  const act = document.activeElement;
+  const keepInput = act && act.id && act !== document.body ? { id: act.id, s: act.selectionStart, e: act.selectionEnd } : null;
+  const keepTree = act?.dataset?.tid || null;
+  const pos = {}; document.querySelectorAll('[data-keep]').forEach(n => (pos[n.dataset.keep] = [n.scrollTop, n.scrollLeft]));
+  applyPrefs();
+  const r = route();
+  if (r.dest === 'ws') S.ws = r.ws;
+  if (r.dest === 'issue') S.ws = by[r.key].ws;
+  const list = (lastList = entries()), cur = (lastCur = current(r, list));
+  track(cur);
+  const n = attention();
+  document.title = `${n ? `(${n}) ` : ''}AgileDev ${T('原型第 4 轮', 'prototype, round 4')}`;
+  const view = r.dest === 'all' ? vAll(list) : r.dest === 'decide' ? vDecide(r, list, cur) : r.dest === 'prefs' ? vPrefs(r) : r.dest === 'issue' ? vIssue(r, list) : vWorkspace(r, list);
+  $app.innerHTML = `<div class="app">${topbar(r)}${rail(r, list, cur)}<main class="main">${view}</main></div>${demo()}`;
+  $layer.innerHTML = layer(list);
+  document.querySelectorAll('[data-keep]').forEach(x => { const p = pos[x.dataset.keep]; if (p) { x.scrollTop = p[0]; x.scrollLeft = p[1]; } });
+  document.querySelector('.dqueue [aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
+  document.querySelector('#ws-tree [aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+  gate();
+  if (keepInput) {
+    const x = document.getElementById(keepInput.id);
+    if (x) { x.focus({ preventScroll: true }); if (keepInput.s != null && x.setSelectionRange) try { x.setSelectionRange(keepInput.s, keepInput.e); } catch {} }
+  } else if (keepTree) {
+    document.querySelector(`#ws-tree [data-tid="${CSS.escape(keepTree)}"]`)?.focus({ preventScroll: true });
+  }
+  clearTimeout(coolTimer);
+  const left = 600 - (performance.now() - S.armed);
+  if (left > 0) coolTimer = setTimeout(() => document.getElementById('abar')?.classList.remove('cool'), left);
+}
+
+function gate() {
+  document.querySelectorAll('[data-need]').forEach(b => {
+    const d = lastCur ? S.draft[lastCur.id] : null, v = (d?.[b.dataset.need] || '').trim(), t = d?.mode === 'convert' ? (d.rtitle ?? 'x').trim() : 'x';
+    b.disabled = !S.online || !v || !t || b.hasAttribute('data-block');
+  });
+}
+function say(text) { $live.textContent = ''; setTimeout(() => ($live.textContent = text), 30); }
+function toast(text) { S.toast = text; say(text); clearTimeout(toastTimer); toastTimer = setTimeout(() => { S.toast = null; render(); }, 2600); render(); }
+const go = h => {
+  S.pop = null; S.modal = null;
+  if (h.startsWith('issue-')) ensureVisibleInTree(h.slice(6));
+  if (location.hash === '#' + h) render(); else location.hash = h;
+};
+const log = (k, who, x, q) => { (HIST[k] ||= []).push([who, now(), x, q]); by[k].up = now(); };
+function stopLiveRun(i) { if (i.run && RUN[i.run]) { RUN[i.run].st = 'CANCELLED'; i.run = null; } }
+
+function finish(e, text, after, fn) {
+  const list = entries(), n = list.findIndex(x => x.id === e.id), around = list.slice(n + 1).concat(list.slice(0, n));
+  fn();
+  const rest = new Set(entries().map(x => x.id)), next = around.find(x => rest.has(x.id) && (needsYou(x) || ready(x)));
+  S.done = { id: e.id, k: e.k, title: T(KIND[e.kind][1], KIND[e.kind][2]), text, after, next: next?.id };
+  delete S.draft[e.id]; delete S.stale[e.id]; delete S.seen[e.id]; S.shown = null;
+  say(text);
+  if (location.hash === '#d-' + e.id) render(); else { history.replaceState(null, '', '#d-' + e.id); render(); }
+  document.getElementById('next')?.focus({ preventScroll: true });
+}
+const same = e => { const b = bindOf(e); return S.seen[e.id]?.key === b.key && !(S.stale[e.id] && !S.stale[e.id].looked); };
+
+const ACT = {
+  approve(e) {
+    const i = e.i, d = des(i);
+    finish(e, T('已批准设计', 'Design approved'), T(`${nm('pm')} 会拆解任务。`, `${nm('pm')} plans the tasks next.`), () => {
+      d.st = 'APPROVED'; d.dec = { by: 'you', at: now() }; if (d.crit?.length) i.crit = d.crit; log(i.k, 'you', c('批准了设计', 'approved the design'));
+    });
+  },
+  changes(e) {
+    const i = e.i, d = des(i), x = draft(e).reason.trim();
+    finish(e, T('已退回修改', 'Sent back for changes'), T(`${nm(i.lead)} 会按你的意见改。`, `${nm(i.lead)} will revise it.`), () => {
+      d.st = 'CHANGES_REQUESTED'; d.dec = { by: 'you', at: now(), x }; log(i.k, 'you', c('要求修改设计', 'requested changes'), x);
+    });
+  },
+  accept(e) {
+    const i = e.i, open = defs(i.k, ['OPEN']), hot = open.some(d => ['BLOCKER', 'MAJOR'].includes(d.sev)), n = open.filter(d => d.sev === 'MINOR').length;
+    finish(e, hot ? T('已接受，还不能完成', 'Accepted, not complete yet') : T('已接受，已完成', 'Accepted and completed'), hot ? T('严重问题修复后才能完成。', 'Serious problems must be fixed first.') : n ? T(`记录了你知悉的 ${n} 个轻微问题。`, `Recorded ${n} minor problem${n > 1 ? 's' : ''} you know about.`) : '', () => {
+      i.accepted = now(); const wait = hot ? 'UNRESOLVED_DEFECTS' : cand(i).commit && !cand(i).checked ? 'GIT_VERIFICATION_PENDING' : null;
+      if (wait) i.bl = [wait]; else i.st = 'DONE';
+      log(i.k, 'you', wait ? c('接受了交付', 'accepted the delivery') : c('接受了交付，事项完成', 'accepted the delivery; done'));
+    });
+  },
+  reject(e) {
+    const i = e.i, dr = draft(e), x = dr.reason.trim(), cls = dr.mode;
+    const after = cls === 'SCOPE_CHANGE' ? T(`${nm(i.lead)} 会先改设计，再由你批准。`, `${nm(i.lead)} revises the design first, for your approval.`) : T(`${nm(i.as || 'cx')} 会带着你的理由返工。`, `${nm(i.as || 'cx')} reworks it with your reason.`);
+    finish(e, T(`已退回：${REJ[cls][0]}`, `Sent back: ${REJ[cls][1].toLowerCase()}`), after, () => {
+      i.st = 'USER_REJECTED'; i.rej = { stage: 'USER', by: 'you', cls, at: now(), x }; i.rw = (i.rw || 0) + 1;
+      log(i.k, 'you', c(`退回了交付（${REJ[cls][0]}）`, `sent the delivery back (${REJ[cls][1].toLowerCase()})`), x);
+    });
+  },
+  scope(e) {
+    const i = e.i, dr = draft(e), x = dr.reason.trim(), rep = dr.scope === 'REPLACE';
+    finish(e, rep ? T('已改由其他任务承担', 'Covered by another task') : T('已排除', 'Excluded'), T(`「${title(by[i.p])}」可以继续。`, `"${title(by[i.p])}" can continue.`), () => {
+      i.scope = rep ? 'REPLACED' : 'EXCLUDED'; i.repl = dr.repl.slice();
+      log(i.k, 'you', rep ? c(`改由 ${i.repl.join('、')} 承担`, `replaced it with ${i.repl.join(', ')}`) : c('把它排除在交付之外', 'excluded it from the delivery'), x);
+    });
+  },
+  reconcile(e) {
+    const i = e.i, x = draft(e).reason.trim();
+    finish(e, T('已确认停止', 'Confirmed stopped'), T('任务可以重新派发。', 'The task can be dispatched again.'), () => {
+      stopLiveRun(i); i.st = 'NOT_STARTED'; i.bl = []; log(i.k, 'you', c('确认运行已停止', 'confirmed that the run stopped'), x);
+    });
+  },
+  complete(e) { finish(e, T('已完成', 'Completed'), '', () => { e.i.st = 'DONE'; log(e.k, 'you', c('完成了交付', 'completed it')); }); },
+  retry(e) {
+    S.checking = true; render();
+    setTimeout(() => {
+      S.checking = false;
+      if (S.github) { e.i.bl = []; log(e.k, 'sys', c('校验了提交', 'verified the commit')); toast(T('校验通过，可以完成了', 'Verified. You can complete it.')); }
+      else toast(T('还是连不上 GitHub，请稍后再试', 'GitHub still cannot be reached. Try again later.'));
+    }, 800);
+  },
+  triage(e, how) {
+    const d = e.def, i = e.i, dr = draft(e), x = (dr.reason || '').trim(), sev = SEV[dr.sev];
+    if (how === 'REJECT') return finish(e, T('已标记为不是问题', 'Marked as not a problem'), '', () => { d.st = 'REJECTED'; log(i.k, 'you', c('判断一个报告不是问题', 'ruled a report not a problem'), x); });
+    if (how === 'CONVERT') return finish(e, T('已建成新需求', 'Requirement created'), T(`${nm('lead')} 会写设计。`, `${nm('lead')} writes the design.`), () => { d.st = 'CONVERTED'; const k = addIssue(i.ws, null, (dr.rtitle ?? L(d.act)).trim(), L(d.exp)); log(i.k, 'you', c(`把一个报告转成 ${k}`, `turned a report into ${k}`), x); });
+    const set = () => { d.st = 'OPEN'; d.sev = dr.sev; };
+    if (how === 'REOPEN') return finish(e, T('已确认，任务已重开', 'Confirmed; task reopened'), T(`${nm('pm')} 会重新安排。`, `${nm('pm')} plans it again.`), () => { set(); i.st = 'NOT_STARTED'; i.cand = null; i.accepted = null; i.bl = []; if (i.p && by[i.p].st === 'DONE') by[i.p].st = 'IN_PROGRESS'; log(i.k, 'you', c('确认问题并重开任务', 'confirmed a problem and reopened the task'), x); });
+    if (how === 'DEFER') return finish(e, T('已确认，以后修', 'Confirmed for later'), T(`记为${sev[0]}问题。`, `Recorded as ${sev[1].toLowerCase()}.`), () => { set(); log(i.k, 'you', c('确认一个问题，留待以后修', 'confirmed a problem for later')); });
+    const hot = ['BLOCKER', 'MAJOR'].includes(dr.sev);
+    finish(e, T(`已确认为${sev[0]}问题`, `Confirmed as ${sev[1].toLowerCase()}`), hot ? T('修好之前，这次交付不能完成。', 'The delivery cannot complete until it is fixed.') : T('接受交付时会请你知悉它。', 'You acknowledge it when you accept the delivery.'), () => { set(); log(i.k, 'you', c('确认了一个问题', 'confirmed a problem')); });
+  },
+  reply(e) {
+    const m = e.msg, x = draft(e).reason.trim();
+    finish(e, T('已回复', 'Replied'), T(`${nm(m.from)} 会继续。`, `${nm(m.from)} continues.`), () => {
+      m.answered = true; MSG.push({ id: 'm' + (MSG.length + 1), k: m.k, kind: 'REPLY', from: 'you', to: m.from, at: now(), re: m.id, x }); log(m.k, 'you', c('回答了提问', 'answered the question'));
+    });
+  }
+};
+
+function addIssue(wsId, parentKey, t, d, type = 'Feature') {
+  const w = WS[wsId]; w.seq++;
+  const k = `${w.prefix}-${String(w.seq).padStart(4, '0')}`;
+  const i = { k, ws: wsId, ...(parentKey ? { p: parentKey, type } : {}), tt: t, st: 'NOT_STARTED', lead: 'lead', ...(w.repo ? {} : { artifact: true }), ...(parentKey ? { bl: ['ASSIGNEE_REQUIRED'] } : {}), up: now(), desc: d || '', crit: parentKey && by[parentKey].crit?.length ? [by[parentKey].crit[0]] : [] };
+  I.push(i); by[k] = i;
+  HIST[k] = [['you', now(), parentKey ? c('创建了子单', 'created the task') : c('创建了需求', 'created the requirement')]];
+  if (parentKey) {
+    S.tfold.delete('req:' + parentKey);
+    log(parentKey, 'you', c(`新建了子单 ${k}`, `added task ${k}`));
+  }
+  return k;
+}
+
+function confirmReason(op, k, zh, en, note) {
+  S.pop = null; S.modal = { type: 'reason', op, k, title: T(zh, en) + ' · ' + k, ok: T(zh, en), note };
+  render(); document.getElementById('nr')?.focus();
+}
+function mode(v) { if (!lastCur) return; draft(lastCur).mode = v || null; render(); document.getElementById(v === 'convert' ? 'rtitle' : 'reason')?.focus(); }
+function step(n) { const x = lastList[(lastCur ? lastList.indexOf(lastCur) : -1) + n]; if (x) go('d-' + x.id); }
+function decide(op, arg) {
+  if (!lastCur || !S.online || performance.now() - S.armed < 600) return;
+  if (!same(lastCur)) return render();
+  ACT[op](lastCur, arg);
+}
+
+function dispatchIssue(k) {
+  if (!S.online) return toast(T('服务未连接，暂时无法派发', 'Disconnected; cannot dispatch right now'));
+  const i = by[k]; if (!i || !i.as) return;
+  S.rseq++;
+  const rid = 'r_dyn' + S.rseq;
+  RUN[rid] = { id: rid, k: i.k, kind: 'work', who: i.as, st: 'RUNNING', start: now() };
+  i.run = rid; i.st = 'IN_PROGRESS'; i.bl = [];
+  if (i.p && by[i.p].st === 'NOT_STARTED') by[i.p].st = 'IN_PROGRESS';
+  log(i.k, 'you', c(`派发给 ${nm(i.as)}`, `dispatched it to ${nm(i.as)}`));
+  toast(T(`已派发给 ${nm(i.as)}`, `Dispatched to ${nm(i.as)}`));
+}
+
+function demoEvent(v) {
+  const visit = (kind, k) => { const e = entries().find(x => x.kind === kind && x.k === k); if (e) go('d-' + e.id); return e; };
+  if (v === 'reset') { location.hash = 'all'; location.reload(); return; }
+  if (v === 'offline') { S.online = !S.online; return render(); }
+  if (v === 'github') { S.github = !S.github; const i = by['DEV-0013']; if (i.st !== 'DONE') i.bl = S.github ? [] : ['PROVIDER_UNAVAILABLE']; return render(); }
+  if (v === 'code') { by['DEV-0013'].bl = ['PROVIDER_POLICY_CHANGED']; if (!visit('CLOSURE_BLOCKED', 'DEV-0013')) toast(T('这件事已经关闭', 'Already closed')); return render(); }
+  if (v === 'design') { if (!visit('DESIGN_REVIEW', 'DEV-0001')) return toast(T('设计已经决定过了', 'The design is already decided')); return setTimeout(() => { const d = DES.d_dev1, nextBody = d[0].body === d1v4 ? d1v3 : d1v4; d[0].st = 'SUPERSEDED'; d.unshift({ st: 'IN_REVIEW', by: 'lead', at: now(), body: nextBody, crit: d1crit }); render(); }, 700); }
+  if (v === 'sev') { if (!visit('DELIVERY_ACCEPTANCE', 'DEV-0005')) return toast(T('这次交付已经决定过了', 'The delivery is already decided')); return setTimeout(() => { DEF[0].sev = DEF[0].sev === 'MINOR' ? 'MAJOR' : 'MINOR'; render(); }, 700); }
+  if (v === 'meta') { const i = by['DEV-0005']; i.up = now(); return toast(T('只有排期变了，卡片内容没变，可以直接决定', 'Only the schedule changed. The card is the same and you can decide.')); }
+}
+
+document.addEventListener('click', ev => {
+  const tchev = ev.target.closest('[data-a="tfold"]');
+  if (tchev) {
+    ev.stopPropagation();
+    const f = tchev.dataset.v, row = tchev.closest('[data-tid]');
+    if (row) S.tfoc = row.dataset.tid;
+    S.tfold.has(f) ? S.tfold.delete(f) : S.tfold.add(f);
+    render();
+    if (row) document.querySelector(`#ws-tree [data-tid="${CSS.escape(row.dataset.tid)}"]`)?.focus({ preventScroll: true });
+    return;
+  }
+  const tnode = ev.target.closest('.tnode[data-tid]');
+  if (tnode) {
+    const tid = tnode.dataset.tid, href = tnode.dataset.href, fold = tnode.dataset.fold;
+    S.tfoc = tid; S.pop = null; S.modal = null;
+    if (href) {
+      if (location.hash !== '#' + href) history.pushState(null, '', '#' + href);
+      render();
+    } else if (fold) {
+      S.tfold.has(fold) ? S.tfold.delete(fold) : S.tfold.add(fold);
+      render();
+    }
+    const curEl = document.querySelector(`#ws-tree [data-tid="${CSS.escape(tid)}"]`);
+    curEl?.focus({ preventScroll: true });
+    return;
+  }
+
+  const el = ev.target.closest('[data-a]');
+  if (S.pop && !ev.target.closest('.pop') && !(el && el.dataset.a === 'more')) { S.pop = null; render(); if (!el) return; }
+  if (!el) { if (ev.target.closest('a[href^="#"]')) S.modal = null; return; }
+  const a = el.dataset.a, v = el.dataset.v;
+  if (a === 'close-bg') { if (ev.target === el) { S.modal = null; render(); } return; }
+  if (a === 'demo-toggle') { ev.preventDefault(); S.demo = !S.demo; return render(); }
+  const box = () => { const b = el.getBoundingClientRect(); return { x: Math.max(8, Math.min(b.left, innerWidth - 236)), y: b.bottom + 6 }; };
+  switch (a) {
+    case 'palette': S.modal = { type: 'pal' }; S.pal = { q: '', i: 0 }; render(); return document.getElementById('pq')?.focus();
+    case 'keys': S.modal = { type: 'keys' }; return render();
+    case 'new': S.modal = { type: 'new', ws: S.ws }; render(); return document.getElementById('nt')?.focus();
+    case 'new-ws': S.modal = { type: 'new', ws: v }; render(); return document.getElementById('nt')?.focus();
+    case 'new-task': S.pop = null; S.modal = { type: 'new-task', k: v }; render(); return document.getElementById('tt')?.focus();
+    case 'edit': S.pop = null; S.modal = { type: 'edit', k: v }; render(); return document.getElementById('et')?.focus();
+    case 'assign': S.pop = null; S.modal = { type: 'assign', k: v }; return render();
+    case 'qa': S.pop = null; S.modal = { type: 'qa', k: v }; return render();
+    case 'dispatch': S.pop = null; return dispatchIssue(v);
+    case 'write-design': S.pop = null; S.modal = { type: 'write-design', k: v }; render(); return document.getElementById('wd')?.focus();
+    case 'schedule': S.pop = null; S.modal = { type: 'schedule', k: v }; return render();
+    case 'attach-commit': S.pop = null; S.modal = { type: 'attach-commit', k: v }; render(); return document.getElementById('csha')?.focus();
+    case 'plan-tasks': S.pop = null; S.modal = { type: 'new-task', k: v }; render(); return document.getElementById('tt')?.focus();
+    case 'grant': S.pop = null; return toast(T('沿用现有单次授权表单（绑定当前版本与范围摘要）', 'Opens the existing scoped grant form'));
+    case 'close': S.modal = null; return render();
+    case 'more': S.pop = S.pop ? null : { type: 'more', k: v, ...box() }; return render();
+    case 'go': return go(v);
+    case 'pal':
+      S.modal = null;
+      if (v === '!new') { S.modal = { type: 'new', ws: S.ws }; render(); return document.getElementById('nt')?.focus(); }
+      if (v === '!keys') { S.modal = { type: 'keys' }; return render(); }
+      return go(v);
+    case 'mode': return mode(v);
+    case 'sev': draft(lastCur).sev = v; return render();
+    case 'step': return step(+v);
+    case 'look': { S.stale[lastCur.id].looked = true; S.view[lastCur.id] = 'diff'; S.armed = performance.now(); render(); const t = document.querySelector('#card-scroll .md .add, #card-scroll .md .del, #card-scroll .risk .chip.warn:last-child'); t?.scrollIntoView({ block: 'center' }); return; }
+    case 'dview': S.view[lastCur.id] = v; return render();
+    case 'file': S.files.has(v) ? S.files.delete(v) : S.files.add(v); return render();
+    case 'copy': navigator.clipboard?.writeText(v).then(() => toast(T('已复制', 'Copied')), () => toast(T('无法复制，请手动选择', 'Could not copy. Select it by hand.'))); return;
+    case 'ext': return toast(T('原型不打开外部链接', 'The prototype does not open external links'));
+    case 'stub': S.pop = null; return toast(T('沿用现有设置表单，本轮不重画', 'Uses the existing settings form; unchanged in round 4'));
+    case 'fold': S.closed.has(v) ? S.closed.delete(v) : isDoneOrGone(by[v]) ? (S.closed.has('+' + v) ? S.closed.delete('+' + v) : S.closed.add('+' + v)) : S.closed.add(v); return render();
+    case 'tab': S.tab = v; return render();
+    case 'lang': S.lang = v; keep.set('lang', v); return render();
+    case 'theme': S.theme = v; keep.set('theme', v); return render();
+    case 'switch': S[v] = !S[v]; return render();
+    case 'say': { const t = document.getElementById('say'), k = t.dataset.say, x = t.value.trim(); if (!x) return t.focus(); MSG.push({ id: 'n' + MSG.length, k, kind: 'NOTE', from: 'you', to: document.getElementById('sayto').value, at: now(), x }); S.draft['talk' + k].x = ''; return render(); }
+    case 'hold': return confirmReason('hold', v, '挂起', 'Hold', by[v].run ? T('正在进行的运行会先请求停止。', 'An active run will be stopped first.') : '');
+    case 'abandon': return confirmReason('abandon', v, '放弃', 'Abandon', T('放弃后不能再派发。若属于某个需求，之后要在“待我决策”里决定是否排除或替换。', 'Nothing can be dispatched afterwards. Child tasks require a scope decision next.'));
+    case 'reopen': return confirmReason('reopen', v, '重新打开', 'Reopen', T('之前的评审和接受记录会保留在历史中，但不再对新改动生效。', 'Prior reviews and acceptance stay in history and no longer authorize new changes.'));
+    case 'restore': return confirmReason('restore', v, '恢复到范围', 'Restore to scope', T('恢复后它会重新回到“待我决策”的范围决定里，也可随后重新打开。', 'Restoring returns the abandoned task to scope decision so it can be decided again or reopened.'));
+    case 'resume': return confirmReason('resume', v, '恢复', 'Resume', '');
+    case 'demo': return demoEvent(v);
+    default: if (ACT[a]) return decide(a, v);
+  }
+});
+
+document.addEventListener('input', ev => {
+  const t = ev.target;
+  if (t.dataset.bind && lastCur) { draft(lastCur)[t.dataset.bind] = t.value; gate(); }
+  else if ('say' in t.dataset) S.draft['talk' + t.dataset.say].x = t.value;
+  else if ('q' in t.dataset) { S.q = t.value; render(); }
+  else if ('pal' in t.dataset) { S.pal = { q: t.value, i: 0 }; render(); }
+});
+document.addEventListener('change', ev => {
+  const t = ev.target;
+  if ('scope' in t.dataset) { draft(lastCur).scope = t.value; render(); document.querySelector('.opt:has(input:checked)')?.scrollIntoView({ block: 'center' }); }
+  else if (t.dataset.repl) { const d = draft(lastCur); d.repl = t.checked ? [...d.repl, t.dataset.repl] : d.repl.filter(x => x !== t.dataset.repl); render(); }
+  else if ('stopped' in t.dataset) { draft(lastCur).stopped = t.checked; render(); }
+});
+document.addEventListener('toggle', ev => { const id = ev.target.dataset?.audit; if (id) ev.target.open ? S.audit.add(id) : S.audit.delete(id); }, true);
+
+document.addEventListener('submit', ev => {
+  ev.preventDefault();
+  if (!S.online) return toast(T('没有记录成功，已保留你的输入', 'Nothing was recorded; your input is kept'));
+  const f = ev.target.dataset.form;
+  if (f === 'new') {
+    const wsId = document.getElementById('nws').value, t = document.getElementById('nt').value.trim(), d = document.getElementById('nd').value.trim();
+    if (!t) return;
+    const k = addIssue(wsId, null, t, d);
+    S.modal = null; go('issue-' + k); return;
+  }
+  if (f === 'new-task') {
+    const pKey = S.modal.k, t = document.getElementById('tt').value.trim(), d = document.getElementById('td').value.trim(), tp = document.getElementById('ttype').value;
+    if (!t) return;
+    addIssue(by[pKey].ws, pKey, t, d, tp);
+    S.modal = null; render(); toast(T('已添加子单', 'Task created')); return;
+  }
+  if (f === 'edit') {
+    const i = by[S.modal.k], t = document.getElementById('et').value.trim(), d = document.getElementById('ed').value.trim();
+    if (!t) return;
+    i.tt = t; i.desc = d; log(i.k, 'you', c('修改了内容', 'edited the issue'));
+    S.modal = null; render(); return;
+  }
+  if (f === 'assign') {
+    const i = by[S.modal.k], picked = ev.target.querySelector('input[name="as"]:checked')?.value;
+    if (!picked) return;
+    i.as = picked; i.bl = (i.bl || []).filter(x => x !== 'ASSIGNEE_REQUIRED');
+    log(i.k, 'you', c(`指派给 ${nm(picked)}`, `assigned it to ${nm(picked)}`));
+    S.modal = null; render(); toast(T(`已指派给 ${nm(picked)}`, `Assigned to ${nm(picked)}`)); return;
+  }
+  if (f === 'qa') {
+    const i = by[S.modal.k], picked = ev.target.querySelector('input[name="qa"]:checked')?.value;
+    if (!picked) return;
+    i.qa = picked; log(i.k, 'you', c(`安排 ${nm(picked)} 独立测试`, `arranged QA by ${nm(picked)}`));
+    S.modal = null; render(); toast(T(`已配置独立测试：${nm(picked)}`, `QA set to ${nm(picked)}`)); return;
+  }
+  if (f === 'write-design') {
+    const i = by[S.modal.k], body = document.getElementById('wd').value.trim(), sub = document.getElementById('wsub').checked;
+    if (!body) return;
+    const id = i.design || (i.design = 'd_' + i.k.toLowerCase());
+    (DES[id] ||= []).unshift({ st: sub ? 'IN_REVIEW' : 'DRAFT', by: 'you', at: now(), body, crit: i.crit?.length ? i.crit : [c('满足需求说明中的核心行为', 'Satisfies the behavior stated in the requirement')] });
+    log(i.k, 'you', sub ? c('写了设计并提交审批', 'wrote and submitted the design') : c('保存了设计草稿', 'saved a design draft'));
+    S.modal = null; render(); return;
+  }
+  if (f === 'schedule') {
+    const i = by[S.modal.k]; i.due = document.getElementById('sdue').value || null; i.up = now();
+    S.modal = null; render(); toast(T('排期已保存', 'Schedule saved')); return;
+  }
+  if (f === 'attach-commit') {
+    const i = by[S.modal.k], sha = document.getElementById('csha').value.trim();
+    if (cand(i)) { cand(i).commit = true; cand(i).checked = true; cand(i).sha = sha; }
+    i.bl = (i.bl || []).filter(x => x !== 'PROVIDER_UNAVAILABLE');
+    log(i.k, 'you', c('附上了提交', 'attached a commit'));
+    S.modal = null; render(); toast(T('已关联提交', 'Commit attached')); return;
+  }
+  if (f === 'reason') {
+    const x = document.getElementById('nr').value.trim(), { op, k } = S.modal, i = by[k]; if (!x) return;
+    if (op === 'hold') { stopLiveRun(i); i.prevSt = i.st; i.st = 'ON_HOLD'; i.hold = { by: 'you', at: now(), x }; log(k, 'you', c('挂起了事项', 'put it on hold'), x); }
+    if (op === 'resume') { i.st = i.prevSt && i.prevSt !== 'IN_PROGRESS' && i.prevSt !== 'ON_HOLD' ? i.prevSt : 'NOT_STARTED'; i.hold = null; log(k, 'you', c('恢复了事项', 'resumed it'), x); }
+    if (op === 'restore') { i.scope = 'PENDING'; log(k, 'you', c('恢复到交付范围', 'restored it to the scope'), x); }
+    if (op === 'abandon') { stopLiveRun(i); i.st = 'ABANDONED'; i.abandon = { by: 'you', at: now(), x }; if (i.p) i.scope = 'PENDING'; log(k, 'you', c('放弃了事项', 'abandoned it'), x); }
+    if (op === 'reopen') { i.st = 'NOT_STARTED'; i.accepted = null; i.cand = null; i.bl = i.p && !i.as ? ['ASSIGNEE_REQUIRED'] : []; i.scope = null; i.abandon = null; log(k, 'you', c('重新打开了事项', 'reopened it'), x); }
+    S.modal = null; render();
+  }
+});
+
+document.addEventListener('keydown', ev => {
+  const typing = /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName), mod = ev.ctrlKey || ev.metaKey, k = ev.key.toLowerCase();
+  if (ev.isComposing) return;
+  if (mod && k === 'k') { ev.preventDefault(); S.modal = { type: 'pal' }; S.pal = { q: '', i: 0 }; render(); return document.getElementById('pq')?.focus(); }
+  if (mod && ev.key === 'Enter') {
+    ev.preventDefault();
+    if (S.modal) return document.querySelector('.dlg[data-form]')?.requestSubmit();
+    const b = document.querySelector('#abar [data-need]') || document.querySelector('#abar [data-main]');
+    if (b && !b.disabled) b.click();
+    return;
+  }
+  if (ev.key === 'Escape') {
+    if (S.modal || S.pop) { S.modal = S.pop = null; return render(); }
+    if (lastCur && S.draft[lastCur.id]?.mode) return mode('');
+    if (typing) return ev.target.blur();
+    return;
+  }
+  if (S.modal?.type === 'pal') {
+    const items = document.querySelectorAll('.pal-i');
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); S.pal.i = Math.max(0, Math.min(items.length - 1, S.pal.i + (ev.key === 'ArrowDown' ? 1 : -1))); return render(); }
+    if (ev.key === 'Enter') { ev.preventDefault(); return items[S.pal.i]?.click(); }
+    return;
+  }
+  if (typing || S.modal || mod || ev.altKey) return;
+
+  /* Arrow-key navigation & expand/collapse inside the workspace tree */
+  const inTree = ev.target.closest?.('#ws-tree [data-tid]');
+  if (inTree && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(ev.key)) {
+    ev.preventDefault();
+    const items = [...document.querySelectorAll('#ws-tree [data-tid]')];
+    const idx = items.indexOf(inTree), tid = inTree.dataset.tid, fold = inTree.dataset.fold, open = inTree.getAttribute('aria-expanded') === 'true';
+    const focusTid = nextTid => {
+      S.tfoc = nextTid; render();
+      const el = document.querySelector(`#ws-tree [data-tid="${CSS.escape(nextTid)}"]`);
+      el?.focus({ preventScroll: true }); el?.scrollIntoView({ block: 'nearest' });
+    };
+    if (ev.key === 'ArrowRight') {
+      if (fold && !open) { S.tfold.delete(fold); return focusTid(tid); }
+      if (fold && open && items[idx + 1]?.dataset.parent === tid) return focusTid(items[idx + 1].dataset.tid);
+      return;
+    }
+    if (ev.key === 'ArrowLeft') {
+      if (fold && open) { S.tfold.add(fold); return focusTid(tid); }
+      if (inTree.dataset.parent) return focusTid(inTree.dataset.parent);
+      return;
+    }
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      const next = items[idx + (ev.key === 'ArrowDown' ? 1 : -1)];
+      if (!next) return;
+      const nextTid = next.dataset.tid, nextHref = next.dataset.href;
+      S.tfoc = nextTid;
+      if (nextHref && location.hash !== '#' + nextHref) history.pushState(null, '', '#' + nextHref);
+      render();
+      const el = document.querySelector(`#ws-tree [data-tid="${CSS.escape(nextTid)}"]`);
+      el?.focus({ preventScroll: true }); el?.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      if (inTree.dataset.href) {
+        if (location.hash !== '#' + inTree.dataset.href) history.pushState(null, '', '#' + inTree.dataset.href);
+        render();
+        document.querySelector(`#ws-tree [data-tid="${CSS.escape(tid)}"]`)?.focus({ preventScroll: true });
+      } else if (fold) {
+        S.tfold.has(fold) ? S.tfold.delete(fold) : S.tfold.add(fold);
+        focusTid(tid);
+      }
+      return;
+    }
+  }
+
+  if (performance.now() - S.g < 900 && 'adws'.includes(k)) { S.g = 0; return go({ a: 'all', d: 'decide', w: 'ws-' + S.ws, s: 'prefs-general' }[k]); }
+  if (k === 'g') { S.g = performance.now(); return; }
+  if (k === 'c') { ev.preventDefault(); S.modal = { type: 'new', ws: S.ws }; render(); return document.getElementById('nt')?.focus(); }
+  if (ev.key === '?') { S.modal = { type: 'keys' }; return render(); }
+  if (lastCur && (k === 'j' || k === 'k')) return step(k === 'j' ? 1 : -1);
+  if (lastCur && k === 'r') { const b = { DESIGN_REVIEW: 'changes', DELIVERY_ACCEPTANCE: 'DEFECT', DEFECT_TRIAGE: 'reject' }[lastCur.kind]; if (b && !S.draft[lastCur.id]?.mode) { ev.preventDefault(); return mode(b); } }
+});
+
+addEventListener('hashchange', () => { S.pop = null; render(); });
+addEventListener('popstate', () => { S.pop = null; render(); });
+setInterval(() => document.querySelectorAll('[data-el]').forEach(n => (n.textContent = clock(now() - +n.dataset.el))), 1000);
+render();
+</script>
+</body>
+</html>
