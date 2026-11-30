@@ -1,5 +1,7 @@
-import type { Actor, Design, Harness, InboxKind, Issue, Run } from '../src/contracts';
+import type { Actor, Design, GitBinding, Harness, InboxKind, Issue, Run, Workspace } from '../src/contracts';
 import type { DisplayIssue, InboxEntry, IssueData, WorkspaceData } from './api';
+import type { InboxData } from './Decisions';
+import type { AppRoute } from './routes';
 import { listGroup } from './decision-model.ts';
 import { channelSentence, historySentence, resolvePartyNames, statusSentence } from './sentences.ts';
 import type { HistoryEventData, IssueStatusInput, PartyActor, PartyNames, Sentence } from './sentences.ts';
@@ -26,30 +28,6 @@ export interface IssueStep {
   status: 'done' | 'cur' | 'todo';
 }
 
-export type MoreActionKind =
-  | 'scope'
-  | 'plan'
-  | 'design'
-  | 'design_submit'
-  | 'decomposition'
-  | 'create_task'
-  | 'assignment'
-  | 'qa'
-  | 'dispatch'
-  | 'git'
-  | 'grants'
-  | 'restore'
-  | 'hold'
-  | 'resume'
-  | 'abandon'
-  | 'reopen';
-
-export interface MoreAction {
-  id: MoreActionKind;
-  labelKey: string;
-  group: 'forms' | 'lifecycle';
-}
-
 export function isNeedsYou(entry: Pick<InboxEntry, 'kind' | 'blocking' | 'defect'>): boolean {
   return listGroup(entry) === 'needs-you';
 }
@@ -63,6 +41,185 @@ export type ActiveRunLike = Pick<Run, 'id' | 'issueId' | 'kind' | 'state' | 'act
 };
 
 export type WorkData = WorkspaceData & { blockersByIssue?: ReadonlyMap<string, readonly string[]> };
+
+export function orderedTasks(tasks: readonly DisplayIssue[]): DisplayIssue[] {
+  return [...tasks.filter(task => !isTerminal(task)), ...tasks.filter(isTerminal)];
+}
+
+export function partitionDoneColumn(items: readonly DisplayIssue[], byId: ReadonlyMap<string, DisplayIssue>) {
+  const activeDone: DisplayIssue[] = [];
+  const archivedDone: DisplayIssue[] = [];
+  for (const item of items) {
+    (item.parentId && !isTerminal(byId.get(item.parentId)) ? activeDone : archivedDone).push(item);
+  }
+  return { activeDone, archivedDone };
+}
+
+export function workspaceRepoLabel(workspace: Workspace, bindings: ReadonlyMap<string, GitBinding>, t: (key: string) => string) {
+  const binding = workspace.gitBindingId ? bindings.get(workspace.gitBindingId) : undefined;
+  if (binding) return { text: binding.repository, mono: true, isGit: true };
+  return workspace.gitBindingId ? { text: t('GitHub repository bound'), mono: false, isGit: true }
+    : { text: t('File delivery'), mono: false, isGit: false };
+}
+
+export function workspaceInitial(name: string): string {
+  return (Array.from(name)[0] ?? '').replace(/^[a-z]$/, letter => letter.toUpperCase());
+}
+
+export function workspaceAttentionCount(id: string, inbox: InboxData | null): number {
+  return inbox?.workspaces.find(workspace => workspace.workspaceId === id)?.attention ??
+    inbox?.entries.filter(entry => entry.workspaceId === id && isNeedsYou(entry)).length ?? 0;
+}
+
+export function hasWorkspaceAttentionDot(id: string, data: WorkData | undefined, inbox: InboxData | null): boolean {
+  return workspaceAttentionCount(id, inbox) > 0 || Boolean(data?.activeRuns.some(run => run.state === 'UNCERTAIN'));
+}
+
+export function issueAttentionCounts(entries: readonly InboxEntry[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const entry of entries) {
+    if (entry.issueId && isNeedsYou(entry)) counts.set(entry.issueId, (counts.get(entry.issueId) ?? 0) + 1);
+  }
+  return counts;
+}
+
+export interface TreeNode {
+  tid: string;
+  parentTid: string | null;
+  depth: number;
+  guides: number[];
+  kind: 'root' | 'ws' | 'req' | 'task' | 'done-group';
+  foldKey: string | null;
+  expanded: boolean;
+  route: AppRoute | null;
+  label: string;
+  openReqCount: number | null;
+  doneReqCount: number | null;
+  attentionDot: boolean;
+  collapsedAttentionCount: number;
+  icon?: StatusIconKind;
+  progress?: RequirementProgress;
+  fraction?: number;
+}
+
+export function buildWorkspaceTree(workspaces: readonly Workspace[], workspacesById: ReadonlyMap<string, WorkData>,
+  inboxData: InboxData | null, folded: ReadonlySet<string>, labels: { allWorkspaces: string; done: string }): TreeNode[] {
+  const nodes: TreeNode[] = [];
+  const add = (node: Omit<TreeNode, 'openReqCount' | 'doneReqCount' | 'attentionDot' | 'collapsedAttentionCount'> &
+    Partial<Pick<TreeNode, 'openReqCount' | 'doneReqCount' | 'attentionDot' | 'collapsedAttentionCount'>>) => {
+    nodes.push({ openReqCount: null, doneReqCount: null, attentionDot: false, collapsedAttentionCount: 0, ...node });
+  };
+  const rootExpanded = !folded.has('root');
+  add({ kind: 'root', tid: 'all', parentTid: null, depth: 0, guides: [], foldKey: 'root', expanded: rootExpanded,
+    route: { dest: 'all' }, label: labels.allWorkspaces, collapsedAttentionCount: rootExpanded ? 0 : inboxData?.summary.attention ?? 0 });
+  if (!rootExpanded) return nodes;
+  const attention = issueAttentionCounts(inboxData?.entries ?? []);
+  for (const workspace of workspaces) {
+    const data = workspacesById.get(workspace.id);
+    const wsTid = `ws:${workspace.id}`;
+    const doneTid = `done:${workspace.id}`;
+    const expanded = !folded.has(wsTid);
+    const open: DisplayIssue[] = [];
+    const done: DisplayIssue[] = [];
+    const tasks = new Map<string, DisplayIssue[]>();
+    for (const issue of data?.issues ?? []) {
+      if (!issue.parentId) (isTerminal(issue) ? done : open).push(issue);
+      else {
+        const siblings = tasks.get(issue.parentId) ?? [];
+        siblings.push(issue);
+        tasks.set(issue.parentId, siblings);
+      }
+    }
+    add({ kind: 'ws', tid: wsTid, parentTid: 'all', depth: 1, guides: [], foldKey: wsTid, expanded,
+      route: { dest: 'workspace', workspaceId: workspace.id, mode: 'list' }, label: workspace.name,
+      openReqCount: data ? open.length : null, attentionDot: hasWorkspaceAttentionDot(workspace.id, data, inboxData),
+      collapsedAttentionCount: expanded ? 0 : workspaceAttentionCount(workspace.id, inboxData) });
+    if (!expanded) continue;
+    const designByIssue = new Map(data?.designs.map(design => [design.issueId, design.status]));
+    const count = (issue: DisplayIssue) => (attention.get(issue.id) ?? 0) +
+      (tasks.get(issue.id) ?? []).reduce((sum, child) => sum + (attention.get(child.id) ?? 0), 0);
+    const addRequirement = (issue: DisplayIssue, archived: boolean) => {
+      const children = orderedTasks(tasks.get(issue.id) ?? []);
+      const tid = `iss:${issue.id}`;
+      const depth = archived ? 3 : 2;
+      const guides = archived ? [1, 2] : [1];
+      const foldKey = children.length ? `req:${issue.id}` : null;
+      const open = foldKey !== null && !folded.has(foldKey);
+      const design = designByIssue.get(issue.id);
+      const status = design === 'IN_REVIEW' ? { kind: 'you' as const, progress: 0.9 }
+        : design === 'DRAFT' || design === 'CHANGES_REQUESTED' ? { kind: 'dev' as const, progress: 0.25 }
+        : issueIconKind(issue, activeRunForIssue(data?.activeRuns ?? [], issue.id));
+      add({ kind: 'req', tid, parentTid: archived ? doneTid : wsTid, depth, guides, foldKey, expanded: open,
+        route: { dest: 'issue', workspaceId: workspace.id, issueId: issue.id }, label: issue.titleSuffix, icon: status.kind,
+        fraction: status.progress, progress: requirementProgress(issue.id, children, []),
+        attentionDot: (!foldKey || open) && attention.has(issue.id), collapsedAttentionCount: foldKey && !open ? count(issue) : 0 });
+      if (!open) return;
+      for (const task of children) {
+        const status = issueIconKind(task, activeRunForIssue(data?.activeRuns ?? [], task.id));
+        add({ kind: 'task', tid: `iss:${task.id}`, parentTid: tid, depth: depth + 1, guides: [...guides, depth],
+          foldKey: null, expanded: false, route: { dest: 'issue', workspaceId: workspace.id, issueId: task.id }, label: task.titleSuffix,
+          icon: status.kind, fraction: status.progress, attentionDot: attention.has(task.id) });
+      }
+    };
+    for (const issue of open) addRequirement(issue, false);
+    if (done.length) {
+      const doneExpanded = !folded.has(doneTid);
+      add({ kind: 'done-group', tid: doneTid, parentTid: wsTid, depth: 2, guides: [1], foldKey: doneTid, expanded: doneExpanded,
+        route: null, label: labels.done, doneReqCount: done.length,
+        collapsedAttentionCount: doneExpanded ? 0 : done.reduce((sum, issue) => sum + count(issue), 0) });
+      if (doneExpanded) for (const issue of done) addRequirement(issue, true);
+    }
+  }
+  return nodes;
+}
+
+function treeAncestors(workspaceId: string, issueId: string | null, data: ReadonlyMap<string, WorkData>) {
+  const issues = data.get(workspaceId)?.issues ?? [];
+  const issue = issues.find(item => item.id === issueId);
+  const requirement = issue?.parentId ? issues.find(item => item.id === issue.parentId) : issue;
+  return { issue, requirement, archived: isTerminal(requirement) };
+}
+
+export function ensureVisibleInTree(folded: ReadonlySet<string>, route: AppRoute, data: ReadonlyMap<string, WorkData>): Set<string> {
+  const next = new Set(folded);
+  if (route.dest !== 'workspace' && route.dest !== 'issue') return next;
+  next.delete('root');
+  next.delete(`ws:${route.workspaceId}`);
+  if (route.dest === 'issue') {
+    const { issue, archived } = treeAncestors(route.workspaceId, route.issueId, data);
+    if (archived) next.delete(`done:${route.workspaceId}`);
+    if (issue?.parentId) next.delete(`req:${issue.parentId}`);
+  }
+  return next;
+}
+
+export function resolveVisibleTreeTid(nodes: readonly TreeNode[], route: AppRoute, data: ReadonlyMap<string, WorkData>,
+  selection?: Pick<InboxEntry, 'issueId' | 'workspaceId'> | null): string | null {
+  if (route.dest === 'all') return 'all';
+  if (route.dest === 'settings' || (route.dest === 'decisions' && !selection)) return null;
+  const workspaceId = route.dest === 'decisions' ? selection!.workspaceId : route.workspaceId;
+  const issueId = route.dest === 'decisions' ? selection!.issueId : route.dest === 'issue' ? route.issueId : null;
+  const { issue, archived } = treeAncestors(workspaceId, issueId, data);
+  const visible = new Set(nodes.map(node => node.tid));
+  return [issueId && `iss:${issueId}`, issue?.parentId && `iss:${issue.parentId}`, archived && `done:${workspaceId}`,
+    `ws:${workspaceId}`, 'all'].find((tid): tid is string => Boolean(tid && visible.has(tid))) ?? null;
+}
+
+export function treeKeyAction(nodes: readonly TreeNode[], index: number, key: string): { focus?: TreeNode; navigate?: AppRoute; toggle?: string } | null {
+  const node = nodes[index];
+  if (!node) return null;
+  if (key === 'ArrowUp' || key === 'ArrowDown') {
+    const focus = nodes[index + (key === 'ArrowUp' ? -1 : 1)];
+    return { focus, navigate: focus?.route ?? undefined };
+  }
+  if (key === 'ArrowRight') return node.foldKey && !node.expanded ? { toggle: node.foldKey }
+    : { focus: nodes[index + 1]?.parentTid === node.tid ? nodes[index + 1] : undefined };
+  if (key === 'ArrowLeft') return node.foldKey && node.expanded ? { toggle: node.foldKey }
+    : { focus: nodes.find(item => item.tid === node.parentTid) };
+  if (key === 'Home' || key === 'End') return { focus: key === 'Home' ? nodes[0] : nodes.at(-1) };
+  if (key === 'Enter' || key === ' ') return node.route ? { navigate: node.route } : { toggle: node.foldKey ?? undefined };
+  return null;
+}
 
 export function activeRunForIssue(runs: readonly ActiveRunLike[], issueId: string): ActiveRunLike | null {
   return runs.find((run) => run.issueId === issueId && run.kind !== 'consult') ?? null;
@@ -92,6 +249,22 @@ export const ROLE_LABEL: Record<Actor['role'], string> = {
 
 export function isActiveAgent(actor: Actor): actor is Actor & { role: PartyActor['role'] } {
   return actor.role !== 'human' && !actor.disabledAt;
+}
+
+export function whoActs(issue: DisplayIssue, allActors: readonly Actor[], youLabel: string,
+  entries: readonly InboxEntry[] = [], pmLabel = 'PM'): { name: string | null; isYou: boolean } {
+  const related = entries.filter(entry => entry.issueId === issue.id);
+  if (related.some(isNeedsYou)) return { name: youLabel, isYou: true };
+  const actors = allActors.filter(isActiveAgent);
+  const single = (role: Actor['role']) => {
+    const matches = actors.filter(actor => actor.role === role);
+    return matches.length === 1 ? matches[0]!.name : null;
+  };
+  if (related.some(entry => entry.kind === 'CLOSURE_BLOCKED' && entry.status === 'BLOCKED')) return { name: single('pm') ?? pmLabel, isYou: false };
+  if (issue.state === 'USER_ACCEPTANCE' && !issue.acceptedDigest) return { name: youLabel, isYou: true };
+  if (issue.state === 'LEAD_REVIEW') return { name: single('lead'), isYou: false };
+  const assignee = issue.state === 'QA_TEST' ? issue.qaAssignee : issue.assignee;
+  return { name: actors.find(actor => actor.id === assignee)?.name ?? null, isYou: false };
 }
 
 function agentParties(actors: readonly Actor[]) {
@@ -437,79 +610,81 @@ export function enrichHistoryEvents(
   return out.reverse();
 }
 
-export function moreActionsForIssue(packet: IssueData): MoreAction[] {
+export type ToolbarActionId = 'scope' | 'create_task' | 'assignment' | 'dispatch' | 'qa';
+export type LifecycleActionId = 'hold' | 'resume' | 'abandon' | 'reopen';
+export type RareActionId = 'design' | 'design_submit' | 'decomposition' | 'git' | 'grants' | 'restore' | 'plan';
+export interface PrimaryIssueAction {
+  entryId: string;
+  workspaceId: string;
+  issueId: string;
+  kind: InboxKind;
+  labelKey: string;
+}
+export interface ToolbarButton {
+  id: ToolbarActionId | LifecycleActionId;
+  labelKey: string;
+  tier: 'soft-accent' | 'standard' | 'quiet' | 'danger-outline';
+}
+export interface RareMenuAction { id: RareActionId; labelKey: string }
+export interface IssueActions {
+  primary: PrimaryIssueAction | null;
+  work: ToolbarButton[];
+  lifecycle: ToolbarButton[];
+  more: RareMenuAction[];
+}
+
+export function isTerminal(issue?: Pick<Issue, 'state'> | null): boolean {
+  return issue?.state === 'DONE' || issue?.state === 'ABANDONED';
+}
+
+export function issueActionsForPacket(
+  packet: IssueData, workspace: Pick<WorkspaceData, 'workspace' | 'issues' | 'activeRuns'>, entries: readonly InboxEntry[]
+): IssueActions {
   const issue = packet.issue;
   const root = packet.parent ?? issue;
-  const terminal = issue.state === 'DONE' || issue.state === 'ABANDONED';
-  const rootTerminal = root.state === 'DONE' || root.state === 'ABANDONED';
-  const canAssign =
-    issue.state === 'NOT_STARTED' ||
-    issue.state.endsWith('REJECTED') ||
-    (!issue.parentId &&
-      issue.state === 'IN_PROGRESS' &&
-      !issue.candidate &&
-      !issue.lease &&
-      Boolean(packet.planning?.ready) &&
-      packet.planning!.children.inScope > 0 &&
-      packet.planning!.children.done === packet.planning!.children.inScope);
-  const actions: MoreAction[] = [];
-
-  if (!terminal) {
-    actions.push({ id: 'scope', labelKey: 'Edit', group: 'forms' });
-    actions.push({ id: 'plan', labelKey: 'Edit schedule', group: 'forms' });
+  const isTask = Boolean(issue.parentId);
+  const terminal = isTerminal(issue);
+  const live = [...workspace.activeRuns, ...packet.runs]
+    .filter(run => run.kind !== 'consult' && ['QUEUED', 'STARTING', 'RUNNING', 'STOPPING', 'UNCERTAIN'].includes(run.state));
+  const runs = [...new Map(live.map(run => [run.id, run])).values()];
+  const children = isTask ? [] : workspace.issues.filter(child => child.parentId === issue.id);
+  const childIds = new Set(children.map(child => child.id));
+  const ownRun = runs.some(run => run.issueId === issue.id);
+  const childRun = runs.some(run => childIds.has(run.issueId));
+  const planning = packet.planning;
+  const integrationIdle = !isTask && issue.state === 'IN_PROGRESS' && !issue.candidate && !issue.lease &&
+    planning?.ready && planning.children.inScope > 0 && planning.children.done === planning.children.inScope;
+  const canAssign = !ownRun && (issue.state === 'NOT_STARTED' || issue.state.endsWith('REJECTED') || integrationIdle);
+  const canDispatch = canAssign && packet.readiness.ready;
+  const entry = entries.find(item => item.issueId === issue.id && (isNeedsYou(item) || item.kind === 'CLOSURE_BLOCKED'));
+  const primary = entry ? { entryId: entry.id, workspaceId: entry.workspaceId, issueId: issue.id, kind: entry.kind,
+    labelKey: entry.kind === 'DELIVERY_ACCEPTANCE' ? 'Accept' : decisionActionVerb(entry.kind, entry.status) } : null;
+  const work: ToolbarButton[] = [];
+  const lifecycle: ToolbarButton[] = [];
+  const more: RareMenuAction[] = [];
+  if (!terminal && !isTerminal(root) && !ownRun && !childRun && !runs.some(run => run.issueId === root.id)) work.push({ id: 'scope', labelKey: 'Edit', tier: 'standard' });
+  if (!isTask && !terminal && !ownRun && children.length < 100) work.push({ id: 'create_task', labelKey: 'New task', tier: primary || canDispatch ? 'standard' : 'soft-accent' });
+  if (canAssign) work.push({ id: 'assignment', labelKey: 'Assign', tier: 'standard' });
+  if (canDispatch) work.push({ id: 'dispatch', labelKey: 'Dispatch', tier: primary ? 'standard' : 'soft-accent' });
+  if (!['DONE', 'ABANDONED', 'ON_HOLD', 'USER_ACCEPTANCE'].includes(issue.state) &&
+    !(issue.state === 'LEAD_REVIEW' && issue.stage === 'FINAL') && !runs.some(run => run.kind === 'qa' && run.issueId === issue.id)) {
+    work.push({ id: 'qa', labelKey: 'Configure QA', tier: 'standard' });
   }
-  if (!issue.parentId && !rootTerminal) {
-    actions.push({ id: 'design', labelKey: packet.design ? 'Edit design' : 'Write design', group: 'forms' });
-    if (packet.design?.status === 'DRAFT') {
-      actions.push({ id: 'design_submit', labelKey: 'Request design review', group: 'forms' });
-    }
-    if (packet.planning || packet.design?.status === 'APPROVED') {
-      actions.push({ id: 'decomposition', labelKey: 'Plan tasks', group: 'forms' });
-    }
-    actions.push({ id: 'create_task', labelKey: 'New task', group: 'forms' });
+  if (!terminal && issue.state !== 'ON_HOLD') lifecycle.push({ id: 'hold', labelKey: 'Hold', tier: 'quiet' });
+  if (issue.state === 'ON_HOLD' && issue.savedState) lifecycle.push({ id: 'resume', labelKey: 'Resume', tier: 'quiet' });
+  if (!terminal && !children.some(child => !isTerminal(child))) lifecycle.push({ id: 'abandon', labelKey: 'Abandon', tier: 'danger-outline' });
+  if (terminal && (!issue.scopeDecisionId || issue.scope?.action === 'RESTORE')) lifecycle.push({ id: 'reopen', labelKey: 'Reopen', tier: 'standard' });
+  if (!isTask && !terminal) {
+    if (!ownRun && !childRun) more.push({ id: 'design', labelKey: packet.design ? 'Edit design' : 'Write design' });
+    if (packet.design?.status === 'DRAFT' || packet.design?.status === 'CHANGES_REQUESTED') more.push({ id: 'design_submit', labelKey: 'Request design review' });
+    if (!ownRun && (planning || packet.design?.status === 'APPROVED')) more.push({ id: 'decomposition', labelKey: 'Plan tasks' });
   }
-  if (canAssign) {
-    actions.push({ id: 'assignment', labelKey: 'Assign developer', group: 'forms' });
-  }
-  if (
-    !['DONE', 'ABANDONED', 'USER_ACCEPTANCE'].includes(issue.state) &&
-    !(issue.state === 'LEAD_REVIEW' && issue.stage === 'FINAL')
-  ) {
-    actions.push({ id: 'qa', labelKey: 'Configure QA', group: 'forms' });
-  }
-  if (canAssign && packet.readiness.ready) {
-    actions.push({ id: 'dispatch', labelKey: 'Dispatch', group: 'forms' });
-  }
-  if (
-    issue.candidate?.snapshotId &&
-    issue.artifactMode === 'git' &&
-    ['LEAD_REVIEW', 'QA_TEST', 'USER_ACCEPTANCE'].includes(issue.state)
-  ) {
-    actions.push({ id: 'git', labelKey: 'Attach commit', group: 'forms' });
-  }
-  if (!terminal) {
-    actions.push({ id: 'grants', labelKey: 'Grant an agent', group: 'forms' });
-  }
-  if (
-    issue.parentId &&
-    issue.scopeDecisionId &&
-    issue.scope?.action &&
-    issue.scope.action !== 'RESTORE'
-  ) {
-    actions.push({ id: 'restore', labelKey: 'Restore to the scope', group: 'lifecycle' });
-  }
-  if (terminal) {
-    if (!issue.scopeDecisionId || issue.scope?.action === 'RESTORE') {
-      actions.push({ id: 'reopen', labelKey: 'Reopen', group: 'lifecycle' });
-    }
-  } else if (issue.state === 'ON_HOLD') {
-    actions.push({ id: 'resume', labelKey: 'Resume', group: 'lifecycle' });
-    actions.push({ id: 'abandon', labelKey: 'Abandon', group: 'lifecycle' });
-  } else {
-    actions.push({ id: 'hold', labelKey: 'Hold', group: 'lifecycle' });
-    actions.push({ id: 'abandon', labelKey: 'Abandon', group: 'lifecycle' });
-  }
-  return actions;
+  if (issue.candidate?.snapshotId && issue.artifactMode !== 'artifact' && workspace.workspace.commonDir && workspace.workspace.gitBindingId &&
+    ['LEAD_REVIEW', 'QA_TEST', 'USER_ACCEPTANCE'].includes(issue.state)) more.push({ id: 'git', labelKey: 'Attach commit' });
+  if (!terminal) more.push({ id: 'grants', labelKey: 'Grant an agent' });
+  if (isTask && issue.scopeDecisionId && issue.scope?.action && issue.scope.action !== 'RESTORE') more.push({ id: 'restore', labelKey: 'Restore to the scope' });
+  if (!terminal) more.push({ id: 'plan', labelKey: 'Edit schedule' });
+  return { primary, work, lifecycle, more };
 }
 
 export function inferAgentHarness(
@@ -543,7 +718,7 @@ export function formatElapsed(ms: number): string {
   return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${minutes}:${pad(seconds)}`;
 }
 
-export function decisionActionVerb(kind: InboxKind): string {
+export function decisionActionVerb(kind: InboxKind, status?: InboxEntry['status']): string {
   switch (kind) {
     case 'DESIGN_REVIEW':
       return 'Review the design';
@@ -554,7 +729,7 @@ export function decisionActionVerb(kind: InboxKind): string {
     case 'RUN_RECONCILE':
       return 'Check the run';
     case 'CLOSURE_BLOCKED':
-      return 'Complete it';
+      return status === 'BLOCKED' ? 'Inspect completion' : 'Complete';
     case 'DEFECT_TRIAGE':
       return 'See the report';
     case 'AGENT_QUESTION':

@@ -13,10 +13,12 @@ import { groupEntries } from './decision-model';
 import type { ListGroup } from './decision-model';
 import { StatusIcon, UiIcon } from './Icons';
 import type { UiIconName } from './Icons';
-import { useText } from './Preferences';
+import { usePreferences, useText } from './Preferences';
+import { routeUrl, type AppRoute } from './routes';
 import { ClosureCard, RunCard } from './RunCard';
 import { ScopeCard } from './ScopeReview';
 import { kindSentence } from './sentences';
+import type { WorkData } from './work-model';
 
 interface Counts { total: number; blocking: number; attention: number; byKind: Record<InboxKind, number> }
 export interface InboxData {
@@ -28,7 +30,7 @@ export interface InboxData {
   generatedAt: string;
 }
 export interface DecisionFilter { workspaceId: string; kind: string; offset: number; limit?: number }
-const PAGE = 20;
+const PAGE = 100;
 
 export function useDecisionInbox(actor: Actor | null, refresh: number, limit: number) {
   const [result, setResult] = useState<{ data: InboxData | null; global: InboxData | null; error: unknown; loading: boolean }>({
@@ -70,7 +72,7 @@ export function useDecisionInbox(actor: Actor | null, refresh: number, limit: nu
 }
 
 export function openDecisionCard(workspaceId: string, issueId: string, kind: InboxKind) {
-  history.pushState(null, '', `/?${new URLSearchParams({ workspace: workspaceId, view: 'decisions', issue: issueId, kind })}`);
+  history.pushState(null, '', routeUrl({ dest: 'decisions', workspaceId, entryId: null, issueId, kind }));
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
@@ -87,9 +89,9 @@ function Card(props: CardProps) {
   }
 }
 
-const groupLabel: Record<ListGroup, string> = { 'needs-you': 'Needs you', accepted: 'Accepted', later: 'Later' };
+const groupLabel: Record<ListGroup, string> = { 'needs-you': 'Decision inbox', accepted: 'Accepted', later: 'Later' };
 
-const kindIcon: Record<InboxKind, UiIconName> = {
+export const kindIcon: Record<InboxKind, UiIconName> = {
   DESIGN_REVIEW: 'doc',
   DELIVERY_ACCEPTANCE: 'pkg',
   SCOPE_DECISION: 'scope',
@@ -128,31 +130,31 @@ export function useDecisionSelection(
   );
 
   const matched = slot ? matchOpenEntry(flat, slot.entry) : null;
+  const targetKey = `${target.entryId ?? ''}|${target.issueId ?? ''}|${target.kind ?? ''}`;
+  const resolvingTarget = Boolean((target.entryId || (target.issueId && target.kind)) && targetKey !== lastTarget.current);
 
   useEffect(() => {
     if (!data || !active) return;
-    const key = `${target.entryId ?? ''}|${target.issueId ?? ''}|${target.kind ?? ''}`;
-    if (key !== lastTarget.current && (target.entryId || (target.issueId && target.kind))) {
+    if (resolvingTarget) {
       const found = target.entryId
         ? flat.find((entry) => entry.id === target.entryId)
         : flat.find((entry) => entry.issueId === target.issueId && entry.kind === target.kind);
       if (found) {
-        lastTarget.current = key;
-        if (matched?.id !== found.id) openSlot(found, false);
-        return;
+        lastTarget.current = targetKey;
+        openSlot(found, false);
       }
-      if (!data.nextOffset) lastTarget.current = key;
+      return;
     }
     if (!slot && flat.length) {
       openSlot(flat[0]!, false);
     }
-  }, [active, data, flat, target.entryId, target.issueId, target.kind, slot, matched?.id, openSlot]);
+  }, [active, data, flat, target.entryId, target.issueId, target.kind, targetKey, resolvingTarget, slot, openSlot]);
 
   if (matched) remembered.current = { entry: matched, index: flat.indexOf(matched) };
-  const current = matched ?? (slot && remembered.current ? remembered.current.entry : null);
+  const current = resolvingTarget ? null : matched ?? (slot && remembered.current ? remembered.current.entry : null);
   const gone = Boolean(current && !matched);
-  const currentId = matched?.id ?? slot?.entry.id ?? null;
-  const currentIndex = matched ? flat.indexOf(matched) : -1;
+  const currentId = current?.id ?? null;
+  const currentIndex = current && matched ? flat.indexOf(matched) : -1;
   const hasNext = flat.some((entry) => entry.id !== currentId);
 
   const step = useCallback(
@@ -181,6 +183,7 @@ export function useDecisionSelection(
     currentId,
     currentIndex,
     hasNext,
+    resolvingTarget,
     select: (entry: InboxEntry) => openSlot(entry, true),
     step,
     nextOne: () => {
@@ -198,7 +201,7 @@ export function DecisionRailList({
 }: {
   feed: ReturnType<typeof useDecisionInbox>;
   selection: ReturnType<typeof useDecisionSelection>;
-  workspaces: Workspace[];
+  workspaces: readonly Workspace[];
   onMore(): void;
   onSelected?(): void;
 }) {
@@ -221,7 +224,7 @@ export function DecisionRailList({
         .filter((group) => group.entries.length > 0)
         .map((group) => (
           <div key={group.group} className="ctx-group">
-            <div className="ctx-h">{render({ key: groupLabel[group.group], values: {} })}</div>
+            <div className="ctx-h">{t(groupLabel[group.group])}</div>
             {group.entries.map((entry) => {
               const age = formatAge(entry.ageMs);
               const ageLabel =
@@ -230,7 +233,7 @@ export function DecisionRailList({
                   : age
                     ? t(age.key).replace('{count}', String(age.count ?? ''))
                     : '';
-              const href = `/?${new URLSearchParams({ workspace: entry.workspaceId, view: 'decisions', entry: entry.id })}`;
+              const href = routeUrl({ dest: 'decisions', workspaceId: entry.workspaceId, entryId: entry.id, issueId: entry.issueId, kind: entry.kind });
               return (
                 <a
                   key={entry.id}
@@ -273,7 +276,11 @@ export function DecisionPane({
   selection,
   activeWorkspaceId,
   liveRunCount,
-  onMenu,
+  workspaces,
+  workspacesById,
+  attentionCount,
+  onMore,
+  onNavigate,
   onOpenIssue,
   onOpenWork,
   onRetry
@@ -282,7 +289,11 @@ export function DecisionPane({
   selection: ReturnType<typeof useDecisionSelection>;
   activeWorkspaceId: string | null;
   liveRunCount: number;
-  onMenu(): void;
+  workspaces: readonly Workspace[];
+  workspacesById: ReadonlyMap<string, WorkData>;
+  attentionCount: number | undefined;
+  onMore(): void;
+  onNavigate(route: AppRoute): void;
   onOpenIssue(workspaceId: string, issueId: string): void;
   onOpenWork(): void;
   onRetry(): void;
@@ -293,29 +304,45 @@ export function DecisionPane({
   const current = selection.current;
   const count = selection.flat.length;
   const position = selection.currentIndex;
+  const { zoom } = usePreferences();
+  const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
+  const [queueOverride, setQueueOverride] = useState<boolean | null>(null);
+  useEffect(() => {
+    const resize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
+  const queueOpen = queueOverride ?? viewportWidth * 100 / zoom > 880;
+  const issues = current ? workspacesById.get(current.workspaceId)?.issues : undefined;
+  const parentId = issues?.find(issue => issue.id === current?.issueId)?.parentId;
+  const parent = issues?.find(issue => issue.id === parentId);
+  const crumb = (route: AppRoute, label: string) => (
+    <a className="cut" href={routeUrl(route)} onClick={event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      onNavigate(route);
+    }}>{label}</a>
+  );
 
   return (
-    <>
+    <div className={`dlayout ${queueOpen ? 'qopen' : 'qclosed'}`}>
+      {queueOpen ? <aside className="dqueue" aria-label={t('Decision inbox')}>
+        <DecisionRailList feed={feed} selection={selection} workspaces={workspaces} onMore={onMore} />
+      </aside> : null}
+      <div className="dpane">
       <header className="bar">
-        <button
-          type="button"
-          className="icon-btn menu-btn"
-          aria-label={t('Open navigation')}
-          onClick={onMenu}
-        >
-          <UiIcon name="menu" />
+        <button type="button" className="btn sm" aria-pressed={queueOpen} onClick={() => setQueueOverride(!queueOpen)}>
+          <UiIcon name="board" size={13} /><span>{t('Queue ({count})').replace('{count}', String(attentionCount ?? 0))}</span>
         </button>
         {current ? (
           <>
             <div className="crumb">
-              {current.kind !== 'JOIN_REQUEST' && activeWorkspaceId && current.workspaceId !== activeWorkspaceId ? (
-                <>
-                  <span className="cut">{current.workspaceName}</span>
-                  <UiIcon name="chev" size={12} />
-                </>
-              ) : null}
+              {crumb({ dest: 'all' }, t('All workspaces'))}<UiIcon name="chev" size={12} />
+              {crumb({ dest: 'workspace', workspaceId: current.workspaceId, mode: 'list' }, current.workspaceName)}<UiIcon name="chev" size={12} />
+              {parent ? <>{crumb({ dest: 'issue', workspaceId: current.workspaceId, issueId: parent.id }, parent.titleSuffix)}<UiIcon name="chev" size={12} /></> : null}
               <b className="cut">{current.kind === 'JOIN_REQUEST' ? current.title : current.key}</b>
             </div>
+            <span className="grow" />
             {current.kind !== 'JOIN_REQUEST' ? <a
               className="btn ghost sm"
               href={`/w/${encodeURIComponent(current.workspaceId)}/issues/${encodeURIComponent(current.issueId)}`}
@@ -354,10 +381,10 @@ export function DecisionPane({
             ) : null}
           </>
         ) : (
-          <h1>{t('Decisions')}</h1>
+          <h1>{t('Decision inbox')}</h1>
         )}
       </header>
-      {feed.error && !data ? (
+      {feed.error && (!data || selection.resolvingTarget) ? (
         <div className="scroll">
           <div className="center">
             <div className="empty" role="alert">
@@ -368,7 +395,7 @@ export function DecisionPane({
             </div>
           </div>
         </div>
-      ) : feed.loading && !data ? (
+      ) : (feed.loading && !data) || (selection.resolvingTarget && data?.nextOffset != null && !feed.error) ? (
         <div className="scroll">
           <div className="center">
             <div className="empty" role="status">
@@ -376,6 +403,10 @@ export function DecisionPane({
             </div>
           </div>
         </div>
+      ) : selection.resolvingTarget ? (
+        <div className="scroll"><div className="center"><div className="empty" role="status">
+          <p>{t('This decision is no longer in the queue.')}</p>
+        </div></div></div>
       ) : current && selection.slot ? (
         <div className="decision-host">
           <Card
@@ -396,7 +427,7 @@ export function DecisionPane({
               {liveRunCount > 0 ? (
                 <a
                   className="btn"
-                  href={`/?${new URLSearchParams({ ...(activeWorkspaceId ? { workspace: activeWorkspaceId } : {}), view: 'work' })}`}
+                  href={routeUrl(activeWorkspaceId ? { dest: 'workspace', workspaceId: activeWorkspaceId, mode: 'list' } : { dest: 'all' })}
                   onClick={(event) => {
                     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                     event.preventDefault();
@@ -410,6 +441,7 @@ export function DecisionPane({
           </div>
         </div>
       )}
-    </>
+      </div>
+    </div>
   );
 }
