@@ -300,6 +300,7 @@ export function DeliveryCard({ entry, gone, hasNext, onNext }: CardProps) {
   const passed = qa ? new Set(qa.results.filter((result) => result.result === 'PASS').map((result) => result.criterionId)).size : 0;
   const reviewsPassed = card.data!.initial?.verdict === 'PASS' && card.data!.final?.verdict === 'PASS';
   const commit = issue.artifactMode === 'artifact' ? 'artifact' : packet.git?.state === 'VERIFIED' ? 'verified' : 'unverified';
+  const linkedCommits = packet.git?.entries.filter((value) => /^https:\/\//.test(value.url)) ?? [];
   const severities = (['BLOCKER', 'MAJOR', 'MINOR', 'INFO'] as const).filter((level) => counts.open[level] > 0);
   const resultText: Record<string, string> = { PASS: 'Passed', FAIL: 'Failed', BLOCKED: 'Blocked', NOT_RUN: 'Not run' };
   const changeLines = card.seen && card.previous && card.data
@@ -311,7 +312,12 @@ export function DeliveryCard({ entry, gone, hasNext, onNext }: CardProps) {
       kindLabel={render(kindSentence('DELIVERY_ACCEPTANCE'))}
       title={entry.title}
       who={<WhoWhen entry={entry} />}
-      audit={[...auditRows(entry), ['Issue version', issue.version], ['Candidate', candidate?.id], ['Digest', packet.deliveryDigest], ['Risk hash', packet.decisionRisks?.hash], ['Snapshot', candidate?.snapshotId], ['Snapshot hash', packet.snapshot?.hash], ['Initial review', issue.initialReview], ['QA review', issue.qaReview], ['Final review', issue.finalReview]]}
+      audit={[
+        ...auditRows(entry), ['Issue version', issue.version], ['Candidate', candidate?.id], ['Digest', packet.deliveryDigest],
+        ['Risk hash', packet.decisionRisks?.hash], ['Snapshot', candidate?.snapshotId], ['Snapshot hash', packet.snapshot?.hash],
+        ['Initial review', issue.initialReview], ['QA review', issue.qaReview], ['Final review', issue.finalReview],
+        ['Commit', linkedCommits.map(({ repository, sha }) => `${repository}@${sha}`).join(', ') || undefined]
+      ]}
       bar={bar}
     >
       <ChangeNotice seen={card.seen} lines={changeLines.length ? changeLines : [t('The delivery changed while you were reading it.')]} />
@@ -372,8 +378,8 @@ export function DeliveryCard({ entry, gone, hasNext, onNext }: CardProps) {
       {packet.git?.entries.length ? (
         <Section title={t('Commit')}>
           <ul>
-            {packet.git.entries.filter((value) => /^https:\/\//.test(value.url)).map((value) => (
-              <li key={`${value.repository}-${value.sha}`}><a href={value.url} target="_blank" rel="noopener noreferrer">{value.repository} · {value.sha.slice(0, 8)}</a></li>
+            {linkedCommits.map((value) => (
+              <li key={`${value.repository}-${value.sha}`}><a href={value.url} target="_blank" rel="noopener noreferrer">{value.repository}</a></li>
             ))}
           </ul>
         </Section>

@@ -1363,17 +1363,17 @@ test('history sentences use the recorded event shape', () => {
 
 test('inherited property names return the fallback sentence', () => {
   const calls = [
-    () => blockerSentence('constructor'),
-    () => errorSentence('toString'),
-    () => runResultSentence('__proto__'),
-    () => severitySentence('constructor'),
-    () => kindSentence('toString'),
-    () => rejectionSentence('constructor')
-  ];
-  for (const call of calls) {
-    const sentence = call();
+    [blockerSentence, 'constructor'],
+    [errorSentence, 'toString'],
+    [runResultSentence, '__proto__'],
+    [severitySentence, 'constructor'],
+    [kindSentence, 'toString'],
+    [rejectionSentence, 'constructor']
+  ] as const;
+  for (const [call, code] of calls) {
+    const sentence = call(code);
     assert.equal(sentence.key, UNKNOWN_CODE_KEY);
-    assert.equal(renderSentence(sentence, 'en'), UNKNOWN_CODE_KEY);
+    assert.equal(renderSentence(sentence, 'en'), `${UNKNOWN_CODE_KEY}: ${code}`);
   }
   assert.equal(hasSentence('constructor'), false);
 });
@@ -1382,7 +1382,7 @@ test('unknown codes return the section 6 fallback with the code as a value', () 
   const fallback = unknownCodeSentence('SOMETHING_NEW');
   assert.equal(fallback.key, UNKNOWN_CODE_KEY);
   assert.equal(fallback.values.code, 'SOMETHING_NEW');
-  assert.equal(renderSentence(fallback, 'zh-CN'), '服务返回了一个还没有说明的状态');
+  assert.equal(renderSentence(fallback, 'zh-CN'), '服务返回了一个还没有说明的状态：SOMETHING_NEW');
   assert.deepEqual(codeSentence('SOMETHING_NEW'), fallback);
   assert.equal(hasSentence('SOMETHING_NEW'), false);
 });

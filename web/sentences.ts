@@ -409,13 +409,18 @@ export function renderSentence(
   translator: (locale: Locale, source: string) => string = translateSentence
 ): string {
   const template = translator(locale, sentence.key);
-  return template.replace(/\{([a-z0-9_]+)\}/gi, (placeholder, name: string) => {
+  const rendered = template.replace(/\{([a-z0-9_]+)\}/gi, (placeholder, name: string) => {
     const value = sentence.values[name];
     if (value === undefined) return placeholder;
     return typeof value === 'string' || typeof value === 'number'
       ? String(value)
       : renderSentence(value, locale, translator);
   });
+  const code = sentence.values.code;
+  if (sentence.key === UNKNOWN_CODE_KEY && typeof code === 'string' && code.length > 0) {
+    return `${rendered}${locale === 'zh-CN' ? '：' : ': '}${code}`;
+  }
+  return rendered;
 }
 
 export function unknownCodeSentence(code: string): Sentence {
