@@ -9,7 +9,7 @@ import {
   inferAgentHarness,
   issueSteps,
   issueStatusForWorkspace,
-  moreActionsForIssue,
+  issueActionsForPacket,
   requirementProgress
 } from '../web/work-model.ts';
 import { translate } from '../web/locales.ts';
@@ -50,38 +50,25 @@ function makeIssue(overrides: Partial<DisplayIssue>): DisplayIssue {
   };
 }
 
-test('routes parse only the three destinations and canonical URLs round-trip', () => {
-  assert.deepEqual(parseLocation('/', ''), {
-    route: { dest: 'decisions', workspaceId: null, entryId: null, issueId: null, kind: null },
-    legacy: null
-  });
-  assert.deepEqual(parseLocation('/', '?view=work&workspace=ws-1'), {
-    route: { dest: 'work', workspaceId: 'ws-1', mode: 'list', issueId: null },
-    legacy: null
-  });
-  assert.deepEqual(parseLocation('/', '?view=board&workspace=ws-1'), {
-    route: { dest: 'work', workspaceId: 'ws-1', mode: 'board', issueId: null },
-    legacy: null
-  });
-  assert.deepEqual(parseLocation('/w/ws-1/issues/iss-2', ''), {
-    route: { dest: 'work', workspaceId: 'ws-1', mode: 'list', issueId: 'iss-2' },
-    legacy: null
-  });
-  assert.deepEqual(parseLocation('/', '?view=settings&workspace=ws-1&section=agents'), {
-    route: { dest: 'settings', workspaceId: 'ws-1', section: 'agents', runId: null },
-    legacy: null
-  });
-  assert.deepEqual(parseLocation('/', '?view=settings&section=unknown'), {
-    route: { dest: 'settings', workspaceId: null, section: 'general', runId: null },
-    legacy: null
-  });
+test('canonical routes round-trip on the two served paths', () => {
+  const examples = [
+    ['/', { dest: 'all' }],
+    ['/?workspace=ws-1', { dest: 'workspace', workspaceId: 'ws-1', mode: 'list' }],
+    ['/?workspace=ws-1&mode=board', { dest: 'workspace', workspaceId: 'ws-1', mode: 'board' }],
+    ['/w/ws-1/issues/iss-2', { dest: 'issue', workspaceId: 'ws-1', issueId: 'iss-2' }],
+    ['/?page=needs-you', { dest: 'decisions', workspaceId: null, entryId: null, issueId: null, kind: null }],
+    ['/?page=settings&section=agents', { dest: 'settings', workspaceId: null, section: 'agents', runId: null }],
+    ['/?page=settings&section=runs&workspace=ws-1&run=run-9', { dest: 'settings', workspaceId: 'ws-1', section: 'runs', runId: 'run-9' }]
+  ] as const;
+  for (const [url, route] of examples) {
+    const { pathname, search } = new URL(url, 'http://localhost');
+    assert.deepEqual(parseLocation(pathname, search), { route, legacy: null });
+    assert.equal(routeUrl(route), url);
+  }
   assert.equal(SETTINGS_SECTIONS.length, 6);
-  assert.equal(routeUrl({ dest: 'work', workspaceId: 'ws-1', mode: 'list', issueId: 'iss-2' }), '/w/ws-1/issues/iss-2');
-  assert.equal(routeUrl({ dest: 'work', workspaceId: 'ws-1', mode: 'board', issueId: null }), '/?workspace=ws-1&view=board');
-  assert.equal(
-    routeUrl({ dest: 'settings', workspaceId: 'ws-1', section: 'runs', runId: 'run-9' }),
-    '/?workspace=ws-1&view=settings&section=runs&run=run-9'
-  );
+  assert.deepEqual(parseLocation('/', '?page=settings&section=unknown').route, {
+    dest: 'settings', workspaceId: null, section: 'general', runId: null
+  });
 });
 
 test('old deep links redirect to the matching card, issue or settings run', () => {
@@ -102,9 +89,8 @@ test('old deep links redirect to the matching card, issue or settings run', () =
 
   const revNoCard = parseLocation('/w/ws-1/issues/iss-99', '?view=reviews');
   assert.deepEqual(resolveLegacyRedirect(revNoCard.legacy!, entries), {
-    dest: 'work',
+    dest: 'issue',
     workspaceId: 'ws-1',
-    mode: 'list',
     issueId: 'iss-99'
   });
 
@@ -134,13 +120,23 @@ test('old deep links redirect to the matching card, issue or settings run', () =
     runId: 'run-ok'
   });
 
-  const backlog = parseLocation('/', '?view=backlog&workspace=ws-1');
-  assert.deepEqual(resolveLegacyRedirect(backlog.legacy!, entries), {
-    dest: 'work',
-    workspaceId: 'ws-1',
-    mode: 'list',
-    issueId: null
-  });
+  const legacyUrls = [
+    ['/?view=work', '/'],
+    ['/?view=work&workspace=ws-1', '/?workspace=ws-1'],
+    ['/?view=backlog&workspace=ws-1', '/?workspace=ws-1'],
+    ['/?view=board&workspace=ws-1', '/?workspace=ws-1&mode=board'],
+    ['/?workspace=ws-1&view=decisions', '/?page=needs-you&workspace=ws-1'],
+    ['/?view=decisions&workspace=ws-1&issue=iss-2&kind=RUN_RECONCILE', '/?page=needs-you&workspace=ws-1&issue=iss-2&kind=RUN_RECONCILE'],
+    ['/?view=settings&section=agents', '/?page=settings&section=agents'],
+    ['/w/ws-1/issues/iss-1?view=work', '/w/ws-1/issues/iss-1'],
+    ['/w/ws-1/issues/iss-1?previous=backlog', '/w/ws-1/issues/iss-1']
+  ];
+  for (const [oldUrl, canonical] of legacyUrls) {
+    const { pathname, search } = new URL(oldUrl!, 'http://localhost');
+    const { legacy } = parseLocation(pathname, search);
+    assert.ok(legacy, oldUrl);
+    assert.equal(routeUrl(resolveLegacyRedirect(legacy, entries)), canonical);
+  }
 });
 
 test('board partitions tasks into six columns and lists held and abandoned separately', () => {
@@ -253,7 +249,7 @@ test('history enrichment filters machine events, orders newest first, and resolv
   );
 });
 
-test('More menu lists only actions allowed by issue state', () => {
+test('toolbar separates lifecycle actions from the rare More menu', () => {
   const basePacket = (issue: DisplayIssue, extra: Partial<IssueData> = {}): IssueData => ({
     issue,
     parent: null,
@@ -277,25 +273,21 @@ test('More menu lists only actions allowed by issue state', () => {
     ...extra
   });
 
-  const doneActions = moreActionsForIssue(basePacket(makeIssue({ state: 'DONE' }))).map((a) => a.id);
-  assert.deepEqual(doneActions, ['reopen']);
+  const workspace = { workspace: {} as WorkspaceData['workspace'], issues: [], activeRuns: [] };
+  const actionsFor = (issue: DisplayIssue) => issueActionsForPacket(basePacket(issue), workspace, []);
+  const done = actionsFor(makeIssue({ state: 'DONE' }));
+  assert.deepEqual(done.lifecycle.map(action => action.id), ['reopen']);
+  assert.deepEqual(done.more, []);
 
-  const heldActions = moreActionsForIssue(basePacket(makeIssue({ state: 'ON_HOLD', parentId: 'r1' }))).map((a) => a.id);
-  assert.ok(heldActions.includes('resume'));
-  assert.ok(heldActions.includes('abandon'));
-  assert.ok(!heldActions.includes('hold'));
+  const held = actionsFor(makeIssue({ state: 'ON_HOLD', parentId: 'r1', savedState: 'IN_PROGRESS' }));
+  assert.deepEqual(held.lifecycle.map(action => action.id), ['resume', 'abandon']);
 
-  const excludedActions = moreActionsForIssue(
-    basePacket(
-      makeIssue({
-        state: 'ABANDONED',
-        parentId: 'r1',
-        scopeDecisionId: 'sd-1',
-        scope: { status: 'EXCLUDED', decisionId: 'sd-1', action: 'EXCLUDE', blocking: [] }
-      })
-    )
-  ).map((a) => a.id);
-  assert.deepEqual(excludedActions, ['restore']);
+  const excluded = actionsFor(makeIssue({
+    state: 'ABANDONED', parentId: 'r1', scopeDecisionId: 'sd-1',
+    scope: { status: 'EXCLUDED', decisionId: 'sd-1', action: 'EXCLUDE', blocking: [] }
+  }));
+  assert.deepEqual(excluded.lifecycle, []);
+  assert.deepEqual(excluded.more.map(action => action.id), ['restore']);
 });
 
 test('removed legacy destinations and aging settings are absent from the T4 shell', () => {
@@ -307,6 +299,10 @@ test('removed legacy destinations and aging settings are absent from the T4 shel
   assert.equal(decisions.includes('InboxSettingsForm'), false);
   assert.equal(decisions.includes('agingThresholdHours'), false);
   assert.equal(app.includes('Review queue'), false);
+  assert.doesNotMatch(app, /wsPop|rail-top|className=.nav.|renderWorkRail|renderSettingsRail/);
+  assert.doesNotMatch(views, /New requirement/);
+  assert.match(app, /className=.topbar./);
+  assert.match(decisions, /className=.dqueue./);
   assert.equal(app.includes('InboxSettingsForm'), false);
   assert.equal(views.includes('Workspace backlog'), false);
   assert.equal(issuePanel.includes('gap-panel'), false);
@@ -314,7 +310,7 @@ test('removed legacy destinations and aging settings are absent from the T4 shel
 });
 
 test('every UI literal in the T4 shell files has a Chinese translation', () => {
-  const files = ['App', 'WorkspaceViews', 'IssuePanel', 'Preferences', 'DesktopAttention', 'Decisions', 'IssueForms'];
+  const files = ['App', 'WorkspaceViews', 'IssuePanel', 'Preferences', 'DesktopAttention', 'Decisions', 'IssueForms', 'WorkspaceTree'];
   const skip = new Set(['AgileDev', 'PM', 'English', '中文', 'Codex', 'DSH', 'Claude Code']);
   const missing: string[] = [];
   for (const file of files) {

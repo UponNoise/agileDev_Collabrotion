@@ -1,8 +1,12 @@
 import type { ReactNode } from 'react';
 import type { StatusIconKind } from './work-model';
+import { workspaceInitial } from './work-model';
 
 export type UiIconName =
   | 'inbox'
+  | 'layers'
+  | 'archive'
+  | 'git'
   | 'work'
   | 'board'
   | 'list'
@@ -38,6 +42,9 @@ export type UiIconName =
   | 'signout';
 
 const PATHS: Record<UiIconName, ReactNode> = {
+  layers: <path d="M8 2.5 14 6 8 9.5 2 6 8 2.5ZM2 8.5 8 12l6-3.5M2 11l6 3.5 6-3.5" />,
+  archive: <><rect x="2.5" y="3" width="11" height="3.5" rx=".7"/><path d="M3.5 6.5V13h9V6.5M6.5 9h3"/></>,
+  git: <><circle cx="5" cy="3.5" r="1.5"/><circle cx="5" cy="12.5" r="1.5"/><circle cx="11" cy="5" r="1.5"/><path d="M5 5v6m6-4.5c0 3-6 1.5-6 4.5"/></>,
   inbox: <path d="M2.5 9.5h3.2l1.2 2h2.2l1.2-2h3.2M3.3 4.5l-.8 5v3a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-3l-.8-5a1 1 0 0 0-1-.8H4.3a1 1 0 0 0-1 .8Z" />,
   work: <path d="M3 4h10M3 8h10M3 12h7" />,
   board: <><rect x="2.2" y="2.8" width="3.2" height="10.4" rx=".8" /><rect x="6.4" y="2.8" width="3.2" height="7" rx=".8" /><rect x="10.6" y="2.8" width="3.2" height="9" rx=".8" /></>,
@@ -73,6 +80,10 @@ const PATHS: Record<UiIconName, ReactNode> = {
   chat: <path d="M3 4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v5.8a1 1 0 0 1-1 1H6.5L3.5 13v-2.2H4a1 1 0 0 1-1-1V4Z" />,
   signout: <path d="M6 2.8H4a1 1 0 0 0-1 1v8.4a1 1 0 0 0 1 1h2M10 5l3 3-3 3M13 8H6.5" />
 };
+
+export function WorkspaceBadge({ name, attention }: { name: string; attention?: boolean }) {
+  return <span className="ws-ic" aria-hidden="true">{workspaceInitial(name)}{attention ? <i className="ws-dot" /> : null}</span>;
+}
 
 export function UiIcon({ name, size = 16 }: { name: UiIconName; size?: number }) {
   return (

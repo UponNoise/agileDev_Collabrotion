@@ -2,7 +2,7 @@ import { useDateText } from './Preferences';
 import { useText } from './Preferences';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { Grant, Issue } from '../src/contracts';
+import type { Grant, Issue, Workspace } from '../src/contracts';
 import { ApiError, command, errorText, formKey, harnessName, lines, mutation } from './api';
 import type { IssueData, ScopeData, WorkspaceData } from './api';
 import { AsyncForm, Field, Modal, Status } from './components';
@@ -30,18 +30,22 @@ export type IssueDialog = {
   packet?: IssueData;
   refreshed?: boolean;
   parent?: Issue;
+  pickWorkspace?: boolean;
+  defaultWorkspaceId?: string;
   action?: 'hold' | 'resume' | 'abandon' | 'reopen';
 };
 export function IssueForm({
   dialog,
   workspace,
+  workspaces,
   onClose,
   onSaved,
   onReload,
   onCreated
 }: {
   dialog: IssueDialog;
-  workspace: WorkspaceData;
+  workspace: WorkspaceData | null;
+  workspaces: readonly Workspace[];
   onClose(): void;
   onSaved(): void;
   onReload(packet: IssueData): void;
@@ -53,7 +57,7 @@ export function IssueForm({
   const root = packet?.parent ?? issue;
   const base = issue
     ? { workspaceId: issue.workspaceId, issueId: issue.id, expectedVersion: issue.version }
-    : { workspaceId: workspace.workspace.id };
+    : { workspaceId: workspace?.workspace.id };
   const done = () => {
     onSaved();
     onClose();
@@ -82,18 +86,22 @@ export function IssueForm({
       </button>
     </footer>
   );
-  if (dialog.kind === 'create' && !dialog.parent)
+  if (dialog.kind === 'create' && !dialog.parent) {
+    const defaultWorkspace = workspaces.find(item => item.id === dialog.defaultWorkspaceId) ?? workspace?.workspace ?? workspaces[0];
+    if (!defaultWorkspace) return null;
     return (
-      <Modal title={t('New requirement')} onClose={onClose}>
+      <Modal title={t('New requirement')} subtitle={dialog.pickWorkspace ? undefined : defaultWorkspace.name} onClose={onClose}>
         <AsyncForm
           onDone={done}
           onSave={async (data) => {
+            const selected = dialog.pickWorkspace ? workspaces.find(item => item.id === data.get('workspaceId')) : defaultWorkspace;
+            if (!selected) throw new Error(t('Workspace unavailable'));
             const result = await mutation<{ issue: Issue }>('issue_create', {
-              workspaceId: workspace.workspace.id,
+              workspaceId: selected.id,
               ...formKey(data),
               title: String(data.get('title')),
               description: String(data.get('description') ?? ''),
-              ...(!workspace.workspace.commonDir
+              ...(!selected.commonDir
                 ? { artifactMode: 'artifact', artifactReason: 'Non-Git workspace delivery' }
                 : {})
             });
@@ -101,6 +109,11 @@ export function IssueForm({
           }}
         >
           <div className="form-body">
+            {dialog.pickWorkspace ? <Field label={t('Workspace')}>
+              <select name="workspaceId" defaultValue={defaultWorkspace.id} required>
+                {workspaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </Field> : null}
             <Field label={t('Title')}>
               <input
                 name="title"
@@ -118,6 +131,8 @@ export function IssueForm({
         </AsyncForm>
       </Modal>
     );
+  }
+  if (!workspace) return null;
   if (dialog.kind === 'create')
     return (
       <Modal
@@ -447,10 +462,19 @@ export function IssueForm({
         </AsyncForm>
       </Modal>
     );
-  if (dialog.kind === 'transition')
+  if (dialog.kind === 'transition' && dialog.action) {
+    const actions = {
+      hold: ['Hold issue', 'Why put this on hold?'], resume: ['Resume issue', 'Why resume now?'],
+      abandon: ['Abandon issue', 'Why abandon this?'], reopen: ['Reopen issue', 'Why reopen this?']
+    };
+    const [title, placeholder] = actions[dialog.action];
+    const note = dialog.action === 'hold' && !issue.parentId ? t('Pausing this requirement also pauses new task dispatches under it.')
+      : dialog.action === 'abandon' && issue.parentId ? t('Once abandoned, this task cannot be dispatched and enters Needs you to exclude or replace its scope.')
+      : dialog.action === 'reopen' && packet.parent?.state === 'DONE' ? t('Reopening a task under a completed requirement also reopens the requirement and invalidates its acceptance.')
+      : t('This records a lifecycle decision. Stopping or uncertain execution is tracked separately.');
     return (
       <Modal
-        title={`${dialog.action?.[0].toUpperCase()}${dialog.action?.slice(1)} issue`}
+        title={t(title)}
         subtitle={issue.key}
         onClose={onClose}
       >
@@ -467,16 +491,20 @@ export function IssueForm({
         >
           <div className="form-body">
             <p className="muted">
-              {t('This records a lifecycle decision. Stopping or uncertain execution is tracked separately.')}
+              {note}
             </p>
             <Field label={t('Reason')}>
-              <textarea name="reason" rows={4} required />
+              <textarea name="reason" rows={4} required placeholder={t(placeholder)} />
             </Field>
           </div>
-          {footer('Confirm decision')}
+          <footer className="form-footer">
+            <button type="button" onClick={onClose}>{t('Cancel')}</button>
+            <button className={dialog.action === 'abandon' ? 'btn danger' : 'btn primary'} type="submit">{t('Confirm decision')}</button>
+          </footer>
         </AsyncForm>
       </Modal>
     );
+  }
   if (dialog.kind === 'dispatch')
     return (
       <Modal title={t('Dispatch worker')} subtitle={issue.key} onClose={onClose}>

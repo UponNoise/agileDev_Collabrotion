@@ -1,5 +1,7 @@
 # R2 human surface: design for B27 and B28
 
+**Round 4 supersession (ADC-0017, approved 2026-11-30).** [Round 4](../../prototype/round4.html) replaces Round 3 navigation and issue action placement. The full-width top bar, single workspace tree with footer Settings, All workspaces overview, and visible issue toolbar replace the three-destination rail, workspace switcher, duplicate New requirement button, and all-in-More actions. Sections 3 (decision cards, bindings and 600 ms guard), 5 (Settings capabilities), 6 (plain language), 7 (safe Markdown and changes), and 8 (keyboard and accessibility) remain in force. Round 4 groups test commands per workspace and adds tree arrow keys and `G A`.
+
 Status: **approved by the owner in the AgileDev hub on 2026-11-22** as the design of ADC-0001; implementation in progress. The approved text is the one at main `1089302`; section 12 clarifies it. It applies accepted [revision R2](r2-surfaces-coordination-scope.md) H1–H9. The interactive reference is [`prototype/index.html`](../../prototype/index.html), round 3, which replaces rounds 1–2 as the visual and interaction baseline. All records in the prototype are examples.
 
 Where the prototype and this document differ, this document governs behavior and the prototype governs appearance.
@@ -19,6 +21,8 @@ Where the prototype and this document differ, this document governs behavior and
 No gate, permission, digest, approval or review rule changes. If the owner approves the design without S1 or S2, the cards keep a required reason on Confirm, and early reports count as today; the rest stands.
 
 ## 2. Shell (H1)
+
+ADC-0017 supersedes the Round 3 shell below. Use the full-width top bar for search, Needs you and its count, and the only New requirement button. The left rail is a persistent workspace tree with a Settings and connection footer; `/` opens All workspaces. The 200% zoom drawer is retained below the top bar.
 
 | Area | Content |
 | --- | --- |
@@ -96,6 +100,8 @@ After a decision the panel shows what was recorded, who acts next, and **Next**,
 - Approve and Accept have no confirmation dialog: the content, the risk and the label are on the card.
 
 ## 4. Work (H8)
+
+ADC-0017 supersedes the duplicate workspace New requirement button and all-in-More action placement below. Show state-permitted common operations under the issue title, link the primary action to the exact decision card, and reserve More for available low-frequency actions only. Existing workflow and evidence rules still apply.
 
 **List**: requirements as groups, tasks as rows: status icon, key, title, "You" when an attention entry exists, a running timer when a run is live, the status sentence, and the person or agent who acts. **Board**: To do, Development, Review, Independent QA, Your acceptance, Done. Review cards carry Initial or Final, so the two lead reviews stay distinct. Rework is in Development with its count. Held and abandoned tasks are named under the board. One text filter; no other filters. Finished requirements are collapsed.
 

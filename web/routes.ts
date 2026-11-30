@@ -1,7 +1,7 @@
 import type { InboxKind } from '../src/contracts';
 import type { InboxEntry } from './api';
 
-export type Destination = 'decisions' | 'work' | 'settings';
+export type Destination = 'all' | 'workspace' | 'issue' | 'decisions' | 'settings';
 export type WorkMode = 'list' | 'board';
 export type SettingsSection = 'general' | 'notify' | 'workspace' | 'agents' | 'checks' | 'runs';
 
@@ -15,18 +15,15 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
 ];
 
 export type AppRoute =
+  | { dest: 'all' }
+  | { dest: 'workspace'; workspaceId: string; mode: WorkMode }
+  | { dest: 'issue'; workspaceId: string; issueId: string }
   | {
       dest: 'decisions';
       workspaceId: string | null;
       entryId: string | null;
       issueId: string | null;
       kind: InboxKind | null;
-    }
-  | {
-      dest: 'work';
-      workspaceId: string | null;
-      mode: WorkMode;
-      issueId: string | null;
     }
   | {
       dest: 'settings';
@@ -36,10 +33,9 @@ export type AppRoute =
     };
 
 export type LegacyLink =
+  | { kind: 'canonicalize'; route: AppRoute }
   | { kind: 'reviews'; workspaceId: string | null; issueId: string | null }
-  | { kind: 'runs'; workspaceId: string | null; runId: string | null }
-  | { kind: 'backlog'; workspaceId: string | null; issueId: string | null }
-  | { kind: 'issue-view'; workspaceId: string; issueId: string };
+  | { kind: 'runs'; workspaceId: string | null; runId: string | null };
 
 export interface ParsedLocation {
   route: AppRoute;
@@ -77,10 +73,15 @@ export function parseLocation(pathname: string, search: string): ParsedLocation 
   if (view === 'reviews') {
     return {
       route: pathIssue && workspaceId
-        ? { dest: 'work', workspaceId, mode: 'list', issueId: pathIssue }
+        ? { dest: 'issue', workspaceId, issueId: pathIssue }
         : { dest: 'decisions', workspaceId, entryId: null, issueId: pathIssue, kind: null },
       legacy: { kind: 'reviews', workspaceId, issueId: pathIssue }
     };
+  }
+
+  if (pathWorkspace && pathIssue) {
+    const route: AppRoute = { dest: 'issue', workspaceId: pathWorkspace, issueId: pathIssue };
+    return { route, legacy: search ? { kind: 'canonicalize', route } : null };
   }
 
   if (view === 'runs') {
@@ -90,58 +91,33 @@ export function parseLocation(pathname: string, search: string): ParsedLocation 
     };
   }
 
-  if (view === 'backlog') {
-    return {
-      route: { dest: 'work', workspaceId, mode: 'list', issueId: pathIssue },
-      legacy: { kind: 'backlog', workspaceId, issueId: pathIssue }
-    };
-  }
-
-  if (pathWorkspace && pathIssue) {
-    return {
-      route: { dest: 'work', workspaceId: pathWorkspace, mode: 'list', issueId: pathIssue },
-      legacy: view ? { kind: 'issue-view', workspaceId: pathWorkspace, issueId: pathIssue } : null
-    };
-  }
-
-  if (view === 'work' || view === 'board') {
-    return {
-      route: { dest: 'work', workspaceId, mode: view === 'board' ? 'board' : 'list', issueId: null },
-      legacy: null
-    };
-  }
-
-  if (view === 'settings') {
+  const page = query.get('page');
+  let route: AppRoute;
+  if (view === 'settings' || page === 'settings') {
     const rawSection = query.get('section');
     const section: SettingsSection = isSettingsSection(rawSection) ? rawSection : runId ? 'runs' : 'general';
-    return {
-      route: { dest: 'settings', workspaceId, section, runId: section === 'runs' ? runId : null },
-      legacy: null
-    };
-  }
-
-  return {
-    route: {
+    route = { dest: 'settings', workspaceId, section, runId: section === 'runs' ? runId : null };
+  } else if (view === 'decisions' || page === 'needs-you') {
+    route = {
       dest: 'decisions',
       workspaceId,
       entryId: query.get('entry'),
       issueId: query.get('issue'),
       kind: asInboxKind(query.get('kind'))
-    },
-    legacy: null
-  };
+    };
+  } else {
+    route = workspaceId && (view === 'work' || view === 'backlog' || view === 'board' || !view)
+      ? { dest: 'workspace', workspaceId, mode: view === 'board' || (!view && query.get('mode') === 'board') ? 'board' : 'list' }
+      : { dest: 'all' };
+  }
+  return { route, legacy: view ? { kind: 'canonicalize', route } : null };
 }
 
 export function resolveLegacyRedirect(
   legacy: LegacyLink,
   entries: readonly Pick<InboxEntry, 'id' | 'workspaceId' | 'issueId' | 'kind' | 'target'>[]
 ): AppRoute {
-  if (legacy.kind === 'backlog') {
-    return { dest: 'work', workspaceId: legacy.workspaceId, mode: 'list', issueId: legacy.issueId };
-  }
-  if (legacy.kind === 'issue-view') {
-    return { dest: 'work', workspaceId: legacy.workspaceId, mode: 'list', issueId: legacy.issueId };
-  }
+  if (legacy.kind === 'canonicalize') return legacy.route;
   if (legacy.kind === 'reviews') {
     if (legacy.issueId) {
       const match = entries.find(
@@ -158,7 +134,7 @@ export function resolveLegacyRedirect(
         };
       }
       if (legacy.workspaceId) {
-        return { dest: 'work', workspaceId: legacy.workspaceId, mode: 'list', issueId: legacy.issueId };
+        return { dest: 'issue', workspaceId: legacy.workspaceId, issueId: legacy.issueId };
       }
     }
     return { dest: 'decisions', workspaceId: legacy.workspaceId, entryId: null, issueId: null, kind: null };
@@ -184,23 +160,26 @@ export function resolveLegacyRedirect(
 }
 
 export function routeUrl(route: AppRoute): string {
-  if (route.dest === 'work' && route.issueId && route.workspaceId) {
+  if (route.dest === 'all') return '/';
+  if (route.dest === 'issue') {
     return `/w/${encodeURIComponent(route.workspaceId)}/issues/${encodeURIComponent(route.issueId)}`;
   }
   const params = new URLSearchParams();
-  if (route.workspaceId) params.set('workspace', route.workspaceId);
   if (route.dest === 'decisions') {
-    params.set('view', 'decisions');
+    params.set('page', 'needs-you');
+    if (route.workspaceId) params.set('workspace', route.workspaceId);
     if (route.entryId) params.set('entry', route.entryId);
     else if (route.issueId && route.kind) {
       params.set('issue', route.issueId);
       params.set('kind', route.kind);
     }
-  } else if (route.dest === 'work') {
-    params.set('view', route.mode === 'board' ? 'board' : 'work');
+  } else if (route.dest === 'workspace') {
+    params.set('workspace', route.workspaceId);
+    if (route.mode === 'board') params.set('mode', 'board');
   } else {
-    params.set('view', 'settings');
+    params.set('page', 'settings');
     params.set('section', route.section);
+    if (route.workspaceId) params.set('workspace', route.workspaceId);
     if (route.section === 'runs' && route.runId) params.set('run', route.runId);
   }
   return `/?${params.toString()}`;

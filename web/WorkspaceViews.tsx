@@ -4,26 +4,38 @@ import { ApiError, command, errorText, formKey, harnessName, lines, mutation, re
 import type { DisplayIssue, InboxEntry, WakeSettingsData, WorkspaceData } from './api';
 import { AuditDetails, useCodeText, useSentence } from './CardKit';
 import { AsyncForm, Empty, Field, Modal } from './components';
-import { openDecisionCard } from './Decisions';
+import { kindIcon, openDecisionCard } from './Decisions';
+import type { InboxData } from './Decisions';
+import { formatAge, rowTitle } from './card-model';
 import { DesktopAttentionSettings, useDesktopAttention } from './DesktopAttention';
-import { Avatar, ProgressRing, StatusIcon, UiIcon } from './Icons';
+import { Avatar, ProgressRing, StatusIcon, UiIcon, WorkspaceBadge } from './Icons';
 import { useDateText, usePreferences, useRoleWords, useText } from './Preferences';
 import type { Theme } from './Preferences';
-import type { SettingsSection, WorkMode } from './routes';
-import { runResultSentence } from './sentences';
+import { routeUrl, SETTINGS_SECTIONS } from './routes';
+import type { AppRoute, SettingsSection, WorkMode } from './routes';
+import { kindSentence, runResultSentence } from './sentences';
 import {
   activeRunForIssue,
   actorInitials,
   boardColumns,
+  decisionActionVerb,
   formatElapsed,
   inferAgentHarness,
   isActiveAgent,
+  isActionableEntry,
+  isTerminal,
   ROLE_LABEL,
   isNeedsYou,
   issueIconKind,
   issueStatusForWorkspace,
   matchesFilter,
-  requirementProgress
+  orderedTasks,
+  partitionDoneColumn,
+  requirementProgress,
+  whoActs,
+  hasWorkspaceAttentionDot,
+  workspaceAttentionCount,
+  workspaceRepoLabel
 } from './work-model';
 import type { WorkData } from './work-model';
 
@@ -37,20 +49,79 @@ function useTick(active: boolean) {
   return now;
 }
 
-function whoActs(issue: DisplayIssue, allActors: readonly Actor[], youLabel: string): { name: string | null; isYou: boolean } {
-  if (issue.state === 'USER_ACCEPTANCE') return { name: youLabel, isYou: true };
-  const actors = allActors.filter(isActiveAgent);
-  if (issue.state === 'QA_TEST') {
-    return { name: actors.find((actor) => actor.id === issue.qaAssignee)?.name ?? null, isYou: false };
-  }
-  if (issue.state === 'LEAD_REVIEW') {
-    const leads = actors.filter((actor) => actor.role === 'lead');
-    return { name: leads.length === 1 ? leads[0]!.name : null, isYou: false };
-  }
-  return { name: actors.find((actor) => actor.id === issue.assignee)?.name ?? null, isYou: false };
+export { whoActs };
+
+function RouteLink({ route, onNavigate, children, className }: {
+  route: AppRoute; onNavigate(route: AppRoute): void; children: React.ReactNode; className?: string;
+}) {
+  return <a className={className} href={routeUrl(route)} onClick={event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onNavigate(route);
+  }}>{children}</a>;
 }
 
-function LiveChip({ startedAt, now }: { startedAt: string; now: number }) {
+export function AllWorkspacesView({ workspaces, workspacesLoaded, workspacesById, gitBindings, inbox, onNavigate, onRegistered }: {
+  workspaces: readonly Workspace[]; workspacesLoaded: boolean; workspacesById: ReadonlyMap<string, WorkData>;
+  gitBindings: ReadonlyMap<string, GitBinding>; inbox: InboxData | null;
+  onNavigate(route: AppRoute): void; onRegistered(workspace: Workspace): void;
+}) {
+  const t = useText();
+  const render = useSentence();
+  const entries = inbox?.entries.filter(isActionableEntry) ?? [];
+  return <>
+    <header className="bar"><h1>{t('All workspaces')}</h1></header>
+    <div className="scroll"><div className="all-wrap">
+      {!workspacesLoaded ? <p role="status">{t('Loading workspace')}</p> : !workspaces.length ? <>
+        <h2>{t('Create your first workspace')}</h2><p className="dim">{t('Register a project directory to start planning requirements.')}</p>
+        <WorkspaceRegistration onRegistered={onRegistered} />
+      </> : <>
+        <section><h2>{t('Workspaces')}</h2>
+          <table className="ws-tbl"><thead><tr><th>{t('Workspace')}</th><th>{t('Open requirements')}</th><th>{t('Decision inbox')}</th><th>{t('Running now')}</th></tr></thead>
+            <tbody>{workspaces.map(workspace => {
+              const data = workspacesById.get(workspace.id);
+              const open = data?.issues.filter(issue => !issue.parentId && !isTerminal(issue)).length;
+              const count = workspaceAttentionCount(workspace.id, inbox);
+              const running = data?.activeRuns.filter(run => ['QUEUED', 'STARTING', 'RUNNING', 'STOPPING'].includes(run.state)).length;
+              const route: AppRoute = { dest: 'workspace', workspaceId: workspace.id, mode: 'list' };
+              const repo = workspaceRepoLabel(data?.workspace ?? workspace, gitBindings, t);
+              return <tr key={workspace.id}>
+                <td><RouteLink route={route} onNavigate={onNavigate} className="ws-name"><WorkspaceBadge name={workspace.name} attention={hasWorkspaceAttentionDot(workspace.id, data, inbox)} />
+                  <span><b>{workspace.name}</b><small className={repo.mono ? 'mono' : undefined}>{repo.text}</small></span></RouteLink></td>
+                <td>{open === undefined ? '—' : t('{count} open').replace('{count}', String(open))}</td>
+                <td>{count ? <span className="chip you">{t('{count} in Needs you').replace('{count}', String(count))}</span> : <span className="muted">{t('None')}</span>}</td>
+                <td>{running ? <span className="chip"><span className="live" aria-hidden="true" />{t('{count} running').replace('{count}', String(running))}</span>
+                  : <span className="muted">{running === undefined ? '—' : t('Idle')}</span>}</td>
+              </tr>;
+            })}</tbody>
+          </table>
+        </section>
+        <section><h2>{t('Decision inbox')}</h2>
+          {entries.length ? <table className="wait-tbl"><thead><tr><th>{t('Item')}</th><th>{t('Workspace')}</th><th>{t('Key')}</th><th>{t('Kind')}</th><th>{t('Waiting')}</th><th><span className="sr-only">{t('Issue actions')}</span></th></tr></thead>
+            <tbody>{entries.map(entry => {
+              const route: AppRoute = { dest: 'decisions', workspaceId: entry.workspaceId, entryId: entry.id, issueId: entry.issueId, kind: entry.kind };
+              const age = formatAge(entry.ageMs);
+              return <tr key={entry.id}>
+                <td><RouteLink route={route} onNavigate={onNavigate}><UiIcon name={kindIcon[entry.kind]} size={15} />{rowTitle(entry)}</RouteLink></td>
+                <td><span className="chip">{entry.workspaceName}</span></td><td className="mono muted">{entry.key || '—'}</td>
+                <td>{render(kindSentence(entry.kind))}</td><td>{entry.status === 'READY_TO_COMPLETE' ? t('Ready') : age ? t(age.key).replace('{count}', String(age.count ?? '')) : '—'}</td>
+                <td><RouteLink className="row-act" route={route} onNavigate={onNavigate}>{t(decisionActionVerb(entry.kind, entry.status))}<span aria-hidden="true"> →</span></RouteLink></td>
+              </tr>;
+            })}</tbody>
+          </table> : <p className="muted">{t('Nothing is in Needs you.')}</p>}
+        </section>
+      </>}
+    </div></div>
+  </>;
+}
+
+export function withTriageCount(status: string, issue: DisplayIssue, entries: readonly InboxEntry[], t: (key: string) => string): string {
+  if (issue.state !== 'DONE') return status;
+  const count = entries.filter(entry => entry.issueId === issue.id && entry.kind === 'DEFECT_TRIAGE' && isNeedsYou(entry)).length;
+  return count > 0 ? `${status} · ${count === 1 ? t('1 report to review') : t('{count} reports to review').replace('{count}', String(count))}` : status;
+}
+
+export function LiveChip({ startedAt, now }: { startedAt: string; now: number }) {
   const elapsed = Math.max(0, now - Date.parse(startedAt));
   return (
     <span className="chip">
@@ -73,15 +144,14 @@ export function TaskRow({
   now: number;
   onSelect(issueId: string): void;
 }) {
-  const { locale, t } = usePreferences();
-  const youChip = locale === 'zh-CN' ? '等你' : 'You';
+  const t = useText();
   const render = useSentence();
   const roleWords = useRoleWords();
   const run = activeRunForIssue(workspace.activeRuns, issue.id);
   const needsYou = entries.some((entry) => entry.issueId === issue.id && isNeedsYou(entry));
   const icon = issueIconKind(issue, run);
-  const statusText = render(issueStatusForWorkspace(issue, workspace, entries, roleWords));
-  const actor = whoActs(issue, workspace.actors, t('You'));
+  const statusText = withTriageCount(render(issueStatusForWorkspace(issue, workspace, entries, roleWords)), issue, entries, t);
+  const actor = whoActs(issue, workspace.actors, t('You'), entries, t('PM'));
   const live = run && ['STARTING', 'RUNNING', 'STOPPING'].includes(run.state);
   return (
     <a
@@ -96,7 +166,7 @@ export function TaskRow({
       <StatusIcon kind={icon.kind} progress={icon.progress} />
       <span className="key mono">{issue.key}</span>
       <span className="grow cut">{issue.titleSuffix}</span>
-      {needsYou ? <span className="chip you">{youChip}</span> : null}
+      {needsYou ? <span className="chip you">{t('Decision inbox')}</span> : null}
       {live ? <LiveChip startedAt={run.startedAt ?? run.createdAt} now={now} /> : null}
       <span className="st">{statusText}</span>
       <Avatar name={actor.name} initials={actor.isYou ? t('You').slice(0, 1) : actor.name ? actorInitials(actor.name) : undefined} isYou={actor.isYou} />
@@ -106,38 +176,37 @@ export function TaskRow({
 
 export function WorkView({
   data,
+  gitBindings,
   entries,
   mode,
   filter,
-  online,
   onFilter,
   onMode,
   onSelect,
-  onNew,
-  onMenu
+  onNavigate
 }: {
   data: WorkData;
+  gitBindings: ReadonlyMap<string, GitBinding>;
   entries: readonly InboxEntry[];
   mode: WorkMode;
   filter: string;
-  online: boolean;
   onFilter(value: string): void;
   onMode(mode: WorkMode): void;
   onSelect(issueId: string): void;
-  onNew(): void;
-  onMenu(): void;
+  onNavigate(route: AppRoute): void;
 }) {
-  const { locale, t } = usePreferences();
-  const youChip = locale === 'zh-CN' ? '等你' : 'You';
+  const t = useText();
+  const repo = workspaceRepoLabel(data.workspace, gitBindings, t);
   const render = useSentence();
   const roleWords = useRoleWords();
   const [toggled, setToggled] = useState<Set<string>>(() => new Set());
+  const [showArchived, setShowArchived] = useState(false);
   const hasLiveRuns = data.activeRuns.some((run) => ['STARTING', 'RUNNING', 'STOPPING'].includes(run.state));
   const now = useTick(hasLiveRuns);
   const byId = useMemo(() => new Map(data.issues.map((issue) => [issue.id, issue])), [data.issues]);
   const roots = useMemo(() => {
     const top = data.issues.filter((issue) => !issue.parentId);
-    return [...top.filter((issue) => issue.state !== 'DONE'), ...top.filter((issue) => issue.state === 'DONE')];
+    return orderedTasks(top);
   }, [data.issues]);
 
   const toggleGroup = (id: string) => {
@@ -155,18 +224,17 @@ export function WorkView({
   return (
     <>
       <header className="bar">
-        <button type="button" className="icon-btn menu-btn" aria-label={t('Open navigation')} onClick={onMenu}>
-          <UiIcon name="menu" />
-        </button>
-        <h1>{t('Work')}</h1>
+        <div className="crumb"><RouteLink route={{ dest: 'all' }} onNavigate={onNavigate}>{t('All workspaces')}</RouteLink>
+          <UiIcon name="chev" size={12} /><b className="cut">{data.workspace.name}</b></div>
+        <span className={`repo-pill${repo.mono ? ' mono' : ''}`}><UiIcon name={repo.isGit ? 'git' : 'folder'} size={12} /><span className="cut">{repo.text}</span></span>
         <span className="grow" />
         <label className="search">
           <UiIcon name="search" size={14} />
-          <span className="sr-only">{t('Filter')}</span>
+          <span className="sr-only">{t('Filter issues')}</span>
           <input
             value={filter}
-            placeholder={t('Filter')}
-            aria-label={t('Filter')}
+            placeholder={t('Filter issues')}
+            aria-label={t('Filter issues')}
             onChange={(event) => onFilter(event.target.value)}
           />
         </label>
@@ -180,29 +248,21 @@ export function WorkView({
             {t('Board')}
           </button>
         </span>
-        <button type="button" className="btn primary" disabled={!online} onClick={onNew}>
-          <UiIcon name="plus" size={14} />
-          {t('New requirement')}
-        </button>
       </header>
       <div className="scroll">
         {board && boardData ? (
           <div className="board-wrap">
             <div className="board">
-              {boardData.columns.map((column) => (
-                <section className="col" key={column.id}>
-                  <h2 className="col-h">
-                    <StatusIcon kind={column.icon} progress={column.progress} />
-                    <span>{column.id === 'done' ? render({ key: 'Done', values: {} }) : t(column.labelKey)}</span>
-                    <span className="col-count">{column.items.length}</span>
-                  </h2>
-                  {column.items.map((issue) => {
+              {boardData.columns.map((column) => {
+                const { activeDone, archivedDone } = column.id === 'done' ? partitionDoneColumn(column.items, byId) : { activeDone: column.items, archivedDone: [] };
+                const archiveOpen = showArchived || Boolean(filter.trim());
+                const card = (issue: DisplayIssue) => {
                     const parent = issue.parentId ? byId.get(issue.parentId) : null;
                     const run = activeRunForIssue(data.activeRuns, issue.id);
                     const live = run && ['STARTING', 'RUNNING', 'STOPPING'].includes(run.state);
                     const needsYou = entries.some((entry) => entry.issueId === issue.id && isNeedsYou(entry));
                     const isRework = ['LEAD_REJECTED', 'QA_REJECTED', 'USER_REJECTED'].includes(issue.state);
-                    const actor = whoActs(issue, data.actors, t('You'));
+                    const actor = whoActs(issue, data.actors, t('You'), entries, t('PM'));
                     return (
                       <a
                         key={issue.id}
@@ -214,8 +274,9 @@ export function WorkView({
                           onSelect(issue.id);
                         }}
                       >
-                        <span className="ct">{issue.titleSuffix}</span>
-                        {parent ? <span className="par cut">{parent.titleSuffix}</span> : null}
+                        <span className="ch"><span className="mono">{issue.key}</span><Avatar name={actor.name} isYou={actor.isYou} /></span>
+                        <span className="ct" title={issue.titleSuffix}>{issue.titleSuffix}</span>
+                        <span className="par cut">{parent?.titleSuffix ?? t('Requirement')}</span>
                         <span className="cf">
                           {issue.state === 'LEAD_REVIEW' ? (
                             <span className="chip">{issue.stage === 'FINAL' ? t('Final') : t('Initial')}</span>
@@ -224,19 +285,23 @@ export function WorkView({
                             <span className="chip ok">{render({ key: 'Accepted', values: {} })}</span>
                           ) : null}
                           {isRework ? <span className="chip rework">{t('Rework')}</span> : null}
-                          {needsYou ? <span className="chip you">{youChip}</span> : null}
+                          {needsYou ? <span className="chip you">{t('Decision inbox')}</span> : null}
                           {live ? <LiveChip startedAt={run.startedAt ?? run.createdAt} now={now} /> : null}
-                          <Avatar
-                            name={actor.name}
-                            initials={actor.isYou ? t('You').slice(0, 1) : actor.name ? actorInitials(actor.name) : undefined}
-                            isYou={actor.isYou}
-                          />
                         </span>
                       </a>
                     );
-                  })}
-                </section>
-              ))}
+                };
+                return <section className="col" key={column.id}>
+                  <h2 className="col-h"><StatusIcon kind={column.icon} progress={column.progress} />
+                    <span>{column.id === 'done' ? render({ key: 'Done', values: {} }) : t(column.labelKey)}</span><span className="col-count">{activeDone.length}</span></h2>
+                  {activeDone.map(card)}
+                  {archivedDone.length ? <>
+                    {!filter.trim() ? <button type="button" className="arch-toggle" aria-expanded={archiveOpen} onClick={() => setShowArchived(open => !open)}>
+                      <UiIcon name="archive" size={14} />{(archiveOpen ? t('Hide archived ({count})') : t('Show archived done ({count})')).replace('{count}', String(archivedDone.length))}</button> : null}
+                    {archiveOpen ? archivedDone.map(card) : null}
+                  </> : null}
+                </section>;
+              })}
               {boardData.notOnBoard.length ? (
                 <p className="muted board-rest">
                   {t('Not on the board')}:{' '}
@@ -265,16 +330,16 @@ export function WorkView({
             {(() => {
               const rendered = roots
                 .map((req) => {
-                  const children = data.issues
+                  const children = orderedTasks(data.issues
                     .filter((child) => child.parentId === req.id)
-                    .filter((child) => matchesFilter(child, filter, req.titleSuffix));
+                    .filter((child) => matchesFilter(child, filter, req.titleSuffix)));
                   const selfMatch = matchesFilter(req, filter);
                   if (filter.trim() && !selfMatch && !children.length) return null;
-                  const defaultClosed = req.state === 'DONE' && !filter.trim();
-                  const closed = defaultClosed ? !toggled.has(req.id) : toggled.has(req.id);
+                  const defaultClosed = isTerminal(req);
+                  const closed = !filter.trim() && (defaultClosed ? !toggled.has(req.id) : toggled.has(req.id));
                   const prog = requirementProgress(req.id, data.issues, entries);
-                  const needsYou = entries.some((entry) => entry.issueId === req.id && isNeedsYou(entry));
-                  const statusText = render(issueStatusForWorkspace(req, data, entries, roleWords));
+                  const needsYou = entries.some(entry => (entry.issueId === req.id || (closed && byId.get(entry.issueId)?.parentId === req.id)) && isNeedsYou(entry));
+                  const statusText = withTriageCount(render(issueStatusForWorkspace(req, data, entries, roleWords)), req, entries, t);
                   return (
                     <div key={req.id}>
                       <div className={`ghead ${closed ? 'closed' : ''}`}>
@@ -296,10 +361,11 @@ export function WorkView({
                           }}
                         >
                           {req.state === 'DONE' ? <StatusIcon kind="done" /> : <ProgressRing done={prog.done} total={prog.total} />}
+                          <span className="key mono">{req.key}</span>
                           <span className="cut">{req.titleSuffix}</span>
                         </a>
-                        {needsYou ? <span className="chip you">{youChip}</span> : null}
-                        <span className="gm">{prog.total > 0 ? `${prog.done}/${prog.total}` : statusText}</span>
+                        {needsYou ? <span className="chip you">{t('Decision inbox')}</span> : null}
+                        <span className="gm">{statusText}</span>
                       </div>
                       {!closed
                         ? children.map((child) => (
@@ -495,39 +561,12 @@ function GeneralSettings({ onLogout, ownerClaimed, desktopSession, online }: {
   );
 }
 
-function WorkspaceSection({
-  data,
-  onSaved,
-  onRegistered
-}: {
-  data: WorkspaceData;
-  onSaved(): void;
-  onRegistered(workspace: Workspace): void;
+function WorkspaceSection({ data, gitBindings, onSaved }: {
+  data: WorkspaceData; gitBindings: ReadonlyMap<string, GitBinding>; onSaved(): void;
 }) {
   const t = useText();
-  const [binding, setBinding] = useState<GitBinding | null>(null);
+  const binding = gitBindings.get(data.workspace.gitBindingId ?? '');
   const [showBind, setShowBind] = useState(false);
-  const [showAdd, setShowAdd] = useState(false);
-  const firstIssueId = data.issues[0]?.id ?? null;
-
-  useEffect(() => {
-    setBinding(null);
-    if (!data.workspace.gitBindingId || !firstIssueId) return;
-    let active = true;
-    command<{ evidence: GitBinding }>('evidence_get', {
-      workspaceId: data.workspace.id,
-      issueId: firstIssueId,
-      kind: 'git_binding',
-      evidenceId: data.workspace.gitBindingId
-    })
-      .then((result) => {
-        if (active) setBinding(result.evidence);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [data.workspace.id, data.workspace.gitBindingId, firstIssueId]);
 
   const repoText = binding
     ? `${binding.repository} (${binding.remote})`
@@ -580,25 +619,6 @@ function WorkspaceSection({
               {t('Bind GitHub remote')}
             </button>
           </AsyncForm>
-        </div>
-      ) : null}
-      <div className="srow">
-        <div className="sl">
-          <b>{t('Other projects')}</b>
-        </div>
-        <button type="button" className="btn" onClick={() => setShowAdd((value) => !value)}>
-          <UiIcon name="plus" size={14} />
-          {t('Add a workspace')}
-        </button>
-      </div>
-      {showAdd ? (
-        <div className="sform-box">
-          <WorkspaceRegistration
-            onRegistered={(workspace) => {
-              setShowAdd(false);
-              onRegistered(workspace);
-            }}
-          />
         </div>
       ) : null}
       <AuditDetails
@@ -842,11 +862,18 @@ function AgentsSection({
   );
 }
 
-function ChecksSection({ data, online, onSaved }: { data: WorkspaceData; online: boolean; onSaved(): void }) {
+function ChecksSection({ data, gitBindings, online, onSaved }: { data: WorkspaceData; gitBindings: ReadonlyMap<string, GitBinding>; online: boolean; onSaved(): void }) {
   const t = useText();
   const [showAdd, setShowAdd] = useState(false);
+  const repo = workspaceRepoLabel(data.workspace, gitBindings, t);
   return (
-    <div className="slist">
+    <div className="slist ws-grp">
+      <div className="ws-grp-h"><WorkspaceBadge name={data.workspace.name} /><b>{data.workspace.name}</b>
+        <span className={`muted cut${repo.mono ? ' mono' : ''}`}>{repo.text}</span><span className="grow" />
+        <button type="button" className="btn" disabled={!online} aria-expanded={showAdd} onClick={() => setShowAdd(value => !value)}>
+          <UiIcon name="plus" size={14} />{t('Add a command')}
+        </button>
+      </div>
       {data.profiles.map((profile) => (
         <div className="srow" key={profile.id}>
           <div className="sl">
@@ -858,15 +885,6 @@ function ChecksSection({ data, online, onSaved }: { data: WorkspaceData; online:
           </div>
         </div>
       ))}
-      <div className="srow">
-        <div className="sl">
-          <small>{t('Only these commands count as independent QA evidence.')}</small>
-        </div>
-        <button type="button" className="btn" disabled={!online} onClick={() => setShowAdd((value) => !value)}>
-          <UiIcon name="plus" size={14} />
-          {t('Add a command')}
-        </button>
-      </div>
       {showAdd ? (
         <div className="sform-box">
           <AsyncForm
@@ -1136,77 +1154,62 @@ function RunsSection({
   );
 }
 
-export function SettingsView({
-  section,
-  data,
-  runId,
-  online,
-  attention,
-  ownerClaimed,
-  desktopSession,
-  onSaved,
-  onRegistered,
-  onSelectIssue,
-  onLogout,
-  onMenu
-}: {
-  section: SettingsSection;
-  data: WorkspaceData | null;
-  runId: string | null;
-  online: boolean;
-  attention: ReturnType<typeof useDesktopAttention>;
-  ownerClaimed: boolean;
-  desktopSession: boolean;
-  onSaved(): void;
-  onRegistered(workspace: Workspace): void;
-  onSelectIssue(issueId: string): void;
-  onLogout(): void;
-  onMenu(): void;
+export function SettingsView({ section, workspaceId, workspaces, workspacesLoaded, workspacesById, gitBindings, runId, online,
+  attention, ownerClaimed, desktopSession, onSaved, onRegistered, onSelectIssue, onLogout, onNavigate }: {
+  section: SettingsSection; workspaceId: string | null; workspaces: readonly Workspace[]; workspacesLoaded: boolean;
+  workspacesById: ReadonlyMap<string, WorkData>; gitBindings: ReadonlyMap<string, GitBinding>; runId: string | null;
+  online: boolean; attention: ReturnType<typeof useDesktopAttention>; ownerClaimed: boolean; desktopSession: boolean;
+  onSaved(): void; onRegistered(workspace: Workspace): void; onSelectIssue(workspaceId: string, issueId: string): void;
+  onLogout(): void; onNavigate(route: AppRoute): void;
 }) {
   const t = useText();
-  return (
-    <>
-      <header className="bar">
-        <button type="button" className="icon-btn menu-btn" aria-label={t('Open navigation')} onClick={onMenu}>
-          <UiIcon name="menu" />
-        </button>
-        <h1>{t('Settings')}</h1>
-      </header>
-      <div className="scroll">
-        <div className="set">
-          <h2>{t(SECTION_TITLE[section])}</h2>
-          {section === 'general' ? <GeneralSettings onLogout={onLogout} ownerClaimed={ownerClaimed} desktopSession={desktopSession} online={online} /> : null}
-          {section === 'notify' ? <DesktopAttentionSettings attention={attention} /> : null}
-          {section === 'workspace' ? (
-            data ? (
-              <WorkspaceSection data={data} onSaved={onSaved} onRegistered={onRegistered} />
-            ) : (
-              <WorkspaceRegistration onRegistered={onRegistered} />
-            )
-          ) : null}
-          {section === 'agents' ? (
-            data ? (
-              <AgentsSection data={data} online={online} onSaved={onSaved} />
-            ) : (
-              <p className="muted">{t('Create a workspace first.')}</p>
-            )
-          ) : null}
-          {section === 'checks' ? (
-            data ? (
-              <ChecksSection data={data} online={online} onSaved={onSaved} />
-            ) : (
-              <p className="muted">{t('Create a workspace first.')}</p>
-            )
-          ) : null}
-          {section === 'runs' ? (
-            data ? (
-              <RunsSection data={data} runId={runId} online={online} onSelectIssue={onSelectIssue} />
-            ) : (
-              <p className="muted">{t('Create a workspace first.')}</p>
-            )
-          ) : null}
-        </div>
+  const [showAdd, setShowAdd] = useState(false);
+  const tabs = useRef(new Map<SettingsSection, HTMLButtonElement>());
+  const select = (section: SettingsSection) => onNavigate({ dest: 'settings', workspaceId, section, runId: null });
+  const workspaceSection = ['workspace', 'checks', 'agents', 'runs'].includes(section);
+  const emptyWorkspaces = workspacesLoaded && workspaces.length === 0;
+  return <>
+    <header className="bar"><h1>{t('Settings')}</h1></header>
+    <div className="scroll"><div className="set">
+      <div className="tabs" role="tablist" aria-label={t('Settings')}>
+        {SETTINGS_SECTIONS.map((item, index) => <button key={item} type="button" role="tab" id={`settings-tab-${item}`}
+          ref={element => { if (element) tabs.current.set(item, element); else tabs.current.delete(item); }}
+          tabIndex={section === item ? 0 : -1} aria-selected={section === item} aria-controls="settings-panel"
+          onClick={() => select(item)} onKeyDown={event => {
+            const size = SETTINGS_SECTIONS.length;
+            const next = event.key === 'ArrowRight' ? (index + 1) % size : event.key === 'ArrowLeft' ? (index - 1 + size) % size
+              : event.key === 'Home' ? 0 : event.key === 'End' ? size - 1 : -1;
+            if (next < 0) return;
+            event.preventDefault();
+            const target = SETTINGS_SECTIONS[next]!;
+            select(target);
+            tabs.current.get(target)?.focus();
+          }}>{t(SECTION_TITLE[item])}</button>)}
       </div>
-    </>
-  );
+      <div role="tabpanel" id="settings-panel" aria-labelledby={`settings-tab-${section}`}>
+        {section === 'general' ? <GeneralSettings onLogout={onLogout} ownerClaimed={ownerClaimed} desktopSession={desktopSession} online={online} /> : null}
+        {section === 'notify' ? <DesktopAttentionSettings attention={attention} /> : null}
+        {workspaceSection && !workspacesLoaded ? <p role="status">{t('Loading workspace')}</p> : null}
+        {section === 'workspace' && emptyWorkspaces ? <WorkspaceRegistration onRegistered={onRegistered} /> : null}
+        {section === 'checks' ? <p className="dim">{t('Only commands registered per workspace below count as independent QA evidence.')}</p> : null}
+        {workspaceSection && section !== 'workspace' && emptyWorkspaces ? <p className="muted">{t('Create a workspace first.')}</p> : null}
+        {workspaceSection ? workspaces.map(workspace => {
+          const data = workspacesById.get(workspace.id);
+          if (!data) return <div className="ws-grp" key={workspace.id}><b>{workspace.name}</b> <span className="muted">{t('Loading workspace')}</span></div>;
+          if (section === 'workspace') return <WorkspaceSection key={workspace.id} data={data} gitBindings={gitBindings} onSaved={onSaved} />;
+          if (section === 'checks') return <ChecksSection key={workspace.id} data={data} gitBindings={gitBindings} online={online} onSaved={onSaved} />;
+          const content = section === 'agents' ? <AgentsSection data={data} online={online} onSaved={onSaved} />
+            : <RunsSection data={data} runId={workspaceId === workspace.id ? runId : null} online={online} onSelectIssue={issueId => onSelectIssue(workspace.id, issueId)} />;
+          return workspaces.length === 1 ? <div key={workspace.id}>{content}</div> : <div key={workspace.id} className="ws-grp">
+            <div className="ws-grp-h"><WorkspaceBadge name={workspace.name} /><b>{workspace.name}</b></div>{content}
+          </div>;
+        }) : null}
+        {section === 'workspace' && workspaces.length ? <>
+          <div className="srow"><div className="sl"><b>{t('Other projects')}</b></div>
+            <button type="button" className="btn" disabled={!online} aria-expanded={showAdd} onClick={() => setShowAdd(open => !open)}><UiIcon name="plus" size={14} />{t('Add a workspace')}</button></div>
+          {showAdd ? <div className="sform-box"><WorkspaceRegistration onRegistered={workspace => { setShowAdd(false); onRegistered(workspace); }} /></div> : null}
+        </> : null}
+      </div>
+    </div></div>
+  </>;
 }

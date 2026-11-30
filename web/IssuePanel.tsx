@@ -5,27 +5,28 @@ import type { DefectRecord, InboxEntry, IssueData, IssueMessageView, WorkspaceDa
 import { PREVIEW_FIRST_BYTES, PREVIEW_MAX_BYTES, base64Bytes, decodeWindow, previewWindow } from './card-model';
 import type { Preview } from './card-model';
 import { AuditDetails, Markdown, useCodeText, useSentence, useSeverityText } from './CardKit';
-import { openDecisionCard } from './Decisions';
 import { Avatar, ProgressRing, StatusIcon, UiIcon } from './Icons';
 import type { IssueDialog } from './IssueForms';
 import { useDateText, useRoleWords, useText } from './Preferences';
+import { routeUrl } from './routes';
+import type { AppRoute } from './routes';
 import { wakeReasonSentence } from './sentences';
 import {
   activeRunForIssue,
   actorInitials,
-  decisionActionVerb,
   enrichHistoryEvents,
   historyAuditRow,
   isActiveAgent,
-  isActionableEntry,
   issueIconKind,
   issueStatusForPacket,
   issueSteps,
-  moreActionsForIssue,
+  issueActionsForPacket,
+  issueStatusForWorkspace,
+  orderedTasks,
   requirementProgress
 } from './work-model';
-import type { MoreActionKind } from './work-model';
-import { TaskRow } from './WorkspaceViews';
+import type { LifecycleActionId, RareActionId, ToolbarActionId } from './work-model';
+import { LiveChip, whoActs, withTriageCount } from './WorkspaceViews';
 
 type IssueTab = 'overview' | 'history' | 'discussion';
 
@@ -131,9 +132,7 @@ export function IssuePanel({
   online,
   onDialog,
   onRefresh,
-  onBack,
-  onSelectIssue,
-  onMenu
+  onNavigate
 }: {
   packet: IssueData;
   workspace: WorkspaceData;
@@ -141,9 +140,7 @@ export function IssuePanel({
   online: boolean;
   onDialog(dialog: Omit<IssueDialog, 'id'>): void;
   onRefresh(): void;
-  onBack(): void;
-  onSelectIssue(issueId: string): void;
-  onMenu(): void;
+  onNavigate(route: AppRoute): void;
 }) {
   const t = useText();
   const render = useSentence();
@@ -377,10 +374,6 @@ export function IssuePanel({
     }
   }
 
-  const actionableEntry = useMemo(
-    () => entries.find((entry) => entry.issueId === issue.id && isActionableEntry(entry)) ?? null,
-    [entries, issue.id]
-  );
 
   const liveRun = useMemo(
     () =>
@@ -392,10 +385,10 @@ export function IssuePanel({
     [packet.runs, workspace.activeRuns, issue.id]
   );
 
-  const statusText = render(issueStatusForPacket(packet, workspace, entries, roleWords));
+  const statusText = withTriageCount(render(issueStatusForPacket(packet, workspace, entries, roleWords)), issue, entries, t);
   const icon = issueIconKind(issue, liveRun);
   const childTasks = useMemo(
-    () => workspace.issues.filter((item) => item.parentId === issue.id),
+    () => orderedTasks(workspace.issues.filter((item) => item.parentId === issue.id)),
     [workspace.issues, issue.id]
   );
   const progress = useMemo(
@@ -407,11 +400,18 @@ export function IssuePanel({
     [issue, packet.design?.status, childTasks.length]
   );
 
-  const moreActions = useMemo(() => moreActionsForIssue(packet), [packet]);
-  const formActions = moreActions.filter((action) => action.group === 'forms');
-  const lifecycleActions = moreActions.filter((action) => action.group === 'lifecycle');
+  const actions = issueActionsForPacket(packet, workspace, entries);
+  const primaryRoute: AppRoute | null = actions.primary ? { dest: 'decisions', ...actions.primary } : null;
+  const workspaceRoute: AppRoute = { dest: 'workspace', workspaceId: issue.workspaceId, mode: 'list' };
+  const issueRoute = (issueId: string): AppRoute => ({ dest: 'issue', workspaceId: issue.workspaceId, issueId });
+  const follow = (event: React.MouseEvent, route: AppRoute) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onNavigate(route);
+  };
 
-  async function runMoreAction(id: MoreActionKind) {
+  async function runIssueAction(id: ToolbarActionId | LifecycleActionId | RareActionId) {
+    if (!online) return;
     setMoreOpen(false);
     setActionError(null);
     if (id === 'design_submit') {
@@ -477,14 +477,13 @@ export function IssuePanel({
   const resultText: Record<string, string> = { PASS: 'Passed', FAIL: 'Failed', BLOCKED: 'Blocked', NOT_RUN: 'Not run' };
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    if (!childTasks.length) return;
-    const hasLive = workspace.activeRuns.some(
+    const hasLive = liveRun || workspace.activeRuns.some(
       (run) => ['STARTING', 'RUNNING', 'STOPPING'].includes(run.state) && childTasks.some((child) => child.id === run.issueId)
     );
     if (!hasLive) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [childTasks, workspace.activeRuns]);
+  }, [childTasks, workspace.activeRuns, liveRun]);
 
   const openMoreMenu = () => {
     if (moreOpen) {
@@ -502,75 +501,32 @@ export function IssuePanel({
   return (
     <>
       <header className="bar">
-        <button type="button" className="icon-btn menu-btn" aria-label={t('Open navigation')} onClick={onMenu}>
-          <UiIcon name="menu" />
-        </button>
         <div className="crumb">
-          <a
-            href={`/?${new URLSearchParams({ workspace: issue.workspaceId, view: 'work' })}`}
-            onClick={(event) => {
-              if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-              event.preventDefault();
-              onBack();
-            }}
-          >
-            {t('Work')}
-          </a>
+          <a href="/" onClick={event => follow(event, { dest: 'all' })}>{t('All workspaces')}</a>
           <UiIcon name="chev" size={12} />
-          {packet.parent ? (
-            <>
-              <a
-                href={`/w/${encodeURIComponent(issue.workspaceId)}/issues/${encodeURIComponent(packet.parent.id)}`}
-                onClick={(event) => {
-                  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-                  event.preventDefault();
-                  onSelectIssue(packet.parent!.id);
-                }}
-              >
-                {packet.parent.title}
-              </a>
-              <UiIcon name="chev" size={12} />
-            </>
-          ) : null}
+          <a href={routeUrl(workspaceRoute)} onClick={event => follow(event, workspaceRoute)}>{workspace.workspace.name}</a>
+          <UiIcon name="chev" size={12} />
+          {packet.parent ? <><a href={routeUrl(issueRoute(packet.parent.id))} onClick={event => follow(event, issueRoute(packet.parent!.id))}>{packet.parent.title}</a><UiIcon name="chev" size={12} /></> : null}
           <b>{issue.key}</b>
         </div>
-        <button
-          ref={moreBtnRef}
-          type="button"
-          className="btn ghost sm"
-          aria-haspopup="menu"
-          aria-expanded={moreOpen}
-          disabled={!online}
-          onClick={openMoreMenu}
-        >
-          <UiIcon name="more" size={16} />
-          {t('More')}
-        </button>
       </header>
       <div className="scroll">
         <div className="issue">
           <div className="i-main">
             <h1>{issue.titleSuffix}</h1>
-            <div className={`status ${actionableEntry ? 'you' : ''}`}>
-              {!issue.parentId && progress ? (
-                issue.state === 'DONE' ? <StatusIcon kind="done" /> : <ProgressRing done={progress.done} total={progress.total} />
-              ) : (
-                <StatusIcon kind={icon.kind} progress={icon.progress} />
-              )}
+            {primaryRoute || actions.work.length || actions.lifecycle.length || actions.more.length ? <div className="act-bar" role="group" aria-label={t('Issue actions')}>
+              {primaryRoute && actions.primary ? <a className="btn primary sm" href={routeUrl(primaryRoute)} onClick={event => follow(event, primaryRoute)}>{t(actions.primary.labelKey)}</a> : null}
+              {actions.work.map(action => <button key={action.id} type="button" className={`btn sm ${action.tier}`} disabled={!online} onClick={() => void runIssueAction(action.id)}>{t(action.labelKey)}</button>)}
+              {actions.lifecycle.length && (primaryRoute || actions.work.length) ? <span className="act-sep" /> : null}
+              {actions.lifecycle.map(action => <button key={action.id} type="button" className={`btn sm ${action.tier}`} disabled={!online} onClick={() => void runIssueAction(action.id)}>{t(action.labelKey)}</button>)}
+              {actions.more.length ? <button ref={moreBtnRef} type="button" className="btn ghost sm more-btn" aria-haspopup="menu" aria-expanded={moreOpen} disabled={!online} onClick={openMoreMenu}>
+                <UiIcon name="more" />{t('More')}
+              </button> : null}
+            </div> : null}
+            <div className={`status ${actions.primary ? 'you' : ''}`}>
+              {progress?.total && issue.state !== 'DONE' ? <ProgressRing {...progress} /> : <StatusIcon kind={icon.kind} progress={icon.progress} />}
               <p>{statusText}</p>
-              {actionableEntry ? (
-                <a
-                  className="btn primary"
-                  href={`/?${new URLSearchParams({ workspace: actionableEntry.workspaceId, view: 'decisions', issue: actionableEntry.issueId, kind: actionableEntry.kind })}`}
-                  onClick={(event) => {
-                    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-                    event.preventDefault();
-                    openDecisionCard(actionableEntry.workspaceId, actionableEntry.issueId, actionableEntry.kind);
-                  }}
-                >
-                  {t(decisionActionVerb(actionableEntry.kind))}
-                </a>
-              ) : null}
+              {liveRun && ['STARTING', 'RUNNING', 'STOPPING'].includes(liveRun.state) ? <LiveChip startedAt={liveRun.startedAt ?? liveRun.createdAt} now={now} /> : null}
             </div>
             {actionError ? (
               <p className="error" role="alert">
@@ -698,21 +654,26 @@ export function IssuePanel({
                   </section>
                 ) : null}
 
-                {!issue.parentId && childTasks.length ? (
+                {!issue.parentId ? (
                   <section className="sec">
                     <div className="sec-h">{t('Tasks')}</div>
-                    <div className="tree">
-                      {childTasks.map((child) => (
-                        <TaskRow
-                          key={child.id}
-                          issue={child}
-                          workspace={workspace}
-                          entries={entries}
-                          now={now}
-                          onSelect={onSelectIssue}
-                        />
-                      ))}
-                    </div>
+                    {childTasks.length ? <table className="task-tbl">
+                      <thead><tr><th>{t('Task')}</th><th>{t('Status')}</th><th>{t('Who acts')}</th></tr></thead>
+                      <tbody>{childTasks.map(child => {
+                        const run = activeRunForIssue(workspace.activeRuns, child.id);
+                        const status = issueIconKind(child, run);
+                        const text = withTriageCount(render(issueStatusForWorkspace(child, workspace, entries, roleWords)), child, entries, t);
+                        const actor = whoActs(child, workspace.actors, t('You'), entries, t('PM'));
+                        return <tr key={child.id}>
+                          <td><a href={routeUrl(issueRoute(child.id))} onClick={event => follow(event, issueRoute(child.id))}>
+                            <StatusIcon kind={status.kind} progress={status.progress} /><span className="mono muted">{child.key}</span><span className="cut">{child.titleSuffix}</span>
+                          </a></td>
+                          <td><div className="task-status" title={text}><span className="cut">{text}</span>
+                            {run && ['STARTING', 'RUNNING', 'STOPPING'].includes(run.state) ? <LiveChip startedAt={run.startedAt ?? run.createdAt} now={now} /> : null}</div></td>
+                          <td><span className={`cell-who${actor.isYou ? ' you' : ''}`}><Avatar name={actor.name} isYou={actor.isYou} /><span className="cut">{actor.name ?? t('Unassigned')}</span></span></td>
+                        </tr>;
+                      })}</tbody>
+                    </table> : <p className="muted">{t('No tasks yet. Plan tasks after design approval or add a new task directly.')}</p>}
                   </section>
                 ) : null}
 
@@ -889,7 +850,7 @@ export function IssuePanel({
                             <span>{dateText(msg.createdAt)}</span>
                             {pending ? (
                               <span className={`chip ${msg.recipient.kind === 'owner' ? 'you' : ''}`}>
-                                {msg.recipient.kind === 'owner' ? t('Waiting for you') : t('Waiting')}
+                                {msg.recipient.kind === 'owner' ? t('Waiting for you') : t('Waiting for a reply')}
                               </span>
                             ) : null}
                           </div>
@@ -963,6 +924,8 @@ export function IssuePanel({
           </div>
 
           <aside className="i-side" aria-label={t('Properties')}>
+            <div className="prop"><small>{t('Workspace')}</small><a className="prop-lnk" href={routeUrl(workspaceRoute)} onClick={event => follow(event, workspaceRoute)}>{workspace.workspace.name}</a></div>
+            {packet.parent ? <div className="prop"><small>{t('Requirement')}</small><a className="prop-lnk" href={routeUrl(issueRoute(packet.parent.id))} onClick={event => follow(event, issueRoute(packet.parent!.id))}>{packet.parent.title}</a></div> : null}
             {issue.parentId ? (
               <>
                 <div className="prop">
@@ -988,14 +951,15 @@ export function IssuePanel({
                 <span className="cut">{singleLead ?? t('Lead')}</span>
               </span>
             </div>
-            {!issue.parentId && progress && progress.total > 0 ? (
+            {!issue.parentId && progress ? (
               <div className="prop">
                 <small>{t('Tasks')}</small>
                 <span>
-                  {progress.done}/{progress.total}
+                  {progress.total ? `${progress.done} / ${progress.total}` : t('Not planned')}
                 </span>
               </div>
             ) : null}
+            {issue.dueDate ? <div className="prop"><small>{t('Due date')}</small><span>{dateText(issue.dueDate)}</span></div> : null}
             <div className="prop">
               <small>{t('Delivery')}</small>
               <span>{issue.artifactMode === 'artifact' ? t('Files') : t('Git commit')}</span>
@@ -1010,7 +974,7 @@ export function IssuePanel({
         </div>
       </div>
 
-      {moreOpen && morePos ? (
+      {moreOpen && morePos && actions.more.length ? (
         <div
           ref={moreMenuRef}
           className="pop"
@@ -1018,14 +982,8 @@ export function IssuePanel({
           aria-label={t('More')}
           style={{ left: `${morePos.x}px`, top: `${morePos.y}px` }}
         >
-          {formActions.map((action) => (
-            <button key={action.id} type="button" role="menuitem" onClick={() => void runMoreAction(action.id)}>
-              {t(action.labelKey)}
-            </button>
-          ))}
-          {formActions.length > 0 && lifecycleActions.length > 0 ? <hr /> : null}
-          {lifecycleActions.map((action) => (
-            <button key={action.id} type="button" role="menuitem" onClick={() => void runMoreAction(action.id)}>
+          {actions.more.map((action) => (
+            <button key={action.id} type="button" role="menuitem" disabled={!online} onClick={() => void runIssueAction(action.id)}>
               {t(action.labelKey)}
             </button>
           ))}
