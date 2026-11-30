@@ -55,55 +55,70 @@ h1,h2,h3,h4,p,ul,ol,dl,dd,blockquote,pre{margin:0}
 /* Shell: top bar across full width + workspace tree rail + main surface */
 .app{display:grid;grid-template-rows:44px minmax(0,1fr);grid-template-columns:284px minmax(0,1fr);height:100%}
 @media (min-width:1440px){.app{grid-template-columns:300px minmax(0,1fr)}}
-.topbar{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:0 12px 0 14px;background:var(--bg);border-bottom:1px solid var(--line);min-width:0}
-.brand{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 6px;border-radius:7px;font-weight:600;font-size:13.5px;letter-spacing:-.01em}
+.topbar{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--bg);border-bottom:1px solid var(--line);min-width:0}
+.brand-slot{width:260px;flex:none;display:flex;align-items:center}
+@media (min-width:1440px){.brand-slot{width:276px}}
+.brand{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 6px;margin-left:-6px;border-radius:7px;font-weight:600;font-size:13.5px;letter-spacing:-.01em}
 .brand:hover{background:var(--hover)}
 .logo{width:20px;height:20px;border-radius:6px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-size:11px;font-weight:700;flex:none}
-.top-search{display:flex;align-items:center;gap:8px;height:30px;width:min(340px,30vw);padding:0 10px;border-radius:7px;border:1px solid var(--line);background:var(--panel);color:var(--fg-3);font-size:12.5px}
+.top-search{display:flex;align-items:center;gap:8px;height:28px;width:min(380px,28vw);padding:0 10px;border-radius:7px;border:1px solid var(--line);background:var(--panel);color:var(--fg-3);font-size:12.5px}
 .top-search:hover{border-color:var(--line-2);color:var(--fg-2)}
 .top-search .kbd{margin-left:auto}
-.needs-btn{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 10px;border-radius:7px;border:1px solid var(--line-2);background:var(--panel);font-weight:500;font-size:13px;white-space:nowrap}
+.top-sep{width:1px;height:18px;background:var(--line);flex:none;margin:0 2px}
+.needs-btn{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 10px;border-radius:7px;border:1px solid var(--line-2);background:var(--panel);font-weight:500;font-size:13px;white-space:nowrap}
 .needs-btn:hover{background:var(--hover)}
 .needs-btn[aria-current="page"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
-.needs-btn .n{min-width:19px;height:18px;padding:0 6px;border-radius:9px;background:var(--accent);color:var(--on-accent);font-size:11.5px;font-weight:600;display:grid;place-items:center;font-variant-numeric:tabular-nums}
+.needs-btn .n{min-width:18px;height:17px;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--on-accent);font-size:11px;font-weight:600;display:grid;place-items:center;font-variant-numeric:tabular-nums}
 .needs-btn .n.zero{background:var(--hover);color:var(--fg-3)}
 
 .rail{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--bg);border-right:1px solid var(--line)}
-.tree-wrap{flex:1;min-height:0;overflow:auto;padding:8px 6px;display:flex;flex-direction:column;gap:1px}
-.tnode{display:flex;align-items:center;gap:5px;height:29px;padding-right:7px;border-radius:6px;color:var(--fg-2);cursor:pointer;user-select:none;min-width:0;position:relative}
+.tree-wrap{flex:1;min-height:0;overflow:auto;padding:8px 6px;display:flex;flex-direction:column;gap:0}
+.tnode{display:flex;align-items:center;gap:5px;height:28px;padding-right:7px;border-radius:6px;color:var(--fg-2);cursor:pointer;user-select:none;min-width:0;position:relative;font-size:12.5px}
 .tnode:hover{background:var(--hover);color:var(--fg)}
 .tnode[aria-current="page"]{background:var(--sel);color:var(--fg);font-weight:600}
-.tnode.t-root{font-weight:600;color:var(--fg);height:31px}
-.tnode.t-ws{font-weight:600;color:var(--fg);margin-top:2px}
-.tnode.t-done-grp{color:var(--fg-3);font-size:12.5px}
-.tnode .tchev{width:18px;height:20px;display:inline-grid;place-items:center;border-radius:4px;color:var(--fg-3);flex:none}
+.tnode.t-weak{background:color-mix(in srgb,var(--sel) 50%,transparent);box-shadow:inset 2px 0 0 var(--accent);color:var(--fg)}
+.tnode.t-root{font-size:13px;font-weight:600;color:var(--fg);height:30px}
+.tnode.t-ws{font-size:13px;font-weight:600;color:var(--fg);margin-top:3px;height:29px}
+.tnode.t-req{font-size:13px;font-weight:500;color:var(--fg)}
+.tnode.t-req[aria-current="page"]{font-weight:600}
+.tnode.t-task{font-size:12.5px;font-weight:400;color:var(--fg-2)}
+.tnode.t-done-grp{color:var(--fg-3);font-size:12px}
+.tnode .tguide{position:absolute;top:0;bottom:0;width:1px;background:var(--line);pointer-events:none}
+.tnode .tchev{width:14px;height:18px;display:inline-grid;place-items:center;border-radius:4px;color:var(--fg-3);flex:none}
 .tnode .tchev:hover{background:color-mix(in srgb,var(--fg) 8%,transparent);color:var(--fg)}
 .tnode .tchev svg{transition:transform .12s}
 .tnode[aria-expanded="true"] .tchev svg{transform:rotate(90deg)}
-.tnode .tsp{width:18px;flex:none}
+.tnode .tsp{width:14px;flex:none}
 .tnode .tlbl{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.35}
-.tnode .tcnt{margin-left:auto;font-size:11.5px;color:var(--fg-3);font-variant-numeric:tabular-nums;padding:0 3px;flex:none}
-.you-tag{display:inline-grid;place-items:center;height:17px;padding:0 5px;border-radius:4px;background:var(--t-you);color:var(--accent-ink);font-size:11px;font-weight:600;line-height:1;flex:none}
-.tnode[aria-current="page"] .you-tag{background:var(--accent);color:var(--on-accent)}
+.tnode .tcnt{font-size:11.5px;color:var(--fg-3);font-variant-numeric:tabular-nums;padding:0 2px;flex:none}
+.ws-ic{position:relative;width:16px;height:16px;border-radius:4px;background:var(--panel);border:1px solid var(--line-2);color:var(--fg);display:inline-grid;place-items:center;font-size:10px;font-weight:700;line-height:1;flex:none}
+.ws-dot{position:absolute;top:-2px;right:-2px;width:5.5px;height:5.5px;border-radius:50%;background:var(--st-crit);box-shadow:0 0 0 1.5px var(--bg)}
+.you-dot{width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none;margin:0 2px}
+.you-cnt{display:inline-grid;place-items:center;height:16px;min-width:16px;padding:0 5px;border-radius:8px;background:var(--t-you);color:var(--accent-ink);font-size:11px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;flex:none}
+.tnode[aria-current="page"] .you-cnt{background:var(--accent);color:var(--on-accent)}
 
 .rail-foot{flex:none;border-top:1px solid var(--line);padding:6px 8px 8px;display:flex;flex-direction:column;gap:4px}
-.foot-row{display:flex;align-items:center;gap:8px;min-height:28px}
-.gear-link{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 8px;border-radius:6px;color:var(--fg-2);font-weight:500;font-size:12.5px}
+.foot-row{display:flex;align-items:center;gap:4px;min-height:28px}
+.gear-link{display:inline-flex;align-items:center;gap:6px;height:27px;padding:0 8px;border-radius:6px;color:var(--fg-2);font-weight:500;font-size:12.5px}
 .gear-link:hover{background:var(--hover);color:var(--fg)}
-.gear-link[aria-current="page"]{background:var(--sel);color:var(--fg);font-weight:600}
+.gear-link[aria-current="page"],.gear-link[aria-expanded="true"]{background:var(--sel);color:var(--fg);font-weight:600}
+.demo-btn{margin-left:auto;color:var(--fg-3);font-size:12px}
 .conn{display:flex;align-items:center;gap:6px;padding:0 8px;font-size:11.5px;color:var(--fg-3);min-width:0}
 .conn-dot{width:6px;height:6px;border-radius:50%;background:var(--st-done);flex:none}
 .offline{display:flex;gap:7px;align-items:center;padding:6px 8px;border-radius:7px;background:var(--t-crit);color:var(--st-crit);font-weight:500;font-size:12px}
 
-.icon-btn{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:7px;color:var(--fg-2);flex:none}
+.icon-btn{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:7px;color:var(--fg-2);flex:none}
 .icon-btn:hover:not([disabled]){background:var(--hover);color:var(--fg)}
 .icon-btn[disabled]{opacity:.35;cursor:default}
 
 .main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--panel);overflow:hidden}
-.bar{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 16px 6px 22px;border-bottom:1px solid var(--line);flex:none}
+.bar{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 18px 6px 28px;border-bottom:1px solid var(--line);flex:none}
+@media (min-width:1600px){.bar{padding-left:40px}}
 .bar h1{font-size:14px;font-weight:600}
 .scroll{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable}
-.sheet{max-width:800px;margin:0 auto;padding:24px 32px 48px;display:flex;flex-direction:column;gap:24px}
+.sheet{max-width:820px;margin:0;padding:24px 28px 48px;display:flex;flex-direction:column;gap:24px}
+@media (max-width:1439px){.dpane .bar{padding-left:20px}.sheet{padding:22px 20px 44px}}
+@media (min-width:1600px){.dpane .bar{padding-left:36px}.sheet{padding-left:36px}}
 .crumb{display:flex;align-items:center;gap:6px;min-width:0;color:var(--fg-3);font-size:12.5px;flex:1}
 .crumb a{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:240px}
 .crumb a:hover{color:var(--fg)}
@@ -111,15 +126,26 @@ h1,h2,h3,h4,p,ul,ol,dl,dd,blockquote,pre{margin:0}
 .repo-pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:5px;background:var(--soft);border:1px solid var(--line);color:var(--fg-2);font-size:11.5px;white-space:nowrap}
 .pos{font-size:12px;color:var(--fg-3);font-variant-numeric:tabular-nums;white-space:nowrap}
 
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 11px;border-radius:7px;border:1px solid var(--line-2);background:var(--panel);font-weight:500;font-size:13px;white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:28px;padding:0 11px;border-radius:7px;border:1px solid var(--line-2);background:var(--panel);font-weight:500;font-size:13px;white-space:nowrap}
 .btn:hover:not([disabled]){background:var(--hover)}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
 .btn.primary:hover:not([disabled]){filter:brightness(1.08);background:var(--accent)}
+.btn.soft-accent{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 35%,transparent);color:var(--accent-ink);font-weight:600}
+.btn.soft-accent:hover:not([disabled]){background:var(--sel)}
+.btn.quiet{border-color:var(--line);color:var(--fg-2)}
+.btn.quiet:hover:not([disabled]){border-color:var(--line-2);color:var(--fg);background:var(--hover)}
+.btn.danger-outline{color:var(--st-crit);border-color:color-mix(in srgb,var(--st-crit) 32%,var(--line));background:var(--panel)}
+.btn.danger-outline:hover:not([disabled]){background:var(--t-crit);border-color:color-mix(in srgb,var(--st-crit) 50%,var(--line))}
+.btn.danger{background:var(--st-crit);border-color:var(--st-crit);color:#ffffff;font-weight:600}
+.btn.danger:hover:not([disabled]){filter:brightness(1.08);background:var(--st-crit)}
+.btn.more-btn{border-color:var(--line);background:var(--soft);color:var(--fg-2)}
+.btn.more-btn:hover:not([disabled]),.btn.more-btn[aria-expanded="true"]{background:var(--hover);border-color:var(--line-2);color:var(--fg)}
 .btn.ghost{border-color:transparent;background:none;color:var(--fg-2)}
 .btn.ghost:hover:not([disabled]){background:var(--hover);color:var(--fg)}
-.btn.sm{height:27px;padding:0 9px;font-size:12.5px}
+.btn.sm{height:28px;padding:0 10px;font-size:12.5px}
 .btn[disabled]{opacity:.45;cursor:not-allowed}
 .btn[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
+.act-sep{width:1px;height:16px;background:var(--line);margin:0 3px;flex:none}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px;background:var(--panel)}
 .seg button{height:24px;padding:0 10px;border-radius:6px;font-size:12.5px;color:var(--fg-2);white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
 .seg button:hover{color:var(--fg)}
@@ -130,7 +156,7 @@ h1,h2,h3,h4,p,ul,ol,dl,dd,blockquote,pre{margin:0}
 .chip.crit{background:var(--t-crit);color:var(--st-crit)}
 .chip.ok{background:var(--t-done);color:var(--st-done)}
 .chip.warn{background:var(--t-dev);color:var(--st-dev)}
-.search{display:flex;align-items:center;gap:6px;height:30px;padding:0 9px;border:1px solid var(--line);border-radius:8px;width:190px;color:var(--fg-3)}
+.search{display:flex;align-items:center;gap:6px;height:28px;padding:0 9px;border:1px solid var(--line);border-radius:7px;width:196px;color:var(--fg-3)}
 .search:focus-within{border-color:var(--accent)}
 .search input{border:0;outline:0;background:none;width:100%;min-width:0;color:var(--fg)}
 .av{width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;font-size:9px;font-weight:600;background:var(--hover);color:var(--fg-2);border:1px solid var(--line);flex:none}
@@ -138,34 +164,43 @@ h1,h2,h3,h4,p,ul,ol,dl,dd,blockquote,pre{margin:0}
 .av.none{background:none;border:1px dashed var(--line-2)}
 
 /* All workspaces page & structured tables */
-.all-wrap{max-width:960px;margin:0 auto;padding:24px 32px 56px;display:flex;flex-direction:column;gap:30px}
+.all-wrap{max-width:960px;margin:0;padding:24px 28px 56px;display:flex;flex-direction:column;gap:30px}
+@media (min-width:1600px){.all-wrap{padding-left:40px}}
 .ws-tbl,.wait-tbl,.task-tbl{width:100%;border-collapse:collapse}
-.ws-tbl th,.wait-tbl th,.task-tbl th{text-align:left;font-size:11.5px;font-weight:600;color:var(--fg-3);padding:0 10px 7px;border-bottom:1px solid var(--line);white-space:nowrap}
-.ws-tbl th:first-child,.wait-tbl th:first-child,.task-tbl th:first-child{padding-left:8px}
-.ws-tbl td,.wait-tbl td,.task-tbl td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
-.ws-tbl td:first-child,.wait-tbl td:first-child,.task-tbl td:first-child{padding-left:8px;width:100%;max-width:0}
-.task-tbl td:nth-child(2){max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.ws-tbl th,.wait-tbl th,.task-tbl th{text-align:left;font-size:11.5px;font-weight:600;color:var(--fg-3);padding:0 8px 7px;border-bottom:1px solid var(--line);white-space:nowrap}
+.ws-tbl th:first-child,.wait-tbl th:first-child,.task-tbl th:first-child{padding-left:6px}
+.ws-tbl td,.wait-tbl td,.task-tbl td{padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+.ws-tbl td:first-child,.wait-tbl td:first-child,.task-tbl td:first-child{padding-left:6px;width:100%;max-width:0}
+.task-tbl td:nth-child(2){max-width:210px;overflow:hidden;text-overflow:ellipsis}
 .ws-tbl tbody tr,.wait-tbl tbody tr,.task-tbl tbody tr{cursor:pointer}
 .ws-tbl tbody tr:hover,.wait-tbl tbody tr:hover,.task-tbl tbody tr:hover{background:var(--hover)}
 .cell-main{display:flex;align-items:center;gap:8px;min-width:0}
 .cell-main .mono{flex:none}
+.cell-st{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .cell-who{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;color:var(--fg-2);font-size:12.5px}
+.cell-who.you{color:var(--accent-ink);font-weight:600}
+.row-act{display:inline-flex;align-items:center;gap:4px;color:var(--accent-ink);font-size:12.5px;font-weight:500}
+.row-act .arr{opacity:0;transform:translateX(-2px);transition:opacity .12s,transform .12s}
+.wait-tbl tbody tr:hover .row-act{text-decoration:underline;text-underline-offset:2px}
+.wait-tbl tbody tr:hover .row-act .arr{opacity:1;transform:none}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap}
 
-/* Decisions view: inbox queue + one-card decision */
+/* Decisions view: collapsible inbox queue + one-card decision */
 .dlayout{display:grid;grid-template-columns:256px minmax(0,1fr);flex:1;min-height:0;min-width:0}
-@media (min-width:1440px){.dlayout{grid-template-columns:276px minmax(0,1fr)}}
-.dqueue{border-right:1px solid var(--line);background:var(--soft);overflow:auto;padding:8px 6px;display:flex;flex-direction:column;gap:1px}
-.dpane{display:flex;flex-direction:column;min-width:0;min-height:0}
+@media (max-width:1399px){.dlayout{grid-template-columns:224px minmax(0,1fr)}}
+.dlayout.qclosed{grid-template-columns:minmax(0,1fr)}
+.dlayout.qclosed .dqueue{display:none}
+.dqueue{border-right:1px solid var(--line);background:var(--panel);overflow:auto;padding:8px 6px;display:flex;flex-direction:column;gap:1px}
+.dpane{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--panel)}
 .ctx-h{display:flex;gap:6px;padding:7px 8px 4px;font-size:11.5px;color:var(--fg-3);font-weight:600}
-.ent{display:grid;grid-template-columns:18px minmax(0,1fr);gap:1px 9px;padding:8px;border-radius:8px}
+.ent{display:grid;grid-template-columns:17px minmax(0,1fr);gap:2px 8px;padding:6px 8px;border-radius:7px}
 .ent:hover{background:var(--hover)}
 .ent[aria-current="true"]{background:var(--sel)}
 .ent>svg{margin-top:2px;color:var(--fg-3)}
 .ent[aria-current="true"]>svg{color:var(--accent-ink)}
 .ent.crit>svg{color:var(--st-crit)}
-.ent .t{font-weight:500;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.ent .s{display:flex;gap:6px;font-size:11.5px;color:var(--fg-3);min-width:0}
+.ent .t{font-weight:500;font-size:12.5px;line-height:1.38;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ent .s{display:flex;gap:6px;font-size:11px;color:var(--fg-3);min-width:0}
 .ent .s time{margin-left:auto;flex:none;font-variant-numeric:tabular-nums}
 
 /* Decision cards (preserved from round 3) */
@@ -254,7 +289,9 @@ h1,h2,h3,h4,p,ul,ol,dl,dd,blockquote,pre{margin:0}
 .abar{flex:none;border-top:1px solid var(--line);background:var(--panel)}
 .abar.cool{pointer-events:none}
 .abar.cool .btn{opacity:.6}
-.abar-in{max-width:800px;margin:0 auto;padding:12px 32px;display:flex;flex-direction:column;gap:10px}
+.abar-in{max-width:820px;margin:0;padding:12px 28px;display:flex;flex-direction:column;gap:10px}
+@media (max-width:1439px){.abar-in{padding:11px 20px}}
+@media (min-width:1600px){.abar-in{padding-left:36px}}
 .abar-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .abar textarea,.abar input[type="text"]{width:100%;border:1px solid var(--line-2);border-radius:8px;background:var(--panel);padding:9px 11px;font-size:14px;line-height:1.6;outline:0;resize:vertical}
 .abar textarea:focus,.abar input[type="text"]:focus{border-color:var(--accent)}
@@ -270,43 +307,73 @@ h1,h2,h3,h4,p,ul,ol,dl,dd,blockquote,pre{margin:0}
 
 /* Workspace list & board */
 .list{padding-bottom:40px}
-.ghead{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:9px;height:40px;padding:0 20px 0 12px;background:var(--soft);border-bottom:1px solid var(--line)}
+.ghead{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:9px;height:40px;padding:0 20px 0 16px;background:var(--soft);border-bottom:1px solid var(--line)}
 .ghead .tg{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;color:var(--fg-3)}
 .ghead .tg:hover{background:var(--hover);color:var(--fg)}
 .ghead .tg svg{transition:transform .12s;transform:rotate(90deg)}
 .ghead.closed .tg svg{transform:none}
 .ghead>a{display:flex;align-items:center;gap:9px;min-width:0;flex:1;font-weight:600}
 .ghead>a:hover{color:var(--accent-ink)}
+.ghead .key{width:68px;flex:none;font-weight:400;color:var(--fg-3)}
 .ghead .gm{color:var(--fg-3);font-size:12px;white-space:nowrap}
-.row{display:flex;align-items:center;gap:10px;height:39px;padding:0 20px 0 46px;border-bottom:1px solid var(--line);min-width:0}
+.row{display:flex;align-items:center;gap:10px;height:39px;padding:0 20px 0 64px;border-bottom:1px solid var(--line);min-width:0}
 .row:hover{background:var(--hover)}
-.row .key{width:64px;flex:none;color:var(--fg-3)}
+.row .key{width:68px;flex:none;color:var(--fg-3)}
 .row .st{color:var(--fg-3);font-size:12.5px;flex:none;max-width:38%}
 .tree .row{padding:0 4px;height:38px}
 .tree .row:last-child{border-bottom:0}
 .empty{margin:auto;max-width:420px;padding:60px 24px;text-align:center;color:var(--fg-2);display:flex;flex-direction:column;gap:12px;align-items:center}
 .empty h2{font-size:16px;font-weight:600;color:var(--fg)}
-.board{display:grid;grid-template-columns:repeat(6,minmax(144px,1fr));gap:8px;padding:12px 16px 24px;min-height:100%;min-width:900px}
-.col{display:flex;flex-direction:column;gap:6px;min-width:0}
+.board{display:grid;grid-template-columns:repeat(6,minmax(172px,1fr));gap:10px;padding:14px 20px 24px 28px;min-height:100%;min-width:1080px}
+@media (min-width:1600px){.board{padding-left:40px}}
+.col{display:flex;flex-direction:column;gap:7px;min-width:0}
 .col-h{display:flex;align-items:center;gap:7px;padding:4px 4px 6px;font-weight:600;font-size:12.5px;white-space:nowrap}
 .col-h span:last-child{color:var(--fg-3);font-weight:400}
-.card{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:8px;background:var(--panel);border:1px solid var(--line);min-width:0}
+.card{display:flex;flex-direction:column;gap:6px;padding:9px 10px;border-radius:8px;background:var(--panel);border:1px solid var(--line);min-width:0}
 .card:hover{border-color:var(--line-2);background:var(--soft)}
-.card .ct{font-weight:500;line-height:1.45;overflow-wrap:anywhere}
-.card .par{font-size:11.5px;color:var(--fg-3)}
-.card .cf{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--fg-3);font-size:11.5px}
-.card .cf .av{margin-left:auto}
+.card .ch{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;color:var(--fg-3)}
+.card .ch .av{width:18px;height:18px;font-size:8.5px}
+.card .ct{font-size:12.5px;font-weight:500;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.card .par{font-size:11px;color:var(--fg-3)}
+.card .cf{display:flex;align-items:center;gap:5px;flex-wrap:wrap;color:var(--fg-3);font-size:11.5px}
+.arch-toggle{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:6px;font-size:12px;color:var(--fg-3);border:1px dashed var(--line)}
+.arch-toggle:hover{background:var(--hover);color:var(--fg-2);border-color:var(--line-2)}
 
 /* Issue page + visible toolbar under title */
 .issue{display:grid;grid-template-columns:minmax(0,1fr) 224px;min-height:100%}
 @media (min-width:1440px){.issue{grid-template-columns:minmax(0,1fr) 244px}}
-.i-main{padding:22px 30px 56px;min-width:0;max-width:880px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.i-main{padding:22px 28px 56px 28px;min-width:0;max-width:880px;width:100%;margin:0;display:flex;flex-direction:column;gap:16px}
+@media (min-width:1600px){.i-main{padding-left:40px;max-width:920px}}
 .i-side{border-left:1px solid var(--line);padding:22px 18px;background:var(--soft);display:flex;flex-direction:column;gap:14px}
 .prop{display:flex;flex-direction:column;gap:3px;font-size:13px;min-width:0}
 .prop small{font-size:11.5px;color:var(--fg-3)}
 .prop span{display:flex;align-items:center;gap:7px;min-width:0}
+.prop-lnk{color:var(--fg);font-weight:500;text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prop-lnk:hover{color:var(--accent-ink);text-decoration-color:currentColor}
 .i-main h1{font-size:21px;font-weight:600;letter-spacing:-.012em;line-height:1.35;text-wrap:balance}
 .act-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+
+/* Settings */
+.set{max-width:800px;margin:0;padding:14px 28px 56px;display:flex;flex-direction:column;gap:16px}
+@media (min-width:1600px){.set{padding-left:40px}}
+.ws-grp{display:flex;flex-direction:column;margin-top:10px}
+.ws-grp:first-child{margin-top:0}
+.ws-grp-h{display:flex;align-items:center;gap:8px;padding:6px 0 4px;font-size:12px;font-weight:600;color:var(--fg-2)}
+.srow{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--line);min-width:0}
+.srow:first-child{border-top:0}
+.srow .sl{flex:1;min-width:0}
+.srow .sl b{font-weight:500;font-size:13.5px;display:block;overflow-wrap:anywhere}
+.srow .sl small{color:var(--fg-2);font-size:12.5px;line-height:1.55;display:block}
+.sw{width:36px;height:20px;border-radius:10px;background:var(--line-2);position:relative;flex:none;transition:background .12s}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .12s}
+.sw[aria-checked="true"]{background:var(--accent)}
+.sw[aria-checked="true"]::after{transform:translateX(16px)}
+
+/* Modals, palette, popovers, demo */
+.ctx-pill{display:flex;align-items:center;gap:8px;background:var(--soft);border:1px solid var(--line);border-radius:7px;padding:7px 10px;font-size:12.5px;min-width:0}
+.demo-pop{left:8px;bottom:66px;width:268px;max-width:calc(100vw - 16px);padding:9px;display:flex;flex-direction:column;gap:6px}
+.demo-pop .btn{justify-content:flex-start;width:100%;height:28px;font-size:12.5px}
+.demo-pop .seg{align-self:flex-start}
 .status{display:flex;align-items:center;gap:10px;padding:10px 13px;border-radius:9px;border:1px solid var(--line);background:var(--soft);flex-wrap:wrap}
 .status.you{border-color:color-mix(in srgb,var(--accent) 38%,var(--line));background:var(--t-you)}
 .status p{flex:1;min-width:180px;font-weight:500;font-size:13.5px}
@@ -340,20 +407,6 @@ h1,h2,h3,h4,p,ul,ol,dl,dd,blockquote,pre{margin:0}
 .composer textarea:focus{border-color:var(--accent)}
 select.sel{height:30px;border:1px solid var(--line-2);border-radius:7px;background:var(--panel);padding:0 8px}
 
-/* Settings */
-.set{max-width:760px;margin:0 auto;padding:20px 32px 56px;display:flex;flex-direction:column;gap:20px}
-.set h2{font-size:17px;font-weight:600}
-.srow{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--line);min-width:0}
-.srow:first-child{border-top:0}
-.srow .sl{flex:1;min-width:0}
-.srow .sl b{font-weight:500;font-size:13.5px;display:block;overflow-wrap:anywhere}
-.srow .sl small{color:var(--fg-2);font-size:12.5px;line-height:1.55;display:block}
-.sw{width:36px;height:20px;border-radius:10px;background:var(--line-2);position:relative;flex:none;transition:background .12s}
-.sw::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .12s}
-.sw[aria-checked="true"]{background:var(--accent)}
-.sw[aria-checked="true"]::after{transform:translateX(16px)}
-
-/* Modals, palette, popovers, demo */
 .layer{position:fixed;inset:0;z-index:50;display:grid;place-items:start center;padding:10vh 16px 16px;background:var(--scrim)}
 .dlg{width:min(540px,100%);background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;max-height:80vh}
 .dlg-h{display:flex;align-items:center;gap:8px;padding:14px 12px 8px 18px}
@@ -376,14 +429,6 @@ select.sel{height:30px;border:1px solid var(--line-2);border-radius:7px;backgrou
 .pop hr{border:0;border-top:1px solid var(--line);margin:5px 0}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:70;background:var(--fg);color:var(--panel);padding:9px 16px;border-radius:9px;font-size:13px;box-shadow:var(--shadow);max-width:calc(100% - 32px)}
 .keys{display:grid;grid-template-columns:max-content 1fr;gap:9px 18px;font-size:13.5px;align-items:center}
-.demo{position:fixed;right:14px;bottom:12px;z-index:40;width:252px;border:1px dashed var(--line-2);border-radius:10px;background:var(--panel);box-shadow:var(--shadow);font-size:12.5px;overflow:hidden}
-.demo summary{display:flex;align-items:center;gap:7px;padding:7px 11px;cursor:pointer;list-style:none;color:var(--fg-2);font-weight:500}
-.demo summary::-webkit-details-marker{display:none}
-.demo:not([open]){width:auto;box-shadow:none;opacity:.85}
-.demo:not([open]):hover{opacity:1}
-.demo .db{display:flex;flex-direction:column;gap:5px;padding:2px 9px 10px;max-height:60vh;overflow:auto}
-.demo .db .btn{justify-content:flex-start;width:100%;height:28px;font-size:12.5px}
-.demo .db .seg{align-self:flex-start}
 .live{width:7px;height:7px;border-radius:50%;background:var(--st-done);flex:none;animation:pulse 1.6s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35}}
 </style>
@@ -417,9 +462,12 @@ const ROLE = { human: ['所有者', 'Owner'], lead: ['负责人', 'Lead'], pm: [
 const c = (zh, en) => ({ zh, en });
 
 const WS = {
-  ag: { id: 'ag', n: c('AgileDev', 'AgileDev'), prefix: 'DEV', dir: 'D:\\Workspaces\\agiledev-demo', repo: 'acme-studio/agiledev-demo', seq: 24 },
-  rpt: { id: 'rpt', n: c('报表演示', 'Reports demo'), prefix: 'RPT', dir: 'D:\\Workspaces\\reports-demo', repo: 'acme-studio/reports-demo', seq: 9 },
-  mob: { id: 'mob', n: c('移动端', 'Mobile app'), prefix: 'MOB', dir: 'D:\\Workspaces\\mobile-app', repo: null, seq: 5 }
+  ag: { id: 'ag', n: c('AgileDev', 'AgileDev'), ini: c('A', 'A'), prefix: 'DEV', dir: 'D:\\Workspaces\\agiledev-demo', repo: 'acme-studio/agiledev-demo', seq: 24,
+    checks: [[c('单元测试', 'Unit tests'), 'node --test .qa/unit.test.mjs'], [c('并发与缓存锁检查', 'Concurrency & cache lock'), 'node .qa/cache-lock.mjs']] },
+  rpt: { id: 'rpt', n: c('报表演示', 'Reports demo'), ini: c('报', 'R'), prefix: 'RPT', dir: 'D:\\Workspaces\\reports-demo', repo: 'acme-studio/reports-demo', seq: 9,
+    checks: [[c('月度汇总对账测试', 'Monthly aggregation parity'), 'node --test .qa/revenue.test.mjs']] },
+  mob: { id: 'mob', n: c('移动端', 'Mobile app'), ini: c('移', 'M'), prefix: 'MOB', dir: 'D:\\Workspaces\\mobile-app', repo: null, seq: 5,
+    checks: [[c('离线队列幂等重放校验', 'Offline queue replay check'), 'node .qa/replay-check.mjs']] }
 };
 
 /* Sample data: invented content across three workspaces (8 + 3 + 2 requirements). */
@@ -721,9 +769,9 @@ const CODES = {
 const S = {
   lang: keep.get('lang', 'zh'), theme: keep.get('theme', 'system'), ws: 'ag', q: '', closed: new Set(),
   tfold: new Set(['done:ag', 'done:rpt', 'done:mob', 'req:DEV-0012', 'req:DEV-0017', 'req:DEV-0021', 'req:RPT-0006', 'req:MOB-0001']),
-  tfoc: 'all', tab: 'overview', tabFor: null,
+  tfoc: 'all', tab: 'overview', tabFor: null, qopen: true, barch: new Set(),
   draft: {}, seen: {}, stale: {}, view: {}, files: new Set(), done: null, modal: null, pop: null, toast: null, pal: { q: '', i: 0 },
-  online: true, github: false, wake: true, notify: true, shown: null, armed: 0, g: 0, audit: new Set(), demo: false, rseq: 30
+  online: true, github: false, wake: true, notify: true, shown: null, armed: 0, g: 0, audit: new Set(), rseq: 30
 };
 
 const T = (zh, en) => (S.lang === 'en' ? en : zh);
@@ -765,7 +813,9 @@ const P = {
   folder: '<path d="M3.5 6.5h6l2 2h9v10h-17z"/>', run: '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>', test: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/>',
   globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17"/>', kbd: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
   off: '<path d="M4 4l16 16M8.5 8.6A9 9 0 0 0 4 11M20 11a9 9 0 0 0-7-3M7 15a6 6 0 0 1 8-1M12 19h.01"/>',
-  git: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M6 8.5v7M18 8.5c0 4.5-12 2.5-12 7"/>'
+  git: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M6 8.5v7M18 8.5c0 4.5-12 2.5-12 7"/>',
+  archive: '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/>',
+  panel: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/>'
 };
 const ic = (n, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
 
@@ -873,13 +923,13 @@ function onlyChanges(ds) {
   return out;
 }
 
-const kids = k => I.filter(i => i.p === k);
+const isDoneOrGone = i => i.st === 'DONE' || i.st === 'ABANDONED';
+const kids = k => { const a = I.filter(i => i.p === k); return a.filter(x => !isDoneOrGone(x)).concat(a.filter(isDoneOrGone)); };
 const des = i => { const r = i.p ? by[i.p] : i; return r.design && DES[r.design] ? DES[r.design][0] : null; };
 const cand = i => (i.cand ? CAND[i.cand] : null);
 const runOf = i => (i.run ? RUN[i.run] : null);
 const defs = (k, st) => DEF.filter(d => d.k === k && (!st || st.includes(d.st)));
 const title = i => L(i.tt);
-const isDoneOrGone = i => i.st === 'DONE' || i.st === 'ABANDONED';
 function prog(i) {
   const a = kids(i.k).filter(x => x.st !== 'ABANDONED' && x.scope !== 'EXCLUDED');
   return { done: a.filter(x => x.st === 'DONE').length, total: a.length };
@@ -906,11 +956,10 @@ function icon(i) {
   return { NOT_STARTED: sic('todo'), IN_PROGRESS: sic('dev', 0.25), LEAD_REVIEW: sic('review', i.sg === 'FINAL' ? 0.75 : 0.42), QA_TEST: sic('review', 0.58), USER_ACCEPTANCE: sic('you', 0.9), DONE: sic('done'), ON_HOLD: sic('hold'), ABANDONED: sic('gone') }[i.st] || sic('rework');
 }
 
-function wsIcon(wId) {
-  const reqs = I.filter(i => !i.p && i.ws === wId && i.st !== 'ABANDONED');
-  const wsRuns = Object.values(RUN).filter(r => by[r.k]?.ws === wId);
-  if (wsRuns.some(r => r.st === 'UNCERTAIN')) return sic('crit');
-  return ring(reqs.filter(i => i.st === 'DONE').length, reqs.length);
+function wsIcon(wId, list) {
+  const ls = list || entries();
+  const att = Object.values(RUN).some(r => r.st === 'UNCERTAIN' && by[r.k]?.ws === wId) || ls.some(e => e.i.ws === wId && needsYou(e));
+  return `<span class="ws-ic" aria-hidden="true">${esc(L(WS[wId].ini))}${att ? '<i class="ws-dot"></i>' : ''}</span>`;
 }
 
 const E2 = code => (CODES[code] ? L(CODES[code]) : code);
@@ -944,7 +993,10 @@ function sentence(i) {
     case 'USER_REJECTED': return i.rej?.cls === 'SCOPE_CHANGE' ? T(`你说需求变了，等 ${nm(i.lead)} 改设计`, `You changed the requirement; ${nm(i.lead)} revises the design`) : T(`你已退回（${T(...REJ[i.rej.cls])}），等返工`, `You returned it (${T(...REJ[i.rej.cls])}); rework next`);
     case 'ON_HOLD': return T('已挂起', 'On hold');
     case 'ABANDONED': return !i.p ? T('已放弃', 'Abandoned') : i.scope === 'EXCLUDED' ? T('已放弃，不计入交付', 'Abandoned and excluded') : i.scope === 'REPLACED' ? T(`已放弃，由 ${i.repl.join(T('、', ', '))} 承担`, `Abandoned; replaced by ${i.repl.join(', ')}`) : T('已放弃，还没决定是否计入交付', 'Abandoned; scope not decided');
-    case 'DONE': return T('已完成', 'Done');
+    case 'DONE': {
+      const pd = defs(i.k, ['PROPOSED']).length;
+      return pd ? T(`已完成 · ${pd} 个问题待确认`, `Done · ${pd} report${pd > 1 ? 's' : ''} to review`) : T('已完成', 'Done');
+    }
   }
   return i.st;
 }
@@ -1009,52 +1061,57 @@ function current(r, list) {
 function topbar(r) {
   const n = attention();
   return `<header class="topbar" role="banner">
-    <a class="brand" href="#all">${`<span class="logo">A</span>`}<span>AgileDev</span></a>
+    <div class="brand-slot"><a class="brand" href="#all"><span class="logo">A</span><span>AgileDev</span></a></div>
     <button class="top-search" data-a="palette" ${tip('搜索', 'Search', 'Ctrl K')}>${ic('search', 14)}<span class="cut">${T('搜索事项、工作区或操作…', 'Search issues, workspaces, actions…')}</span>${kbd('Ctrl K')}</button>
     <span class="grow"></span>
-    <a class="needs-btn" href="#decide" ${r.dest === 'decide' ? 'aria-current="page"' : ''}>${ic('inbox', 15)}<span>${T('待我决策', 'Needs you')}</span><span class="n ${n ? '' : 'zero'}" aria-label="${T(`${n} 件事等你`, `${n} waiting for you`)}">${n}</span></a>
-    <button class="btn primary" data-a="new" ${tip('新建需求', 'New requirement', 'C')}>${ic('plus', 14)}${T('新建需求', 'New requirement')}</button>
+    <a class="needs-btn" href="#decide" ${r.dest === 'decide' ? 'aria-current="page"' : ''}>${ic('inbox', 15)}<span>${T('待我决策', 'Needs you')}</span><span class="n ${n ? '' : 'zero'}" aria-label="${T(`${n} 件事待我决策`, `${n} in Needs you`)}">${n}</span></a>
+    <button class="btn" data-a="new" ${tip('新建需求', 'New requirement', 'C')}>${ic('plus', 14)}${T('新建需求', 'New requirement')}</button>
+    <span class="top-sep" aria-hidden="true"></span>
     <button class="btn ghost sm" data-a="lang" data-v="${S.lang === 'zh' ? 'en' : 'zh'}" ${tip('切换语言', 'Switch language')}>${S.lang === 'zh' ? 'EN' : '中文'}</button>
     <button class="icon-btn" data-a="keys" ${tip('快捷键', 'Shortcuts', '?')}>${ic('kbd', 16)}</button>
   </header>`;
 }
 
-/* Left rail: single workspace -> requirement -> task tree + Settings gear & connection line at bottom */
+/* Left rail: single workspace -> requirement -> task tree + Settings gear, Demo & connection line at bottom */
 function buildTreeNodes(list) {
-  const mine = new Set(list.filter(needsYou).map(e => e.k));
+  const waitMap = {};
+  for (const e of list) if (needsYou(e)) waitMap[e.k] = (waitMap[e.k] || 0) + 1;
+  const waitOf = k => waitMap[k] || 0;
+  const totalWait = Object.values(waitMap).reduce((s, x) => s + x, 0);
   const out = [];
   const rootOpen = !S.tfold.has('root');
-  const anyWait = mine.size > 0;
-  out.push({ tid: 'all', parent: null, depth: 0, cls: 't-root', fold: 'root', open: rootOpen, href: 'all', icon: ic('layers', 15), label: T('全部工作区', 'All workspaces'), you: !rootOpen && anyWait, cnt: '' });
+  out.push({ tid: 'all', parent: null, depth: 0, guides: [], leafTask: false, cls: 't-root', fold: 'root', open: rootOpen, href: 'all', icon: ic('layers', 15), label: T('全部工作区', 'All workspaces'), dot: false, ycnt: !rootOpen ? totalWait : 0, cnt: '' });
   if (!rootOpen) return out;
 
   for (const w of Object.values(WS)) {
     const fWs = 'ws:' + w.id, wsOpen = !S.tfold.has(fWs);
     const reqs = I.filter(i => !i.p && i.ws === w.id);
     const openReqs = reqs.filter(i => !isDoneOrGone(i)), doneReqs = reqs.filter(isDoneOrGone);
-    const wsWait = I.some(i => i.ws === w.id && mine.has(i.k));
-    out.push({ tid: fWs, parent: 'all', depth: 1, cls: 't-ws', fold: fWs, open: wsOpen, href: 'ws-' + w.id, icon: wsIcon(w.id), label: L(w.n), you: !wsOpen && wsWait, cnt: String(openReqs.length) });
+    const wsWait = I.filter(i => i.ws === w.id).reduce((s, i) => s + waitOf(i.k), 0);
+    out.push({ tid: fWs, parent: 'all', depth: 1, guides: [], leafTask: false, cls: 't-ws', fold: fWs, open: wsOpen, href: 'ws-' + w.id, icon: wsIcon(w.id, list), label: L(w.n), dot: false, ycnt: !wsOpen ? wsWait : 0, cnt: String(openReqs.length) });
     if (!wsOpen) continue;
 
-    const pushReq = (req, parentTid, baseDepth) => {
+    const pushReq = (req, parentTid, baseDepth, gList) => {
       const ch = kids(req.k), fReq = ch.length ? 'req:' + req.k : null, reqOpen = fReq ? !S.tfold.has(fReq) : false;
-      const selfWait = mine.has(req.k), kidWait = ch.some(x => mine.has(x.k));
-      out.push({ tid: 'iss:' + req.k, parent: parentTid, depth: baseDepth, cls: '', fold: fReq, open: reqOpen, href: 'issue-' + req.k, icon: icon(req), label: title(req), you: selfWait || (!reqOpen && kidWait), cnt: '' });
+      const selfWait = waitOf(req.k), kidWait = ch.reduce((s, x) => s + waitOf(x.k), 0);
+      const collapsedWait = fReq && !reqOpen ? selfWait + kidWait : 0;
+      out.push({ tid: 'iss:' + req.k, parent: parentTid, depth: baseDepth, guides: gList, leafTask: false, cls: 't-req', fold: fReq, open: reqOpen, href: 'issue-' + req.k, icon: icon(req), label: title(req), dot: (!fReq || reqOpen) && selfWait > 0, ycnt: collapsedWait, cnt: '' });
       if (fReq && reqOpen) {
         const ordered = ch.filter(x => !isDoneOrGone(x)).concat(ch.filter(isDoneOrGone));
+        const nextGuides = [...gList, baseDepth];
         for (const t of ordered) {
-          out.push({ tid: 'iss:' + t.k, parent: 'iss:' + req.k, depth: baseDepth + 1, cls: '', fold: null, open: false, href: 'issue-' + t.k, icon: icon(t), label: title(t), you: mine.has(t.k), cnt: '' });
+          out.push({ tid: 'iss:' + t.k, parent: 'iss:' + req.k, depth: baseDepth + 1, guides: nextGuides, leafTask: true, cls: 't-task', fold: null, open: false, href: 'issue-' + t.k, icon: icon(t), label: title(t), dot: waitOf(t.k) > 0, ycnt: 0, cnt: '' });
         }
       }
     };
 
-    for (const req of openReqs) pushReq(req, fWs, 2);
+    for (const req of openReqs) pushReq(req, fWs, 2, [1]);
 
     if (doneReqs.length) {
       const fDone = 'done:' + w.id, doneOpen = !S.tfold.has(fDone);
-      const doneWait = doneReqs.some(r => mine.has(r.k) || kids(r.k).some(x => mine.has(x.k)));
-      out.push({ tid: fDone, parent: fWs, depth: 2, cls: 't-done-grp', fold: fDone, open: doneOpen, href: null, icon: sic('done'), label: T('已完成', 'Done'), you: !doneOpen && doneWait, cnt: String(doneReqs.length) });
-      if (doneOpen) for (const req of doneReqs) pushReq(req, fDone, 3);
+      const doneWait = doneReqs.reduce((s, r) => s + waitOf(r.k) + kids(r.k).reduce((s2, x) => s2 + waitOf(x.k), 0), 0);
+      out.push({ tid: fDone, parent: fWs, depth: 2, guides: [1], leafTask: false, cls: 't-done-grp', fold: fDone, open: doneOpen, href: null, icon: `<span style="color:var(--fg-3)">${ic('archive', 14)}</span>`, label: T('已完成', 'Done'), dot: false, ycnt: !doneOpen ? doneWait : 0, cnt: String(doneReqs.length) });
+      if (doneOpen) for (const req of doneReqs) pushReq(req, fDone, 3, [1, 2]);
     }
   }
   return out;
@@ -1068,6 +1125,22 @@ function activeTreeTid(r, cur) {
   return null;
 }
 
+function resolveVisibleTid(nodes, tid) {
+  if (!tid) return null;
+  const set = new Set(nodes.map(n => n.tid));
+  if (set.has(tid)) return tid;
+  if (tid.startsWith('iss:')) {
+    const i = by[tid.slice(4)];
+    if (i) {
+      const req = i.p ? by[i.p] : i;
+      if (i.p && set.has('iss:' + req.k)) return 'iss:' + req.k;
+      if (isDoneOrGone(req) && set.has('done:' + i.ws)) return 'done:' + i.ws;
+      if (set.has('ws:' + i.ws)) return 'ws:' + i.ws;
+    }
+  }
+  return set.has('all') ? 'all' : null;
+}
+
 function ensureVisibleInTree(k) {
   const i = by[k];
   if (!i) return;
@@ -1079,13 +1152,16 @@ function ensureVisibleInTree(k) {
 }
 
 function rail(r, list, cur) {
-  const nodes = buildTreeNodes(list), actTid = activeTreeTid(r, cur);
-  if (!nodes.some(n => n.tid === S.tfoc)) S.tfoc = actTid || 'all';
+  const nodes = buildTreeNodes(list), rawTid = activeTreeTid(r, cur), visTid = resolveVisibleTid(nodes, rawTid);
+  if (!nodes.some(n => n.tid === S.tfoc)) S.tfoc = visTid || 'all';
   const rows = nodes.map(n => {
-    const pad = 6 + n.depth * 15;
-    const isCur = n.tid === actTid && r.dest !== 'decide' && r.dest !== 'prefs';
-    const chev = n.fold ? `<span class="tchev" data-a="tfold" data-v="${n.fold}">${ic('chev', 12)}</span>` : '<span class="tsp"></span>';
-    return `<div class="tnode ${n.cls}" role="treeitem" tabindex="${n.tid === S.tfoc ? 0 : -1}" data-tid="${n.tid}" ${n.parent ? `data-parent="${n.parent}"` : ''} ${n.fold ? `data-fold="${n.fold}" aria-expanded="${n.open}"` : ''} ${n.href ? `data-href="${n.href}"` : ''} ${isCur ? 'aria-current="page"' : ''} style="padding-left:${pad}px" title="${esc(n.label)}">${chev}${n.icon}<span class="tlbl">${esc(n.label)}</span>${n.you ? `<span class="you-tag" title="${T('等你处理', 'Waiting for you')}">${T('你', 'You')}</span>` : ''}${n.cnt ? `<span class="tcnt">${n.cnt}</span>` : ''}</div>`;
+    const pad = 6 + n.depth * 12;
+    const isCur = n.tid === visTid && r.dest !== 'decide' && r.dest !== 'prefs';
+    const isWeak = r.dest === 'decide' && cur && n.tid === visTid;
+    const guides = n.guides.map(g => `<span class="tguide" style="left:${13 + g * 12}px" aria-hidden="true"></span>`).join('');
+    const chev = n.fold ? `<span class="tchev" data-a="tfold" data-v="${n.fold}">${ic('chev', 12)}</span>` : n.leafTask ? '' : '<span class="tsp"></span>';
+    const attMark = n.ycnt ? `<span class="you-cnt" title="${T(`${n.ycnt} 项待我决策`, `${n.ycnt} in Needs you`)}">${n.ycnt}</span>` : n.dot ? `<span class="you-dot" title="${T('待我决策', 'Needs you')}"></span>` : '';
+    return `<div class="tnode ${n.cls}${isWeak ? ' t-weak' : ''}" role="treeitem" tabindex="${n.tid === S.tfoc ? 0 : -1}" data-tid="${n.tid}" ${n.parent ? `data-parent="${n.parent}"` : ''} ${n.fold ? `data-fold="${n.fold}" aria-expanded="${n.open}"` : ''} ${n.href ? `data-href="${n.href}"` : ''} ${isCur ? 'aria-current="page"' : ''} style="padding-left:${pad}px" title="${esc(n.label)}">${guides}${chev}${n.icon}<span class="tlbl">${esc(n.label)}</span>${attMark}${n.cnt ? `<span class="tcnt">${n.cnt}</span>` : ''}</div>`;
   }).join('');
 
   return `<aside class="rail" aria-label="${T('工作区导航', 'Workspace navigation')}">
@@ -1093,6 +1169,7 @@ function rail(r, list, cur) {
     <div class="rail-foot">
       <div class="foot-row">
         <a class="gear-link" href="#prefs-general" ${r.dest === 'prefs' ? 'aria-current="page"' : ''}>${ic('gear', 15)}<span>${T('设置', 'Settings')}</span></a>
+        <button class="gear-link demo-btn" data-a="demo-pop" aria-haspopup="dialog" aria-expanded="${S.pop?.type === 'demo'}">${ic('run', 14)}<span>${T('演示', 'Demo')}</span></button>
       </div>
       ${S.online
         ? `<div class="conn"><span class="conn-dot"></span><span class="cut">${T('本地服务已连接', 'Local service connected')}</span></div>`
@@ -1225,22 +1302,24 @@ const CARD = {
 
 /* Decisions view: keeps one-card decisions unchanged while listing open/accepted/later entries alongside */
 function vDecide(r, list, cur) {
-  const row = e => `<a class="ent ${e.kind === 'RUN_RECONCILE' ? 'crit' : ''}" href="#d-${e.id}" data-ent ${cur?.id === e.id ? 'aria-current="true"' : ''}>${ic(KIND[e.kind][0])}<span class="t">${esc(entTitle(e))}</span><span></span><span class="s"><span class="cut">${E(WS[e.i.ws].n)} · ${T(KIND[e.kind][1], KIND[e.kind][2])}</span><time>${ready(e) ? T('可完成', 'ready') : dur(now() - e.since)}</time></span></a>`;
+  const row = e => `<a class="ent ${e.kind === 'RUN_RECONCILE' ? 'crit' : ''}" href="#d-${e.id}" data-ent ${cur?.id === e.id ? 'aria-current="true"' : ''}>${ic(KIND[e.kind][0], 15)}<span class="t">${esc(entTitle(e))}</span><span></span><span class="s"><span class="cut">${E(WS[e.i.ws].n)} · ${T(KIND[e.kind][1], KIND[e.kind][2])}</span><time>${ready(e) ? T('可完成', 'ready') : dur(now() - e.since)}</time></span></a>`;
   const you = list.filter(needsYou), close = list.filter(e => e.kind === 'CLOSURE_BLOCKED'), later = list.filter(e => e.later);
-  const qHtml = `<aside class="dqueue" data-keep="dqueue" aria-label="${T('待办队列', 'Decision queue')}">${you.length ? `<div class="ctx-h">${T('需要你', 'Needs you')}</div>${you.map(row).join('')}` : `<div class="ctx-h">${T('没有等你决定的事', 'Nothing is waiting for you')}</div>`}${close.length ? `<div class="ctx-h">${T('已接受', 'Accepted')}</div>${close.map(row).join('')}` : ''}${later.length ? `<div class="ctx-h">${T('以后再看', 'Later')}</div>${later.map(row).join('')}` : ''}</aside>`;
+  const qToggle = `<button class="btn sm quiet" data-a="qtoggle" aria-pressed="${S.qopen}" ${tip('展开或收起队列', 'Toggle queue')}>${ic('panel', 14)}<span>${T(`队列 (${you.length})`, `Queue (${you.length})`)}</span></button>`;
+  const qHtml = `<aside class="dqueue" data-keep="dqueue" aria-label="${T('待我决策队列', 'Decision queue')}">${you.length ? `<div class="ctx-h">${T('待我决策', 'Needs you')}</div>${you.map(row).join('')}` : `<div class="ctx-h">${T('没有待我决策的事项', 'Nothing in Needs you')}</div>`}${close.length ? `<div class="ctx-h">${T('已接受', 'Accepted')}</div>${close.map(row).join('')}` : ''}${later.length ? `<div class="ctx-h">${T('以后再看', 'Later')}</div>${later.map(row).join('')}` : ''}</aside>`;
+  const wrapCls = `dlayout${S.qopen ? '' : ' qclosed'}`;
 
   if (S.done && S.done.id === r.id) {
     const left = list.filter(e => needsYou(e) || ready(e)), next = list.find(e => e.id === S.done.next) || left[0];
-    return `<div class="dlayout">${qHtml}<div class="dpane"><header class="bar"><div class="crumb"><a href="#all">${T('全部工作区', 'All workspaces')}</a>${ic('chev', 12)}<b>${esc(S.done.title)}</b></div><a class="btn ghost sm" href="#issue-${S.done.k}">${T('查看事项', 'Open issue')}</a></header><div class="scroll"><div class="center"><div class="result" role="status"><span class="ok">${ic('check', 22)}</span><h2>${esc(S.done.text)}</h2>${S.done.after ? `<p>${esc(S.done.after)}</p>` : ''}${next ? `<a class="btn primary" id="next" href="#d-${next.id}">${T('下一件', 'Next')}${ic('arrow', 14)}</a>` : `<p>${T('没有等你决定的事了。', 'Nothing else is waiting for you.')}</p>`}</div></div></div></div></div>`;
+    return `<div class="${wrapCls}">${qHtml}<div class="dpane"><header class="bar">${qToggle}<div class="crumb"><a href="#all">${T('全部工作区', 'All workspaces')}</a>${ic('chev', 12)}<b>${esc(S.done.title)}</b></div><a class="btn ghost sm" href="#issue-${S.done.k}">${T('查看事项', 'Open issue')}</a></header><div class="scroll"><div class="center"><div class="result" role="status"><span class="ok">${ic('check', 22)}</span><h2>${esc(S.done.text)}</h2>${S.done.after ? `<p>${esc(S.done.after)}</p>` : ''}${next ? `<a class="btn primary" id="next" href="#d-${next.id}">${T('下一件', 'Next')}${ic('arrow', 14)}</a>` : `<p>${T('没有待我决策的事项了。', 'Nothing else is in Needs you.')}</p>`}</div></div></div></div></div>`;
   }
   if (!cur) {
     const live = Object.values(RUN).filter(x => x.st === 'RUNNING').length;
-    return `<div class="dlayout">${qHtml}<div class="dpane"><header class="bar"><h1>${T('待我决策', 'Needs you')}</h1></header><div class="scroll"><div class="center"><div class="empty">${sic('done')}<h2>${T('没有等你决定的事', 'Nothing is waiting for you')}</h2>${live ? `<a class="btn" href="#all">${T(`${live} 个运行正在进行`, `${live} run${live > 1 ? 's' : ''} in progress`)}</a>` : ''}</div></div></div></div></div>`;
+    return `<div class="${wrapCls}">${qHtml}<div class="dpane"><header class="bar">${qToggle}<h1>${T('待我决策', 'Needs you')}</h1></header><div class="scroll"><div class="center"><div class="empty">${sic('done')}<h2>${T('没有待我决策的事项', 'Nothing in Needs you')}</h2>${live ? `<a class="btn" href="#all">${T(`${live} 个运行正在进行`, `${live} run${live > 1 ? 's' : ''} in progress`)}</a>` : ''}</div></div></div></div></div>`;
   }
   const n = list.indexOf(cur), st = S.stale[cur.id], wait = st && !st.looked;
   const { body, bar } = CARD[cur.kind](cur);
   const what = cur.kind === 'DESIGN_REVIEW' ? T('设计刚更新。你还没有看过新内容，所以没有记录任何决定。', 'The design just changed. You have not seen the new content, so nothing was recorded.') : T('交付的问题刚变化。没有记录任何决定。', 'The problems on this delivery just changed. Nothing was recorded.');
-  return `<div class="dlayout">${qHtml}<div class="dpane"><header class="bar"><div class="crumb"><a href="#all">${T('全部工作区', 'All workspaces')}</a>${ic('chev', 12)}<a href="#ws-${cur.i.ws}">${E(WS[cur.i.ws].n)}</a>${ic('chev', 12)}${cur.i.p ? `<a href="#issue-${cur.i.p}">${esc(title(by[cur.i.p]))}</a>${ic('chev', 12)}` : ''}<b>${cur.k}</b></div><a class="btn ghost sm" href="#issue-${cur.k}">${T('查看事项', 'Open issue')}</a><span class="pos">${n + 1} / ${list.length}</span><button class="icon-btn" data-a="step" data-v="-1" ${n ? '' : 'disabled'} ${tip('上一件', 'Previous', 'K')}>${ic('up')}</button><button class="icon-btn" data-a="step" data-v="1" ${n < list.length - 1 ? '' : 'disabled'} ${tip('下一件', 'Next', 'J')}>${ic('chevd')}</button></header>
+  return `<div class="${wrapCls}">${qHtml}<div class="dpane"><header class="bar">${qToggle}<div class="crumb"><a href="#all">${T('全部工作区', 'All workspaces')}</a>${ic('chev', 12)}<a href="#ws-${cur.i.ws}">${E(WS[cur.i.ws].n)}</a>${ic('chev', 12)}${cur.i.p ? `<a href="#issue-${cur.i.p}">${esc(title(by[cur.i.p]))}</a>${ic('chev', 12)}` : ''}<b>${cur.k}</b></div><a class="btn ghost sm" href="#issue-${cur.k}">${T('查看事项', 'Open issue')}</a><span class="pos">${n + 1} / ${list.length}</span><button class="icon-btn" data-a="step" data-v="-1" ${n ? '' : 'disabled'} ${tip('上一件', 'Previous', 'K')}>${ic('up')}</button><button class="icon-btn" data-a="step" data-v="1" ${n < list.length - 1 ? '' : 'disabled'} ${tip('下一件', 'Next', 'J')}>${ic('chevd')}</button></header>
     <div class="scroll" data-keep="card-${cur.id}" id="card-scroll"><article class="sheet" aria-labelledby="card-h">${body}</article></div>
     <div class="abar ${performance.now() - S.armed < 600 ? 'cool' : ''}" id="abar"><div class="abar-in">${wait ? `<div class="changed" role="alert">${ic('refresh', 17)}<span class="grow">${what}</span><button class="btn sm" data-a="look">${T('看改动', 'See what changed')}</button></div>` : bar}</div></div></div></div>`;
 }
@@ -1262,7 +1341,7 @@ function actorIdForIssue(i, list) {
 function whoChip(i, list) { const id = actorIdForIssue(i, list); return id ? av(id) : av(null); }
 function rowBits(i, list, board) {
   const e = list.find(x => x.k === i.k && needsYou(x)), r = runOf(i);
-  return (e ? `<span class="chip you">${T('等你', 'You')}</span>` : '') + (board && i.rw && i.st !== 'DONE' ? `<span class="chip rework">${T(`返工 ${i.rw}`, `Rework ${i.rw}`)}</span>` : '') + (r?.st === 'RUNNING' ? `<span class="chip"><span class="live"></span><span data-el="${r.start}">${clock(now() - r.start)}</span></span>` : '');
+  return (e ? `<span class="chip you">${T('待我决策', 'Needs you')}</span>` : '') + (board && i.rw && i.st !== 'DONE' ? `<span class="chip rework">${T(`返工 ${i.rw}`, `Rework ${i.rw}`)}</span>` : '') + (r?.st === 'RUNNING' ? `<span class="chip"><span class="live"></span><span data-el="${r.start}">${clock(now() - r.start)}</span></span>` : '');
 }
 const match = i => !S.q || (i.k + ' ' + title(i)).toLowerCase().includes(S.q.toLowerCase());
 const taskRow = (i, list) => `<a class="row" href="#issue-${i.k}" data-row>${icon(i)}<span class="key mono">${i.k}</span><span class="grow cut">${esc(title(i))}</span>${rowBits(i, list)}<span class="st cut">${esc(sentence(i))}</span>${whoChip(i, list)}</a>`;
@@ -1284,9 +1363,9 @@ function vAll(list) {
     const waitN = list.filter(e => e.i.ws === w.id && needsYou(e)).length;
     const runN = Object.values(RUN).filter(r => r.st === 'RUNNING' && by[r.k]?.ws === w.id).length;
     return `<tr data-a="go" data-v="ws-${w.id}">
-      <td><div class="cell-main">${wsIcon(w.id)}<b>${E(w.n)}</b><span class="muted mono cut">${w.repo ? esc(w.repo) : T('文件交付', 'Files')}</span></div></td>
+      <td><div class="cell-main">${wsIcon(w.id, list)}<b>${E(w.n)}</b><span class="muted mono cut">${w.repo ? esc(w.repo) : T('文件交付', 'Files')}</span></div></td>
       <td class="num">${T(`${openReqs} 个未完成需求`, `${openReqs} open`)}</td>
-      <td class="num">${waitN ? `<span class="chip you">${T(`${waitN} 件等你`, `${waitN} waiting`)}</span>` : `<span class="muted">${T('无', 'None')}</span>`}</td>
+      <td class="num">${waitN ? `<span class="chip you">${T(`${waitN} 项待我决策`, `${waitN} in Needs you`)}</span>` : `<span class="muted">${T('无', 'None')}</span>`}</td>
       <td class="num">${runN ? `<span class="chip"><span class="live"></span>${T(`${runN} 个运行中`, `${runN} running`)}</span>` : `<span class="muted">${T('空闲', 'Idle')}</span>`}</td>
     </tr>`;
   }).join('');
@@ -1297,8 +1376,8 @@ function vAll(list) {
     <td><span class="chip">${E(WS[e.i.ws].n)}</span></td>
     <td class="mono muted">${e.k}</td>
     <td class="dim">${T(KIND[e.kind][1], KIND[e.kind][2])}</td>
-    <td class="muted num">${ago(e.since)}</td>
-    <td style="text-align:right"><span class="chip you">${T(...VERB[e.kind])}</span></td>
+    <td class="muted num">${ready(e) ? T('可完成', 'ready') : dur(now() - e.since)}</td>
+    <td style="text-align:right"><span class="row-act">${T(...VERB[e.kind])}<span class="arr" aria-hidden="true">→</span></span></td>
   </tr>`).join('');
 
   return `<header class="bar"><h1>${T('全部工作区', 'All workspaces')}</h1></header>
@@ -1306,16 +1385,16 @@ function vAll(list) {
     <section class="sec">
       <div class="sec-h">${T('工作区', 'Workspaces')}</div>
       <table class="ws-tbl">
-        <thead><tr><th>${T('工作区', 'Workspace')}</th><th>${T('未完成需求', 'Open requirements')}</th><th>${T('待我决策', 'Waiting for you')}</th><th>${T('正在运行', 'Running now')}</th></tr></thead>
+        <thead><tr><th>${T('工作区', 'Workspace')}</th><th>${T('未完成需求', 'Open requirements')}</th><th>${T('待我决策', 'Needs you')}</th><th>${T('正在运行', 'Running now')}</th></tr></thead>
         <tbody>${wsRows}</tbody>
       </table>
     </section>
     <section class="sec">
-      <div class="sec-h">${T('等你处理', 'Waiting for you')}<span class="muted" style="font-weight:400">${waiting.length}</span></div>
+      <div class="sec-h">${T('待我决策', 'Needs you')}<span class="muted" style="font-weight:400">${waiting.length}</span></div>
       ${waiting.length ? `<table class="wait-tbl">
         <thead><tr><th>${T('事项', 'Item')}</th><th>${T('工作区', 'Workspace')}</th><th>${T('编号', 'Key')}</th><th>${T('类型', 'Kind')}</th><th>${T('等待时长', 'Waiting')}</th><th></th></tr></thead>
         <tbody>${waitRows}</tbody>
-      </table>` : `<p class="muted">${T('没有等你决定的事。', 'Nothing is waiting for you.')}</p>`}
+      </table>` : `<p class="muted">${T('没有待我决策的事项。', 'Nothing is in Needs you.')}</p>`}
     </section>
   </div></div>`;
 }
@@ -1325,15 +1404,22 @@ function vWorkspace(r, list) {
   const w = WS[r.ws], roots = I.filter(i => !i.p && i.ws === w.id), board = r.view === 'board';
   const seg = `<span class="seg" role="group" aria-label="${T('视图', 'View')}"><button data-a="go" data-v="ws-${w.id}" aria-pressed="${!board}">${ic('list', 14)}${T('列表', 'List')}</button><button data-a="go" data-v="ws-${w.id}-board" aria-pressed="${board}">${ic('board', 14)}${T('看板', 'Board')}</button></span>`;
   const repoBadge = w.repo ? `<span class="repo-pill mono">${ic('git', 12)}${esc(w.repo)}</span>` : `<span class="repo-pill">${ic('folder', 12)}${T('文件交付', 'File delivery')}</span>`;
-  const bar = `<header class="bar"><div class="crumb"><a href="#all">${T('全部工作区', 'All workspaces')}</a>${ic('chev', 12)}<b>${E(w.n)}</b>${repoBadge}</div><label class="search">${ic('search', 14)}<span class="sr">${T('筛选', 'Filter')}</span><input id="q" value="${esc(S.q)}" placeholder="${T('筛选需求或子单', 'Filter issues')}" data-q></label>${seg}<button class="btn primary" data-a="new-ws" data-v="${w.id}">${ic('plus', 14)}${T('新建需求', 'New requirement')}</button></header>`;
+  const bar = `<header class="bar"><div class="crumb"><a href="#all">${T('全部工作区', 'All workspaces')}</a>${ic('chev', 12)}<b>${E(w.n)}</b>${repoBadge}</div><label class="search">${ic('search', 14)}<span class="sr">${T('筛选', 'Filter')}</span><input id="q" value="${esc(S.q)}" placeholder="${T('筛选需求或子单', 'Filter issues')}" data-q></label>${seg}</header>`;
 
   if (board) {
     const parentsWithKids = new Set(I.filter(x => x.p && x.ws === w.id).map(x => x.p));
     const t = I.filter(i => i.ws === w.id && (i.p || (!parentsWithKids.has(i.k) && i.st !== 'NOT_STARTED')) && match(i));
     const col = [['未开始', 'To do', sic('todo'), i => i.st === 'NOT_STARTED'], ['开发', 'Development', sic('dev', 0.25), i => i.st === 'IN_PROGRESS' || REWORK.includes(i.st)], ['评审', 'Review', sic('review', 0.42), i => i.st === 'LEAD_REVIEW'], ['独立测试', 'Independent QA', sic('review', 0.58), i => i.st === 'QA_TEST'], ['等你验收', 'Your acceptance', sic('you', 0.9), i => i.st === 'USER_ACCEPTANCE'], ['已完成', 'Done', sic('done'), i => i.st === 'DONE']];
-    const card = i => `<a class="card" href="#issue-${i.k}" data-row><span class="ct">${esc(title(i))}</span><span class="par cut">${i.p ? esc(title(by[i.p])) : T('独立需求', 'Requirement')}</span><span class="cf">${i.st === 'LEAD_REVIEW' ? `<span class="chip">${i.sg === 'FINAL' ? T('终审', 'Final') : T('初审', 'Initial')}</span>` : ''}${i.accepted ? `<span class="chip ok">${T('已接受', 'Accepted')}</span>` : ''}${rowBits(i, list, true)}${whoChip(i, list)}</span></a>`;
+    const card = i => `<a class="card" href="#issue-${i.k}" data-row title="${esc(title(i))}"><span class="ch"><span class="mono">${i.k}</span>${whoChip(i, list)}</span><span class="ct">${esc(title(i))}</span><span class="par cut">${i.p ? esc(title(by[i.p])) : T('独立需求', 'Requirement')}</span><span class="cf">${i.st === 'LEAD_REVIEW' ? `<span class="chip">${i.sg === 'FINAL' ? T('终审', 'Final') : T('初审', 'Initial')}</span>` : ''}${i.accepted ? `<span class="chip ok">${T('已接受', 'Accepted')}</span>` : ''}${rowBits(i, list, true)}</span></a>`;
     const rest = t.filter(i => ['ON_HOLD', 'ABANDONED'].includes(i.st));
-    return bar + `<div class="scroll" data-keep="board-${w.id}"><div class="board">${col.map(([zh, en, icn, f]) => { const x = t.filter(f); return `<section class="col"><h2 class="col-h" style="font-size:12.5px">${icn}<span>${T(zh, en)}</span><span>${x.length}</span></h2>${x.map(card).join('')}</section>`; }).join('')}${rest.length ? `<p class="muted" style="grid-column:1/-1;align-self:end">${T('不在看板上', 'Not on the board')}${T('：', ': ')}${rest.map(i => `<a href="#issue-${i.k}" class="lnk" style="font-weight:400">${esc(title(i))}${T(i.st === 'ON_HOLD' ? '（挂起）' : '（放弃）', i.st === 'ON_HOLD' ? ' (on hold)' : ' (abandoned)')}</a>`).join(T('、', ', '))}</p>` : ''}</div></div>`;
+    const showArch = S.barch.has(w.id);
+    return bar + `<div class="scroll" data-keep="board-${w.id}"><div class="board">${col.map(([zh, en, icn, f], ci) => {
+      const allCol = t.filter(f);
+      if (ci < 5) return `<section class="col"><h2 class="col-h" style="font-size:12.5px">${icn}<span>${T(zh, en)}</span><span>${allCol.length}</span></h2>${allCol.map(card).join('')}</section>`;
+      const isArchivedDone = x => (x.p ? isDoneOrGone(by[x.p]) : true);
+      const activeDone = allCol.filter(x => !isArchivedDone(x)), archDone = allCol.filter(isArchivedDone);
+      return `<section class="col"><h2 class="col-h" style="font-size:12.5px">${icn}<span>${T(zh, en)}</span><span>${activeDone.length}</span></h2>${activeDone.map(card).join('')}${showArch ? archDone.map(card).join('') : ''}${archDone.length ? `<button class="arch-toggle" data-a="bfold" data-v="${w.id}">${ic(showArch ? 'up' : 'chevd', 12)}<span>${showArch ? T(`收起已归档完成项 (${archDone.length})`, `Hide archived (${archDone.length})`) : T(`查看已归档完成项 (${archDone.length})`, `Show archived done (${archDone.length})`)}</span></button>` : ''}</section>`;
+    }).join('')}${rest.length ? `<p class="muted" style="grid-column:1/-1;align-self:end">${T('不在看板上', 'Not on the board')}${T('：', ': ')}${rest.map(i => `<a href="#issue-${i.k}" class="lnk" style="font-weight:400">${esc(title(i))}${T(i.st === 'ON_HOLD' ? '（挂起）' : '（放弃）', i.st === 'ON_HOLD' ? ' (on hold)' : ' (abandoned)')}</a>`).join(T('、', ', '))}</p>` : ''}</div></div>`;
   }
 
   const ordered = roots.filter(i => !isDoneOrGone(i)).concat(roots.filter(isDoneOrGone));
@@ -1342,7 +1428,7 @@ function vWorkspace(r, list) {
     if (S.q && !ch.length && !self) return '';
     const doneDef = isDoneOrGone(i), closed = S.closed.has(i.k) || (doneDef && !S.closed.has('+' + i.k) && !S.q);
     const waitAny = list.some(e => needsYou(e) && (e.k === i.k || (closed && by[e.k]?.p === i.k)));
-    return `<div class="ghead ${closed ? 'closed' : ''}"><button class="tg" data-a="fold" data-v="${i.k}" aria-expanded="${!closed}" ${tip('展开或收起', 'Expand or collapse')}>${ic('chev', 14)}</button><a href="#issue-${i.k}" data-row>${icon(i)}<span class="key mono" style="width:68px;font-weight:400;color:var(--fg-3)">${i.k}</span><span class="cut">${esc(title(i))}</span></a>${waitAny ? `<span class="chip you">${T('等你', 'You')}</span>` : ''}<span class="gm">${esc(sentence(i))}</span></div>${closed ? '' : ch.map(x => taskRow(x, list)).join('')}`;
+    return `<div class="ghead ${closed ? 'closed' : ''}"><button class="tg" data-a="fold" data-v="${i.k}" aria-expanded="${!closed}" ${tip('展开或收起', 'Expand or collapse')}>${ic('chev', 14)}</button><a href="#issue-${i.k}" data-row>${icon(i)}<span class="key mono">${i.k}</span><span class="cut">${esc(title(i))}</span></a>${waitAny ? `<span class="chip you">${T('待我决策', 'Needs you')}</span>` : ''}<span class="gm">${esc(sentence(i))}</span></div>${closed ? '' : ch.map(x => taskRow(x, list)).join('')}`;
   }).join('');
   return bar + `<div class="scroll" data-keep="list-${w.id}"><div class="list">${groups || `<div class="center"><div class="empty"><h2>${T('没有匹配的事项', 'No matching issues')}</h2></div></div>`}</div></div>`;
 }
@@ -1416,10 +1502,19 @@ function vIssue(r, list) {
   const prop = (label, v) => `<div class="prop"><small>${label}</small><span>${v}</span></div>`;
   const { primary, frequent, rare } = actionsForIssue(i, list);
 
+  const lifeSet = new Set(['hold', 'resume', 'abandon', 'reopen']);
+  const workActs = frequent.filter(([a]) => !lifeSet.has(a));
+  const lifeActs = frequent.filter(([a]) => lifeSet.has(a));
+  const softKey = !primary ? (workActs.some(([a]) => a === 'dispatch') ? 'dispatch' : i.st !== 'ON_HOLD' && workActs.some(([a]) => a === 'new-task') ? 'new-task' : null) : null;
+  const btnCls = a => (a === softKey ? 'btn sm soft-accent' : a === 'abandon' ? 'btn sm danger-outline' : a === 'hold' || a === 'resume' ? 'btn sm quiet' : 'btn sm');
+  const moreOpen = S.pop?.type === 'more' && S.pop.k === i.k;
+
   const toolbar = `<div class="act-bar" role="toolbar" aria-label="${T('事项操作', 'Issue actions')}">
     ${primary ? `<a class="btn primary sm" href="#${primary.href}">${primary.label}</a>` : ''}
-    ${frequent.map(([act, lbl]) => `<button class="btn sm" data-a="${act}" data-v="${i.k}">${lbl}</button>`).join('')}
-    ${rare.length ? `<button class="btn ghost sm" data-a="more" data-v="${i.k}" aria-haspopup="menu">${ic('more', 15)}${T('更多', 'More')}</button>` : ''}
+    ${workActs.map(([act, lbl]) => `<button class="${btnCls(act)}" data-a="${act}" data-v="${i.k}">${lbl}</button>`).join('')}
+    ${(primary || workActs.length) && lifeActs.length ? '<span class="act-sep" aria-hidden="true"></span>' : ''}
+    ${lifeActs.map(([act, lbl]) => `<button class="${btnCls(act)}" data-a="${act}" data-v="${i.k}">${lbl}</button>`).join('')}
+    ${rare.length ? `<button class="btn sm more-btn" data-a="more" data-v="${i.k}" aria-haspopup="menu" aria-expanded="${moreOpen}">${ic('more', 15)}${T('更多', 'More')}</button>` : ''}
   </div>`;
 
   let body = '';
@@ -1428,11 +1523,11 @@ function vIssue(r, list) {
     const tasksTbl = ch.length ? `<table class="task-tbl">
       <thead><tr><th>${T('子单', 'Task')}</th><th>${T('状态', 'Status')}</th><th>${T('当前处理', 'Who acts')}</th></tr></thead>
       <tbody>${ch.map(x => {
-        const who = actorIdForIssue(x, list), xr = runOf(x), wait = list.some(e => e.k === x.k && needsYou(e));
+        const who = actorIdForIssue(x, list), xr = runOf(x), stTxt = sentence(x);
         return `<tr data-a="go" data-v="issue-${x.k}">
-          <td><div class="cell-main">${icon(x)}<span class="mono muted">${x.k}</span><span class="cut" style="font-weight:500">${esc(title(x))}</span>${wait ? `<span class="chip you">${T('你', 'You')}</span>` : ''}</div></td>
-          <td><div class="cell-main"><span class="dim">${esc(sentence(x))}</span>${xr?.st === 'RUNNING' ? `<span class="chip"><span class="live"></span><span data-el="${xr.start}">${clock(now() - xr.start)}</span></span>` : ''}</div></td>
-          <td><span class="cell-who">${av(who)}<span>${esc(nm(who))}</span></span></td>
+          <td><div class="cell-main" title="${esc(title(x))}">${icon(x)}<span class="mono muted">${x.k}</span><span class="cut" style="font-weight:500">${esc(title(x))}</span></div></td>
+          <td title="${esc(stTxt)}"><div class="cell-main"><span class="dim cell-st">${esc(stTxt)}</span>${xr?.st === 'RUNNING' ? `<span class="chip"><span class="live"></span><span data-el="${xr.start}">${clock(now() - xr.start)}</span></span>` : ''}</div></td>
+          <td><span class="cell-who ${who === 'you' ? 'you' : ''}">${av(who)}<span>${esc(nm(who))}</span></span></td>
         </tr>`;
       }).join('')}</tbody>
     </table>` : '';
@@ -1441,7 +1536,7 @@ function vIssue(r, list) {
       (i.hold ? `<div class="quote"><small>${T(`${nm(i.hold.by)} 挂起，${ago(i.hold.at)}`, `Held by ${nm(i.hold.by)}, ${ago(i.hold.at)}`)}</small><p>${E(i.hold.x)}</p></div>` : '') +
       (i.abandon ? `<div class="quote"><small>${T(`${nm(i.abandon.by)} 放弃，${ago(i.abandon.at)}`, `Abandoned by ${nm(i.abandon.by)}, ${ago(i.abandon.at)}`)}</small><p>${E(i.abandon.x)}</p></div>` : '') +
       (i.rej ? `<div class="quote"><small>${i.rej.by === 'you' ? T('你的退回理由', 'Your reason') : i.rej.stage === 'FINAL' ? T(`${nm(i.rej.by)} 终审退回`, `${nm(i.rej.by)}, final review`) : T(`${nm(i.rej.by)} 初审退回`, `${nm(i.rej.by)}, initial review`)}${T('，', ', ')}${ago(i.rej.at)}</small><p>${E(i.rej.x)}</p></div>` : '') +
-      (d ? sec(T('设计', 'Design'), d.st === 'APPROVED' ? `<details class="audit" ${S.audit.has('des' + i.k) ? 'open' : ''} data-audit="des${i.k}"><summary>${ic('chev', 13)}${T(`已批准，${ago(d.at)}`, `Approved, ${ago(d.at)}`)}</summary><div style="padding-top:12px">${mdHtml(blocks(L(d.body)))}</div></details>` : mdHtml(blocks(L(d.body))), d.st === 'DRAFT' ? `<span class="chip">${T('草稿', 'Draft')}</span>` : d.st === 'IN_REVIEW' ? `<span class="chip you">${T('等你批准', 'Awaits you')}</span>` : d.st === 'CHANGES_REQUESTED' ? `<span class="chip rework">${T('已要求修改', 'Changes requested')}</span>` : '') : '') +
+      (d ? sec(T('设计', 'Design'), d.st === 'APPROVED' ? `<details class="audit" ${S.audit.has('des' + i.k) ? 'open' : ''} data-audit="des${i.k}"><summary>${ic('chev', 13)}${T(`已批准，${ago(d.at)}`, `Approved, ${ago(d.at)}`)}</summary><div style="padding-top:12px">${mdHtml(blocks(L(d.body)))}</div></details>` : mdHtml(blocks(L(d.body))), d.st === 'DRAFT' ? `<span class="chip">${T('草稿', 'Draft')}</span>` : d.st === 'IN_REVIEW' ? `<span class="chip you">${T('待我决策', 'Needs you')}</span>` : d.st === 'CHANGES_REQUESTED' ? `<span class="chip rework">${T('已要求修改', 'Changes requested')}</span>` : '') : '') +
       (!i.p ? sec(T('子单', 'Tasks'), ch.length ? tasksTbl : `<p class="muted">${T('还没有子单。批准设计后可拆解或直接新建子单。', 'No tasks yet. Plan tasks after design approval or add a new task directly.')}</p>`) : '') +
       (i.crit.length ? sec(T('验收标准', 'Acceptance criteria'), i.p && cd?.res.length ? `<div class="clist">${i.crit.map((x, n) => `<div class="crow">${cd.res[n]?.[0] === 'PASS' ? sic('done') : sic('todo')}<b>${E(x)}</b></div>`).join('')}</div>` : critList(i.crit)) : '') +
       (open.length ? sec(T('未解决的问题', 'Open problems'), open.map(x => `<div class="risk"><div class="rt">${sevChip(x.sev)}<span class="grow">${E(x.act)}</span>${x.st === 'PROPOSED' ? `<span class="chip">${T('待确认', 'unconfirmed')}</span>` : ''}</div></div>`).join('')) : '') +
@@ -1450,7 +1545,7 @@ function vIssue(r, list) {
   } else if (S.tab === 'history') {
     body = hs.length ? `<ol class="tl">${hs.slice().reverse().map(([who, t, x, q]) => `<li>${av(who)}<p><b>${esc(nm(who))}</b> ${E(x)}</p><time>${ago(t)}</time>${q ? `<small>${E(q)}</small>` : ''}</li>`).join('')}</ol>` + audit('his' + i.k, hs.slice().reverse().map(([who, t], n) => [new Date(t).toLocaleString(S.lang === 'en' ? 'en' : 'zh-CN', { hour12: false }), `event ${1200 + hs.length - n} · ${uid(i.k + n).slice(0, 8)}`])) : `<p class="muted">${T('还没有记录。', 'No records yet.')}</p>`;
   } else {
-    const one = m => `<div class="msg">${av(m.from)}<div class="mh"><b>${esc(nm(m.from))}</b><span>${T('对', 'to')} ${esc(nm(m.to))}</span><span>${ago(m.at)}</span>${m.kind === 'QUESTION' && !MSG.some(x => x.re === m.id) && !m.answered ? `<span class="chip ${m.to === 'you' ? 'you' : ''}">${m.to === 'you' ? T('等你回答', 'Waiting for you') : T('等回答', 'Waiting')}</span>` : ''}</div><div class="mb">${mdHtml(blocks(L(m.x)))}</div>${m.wake ? `<div class="mb muted" style="font-size:12.5px">${T(`已唤起 ${A[m.to].h} 回答`, `Woke ${A[m.to].h} to answer`)}</div>` : ''}</div>`;
+    const one = m => `<div class="msg">${av(m.from)}<div class="mh"><b>${esc(nm(m.from))}</b><span>${T('对', 'to')} ${esc(nm(m.to))}</span><span>${ago(m.at)}</span>${m.kind === 'QUESTION' && !MSG.some(x => x.re === m.id) && !m.answered ? `<span class="chip ${m.to === 'you' ? 'you' : ''}">${m.to === 'you' ? T('待我决策', 'Needs you') : T('等回答', 'Waiting')}</span>` : ''}</div><div class="mb">${mdHtml(blocks(L(m.x)))}</div>${m.wake ? `<div class="mb muted" style="font-size:12.5px">${T(`已唤起 ${A[m.to].h} 回答`, `Woke ${A[m.to].h} to answer`)}</div>` : ''}</div>`;
     const people = [i.lead, 'pm', i.as, i.qa].filter((x, n, a) => x && a.indexOf(x) === n), dr = (S.draft['talk' + i.k] ||= {});
     body = `<div class="msgs">${ms.map(one).join('') || `<p class="muted">${T('还没有消息。', 'No messages yet.')}</p>`}</div><div class="composer"><label class="sr" for="say">${T('消息', 'Message')}</label><textarea id="say" rows="2" data-say="${i.k}" placeholder="${T('给智能体留言', 'Leave a message for an agent')}">${esc(dr.x || '')}</textarea><div class="abar-row"><label class="sr" for="sayto">${T('收件人', 'Recipient')}</label><select class="sel" id="sayto">${people.map(x => `<option value="${x}">${esc(nm(x))}</option>`).join('')}</select><button class="btn" data-a="say" ${off()}>${T('发送', 'Send')}</button></div></div>`;
   }
@@ -1466,8 +1561,8 @@ function vIssue(r, list) {
     <div class="ov">${body}</div>
   </div>
   <aside class="i-side" aria-label="${T('属性', 'Properties')}">
-    ${prop(T('工作区', 'Workspace'), `<a class="lnk" style="color:inherit;font-weight:500" href="#ws-${w.id}">${E(w.n)}</a>`)}
-    ${i.p ? prop(T('所属需求', 'Requirement'), `<a class="lnk" style="color:inherit" href="#issue-${i.p}"><span class="cut">${esc(title(by[i.p]))}</span></a>`) : prop(T('子单进度', 'Tasks'), p.total ? `${p.done} / ${p.total}` : T('未拆解', 'Not planned'))}
+    ${prop(T('工作区', 'Workspace'), `<a class="prop-lnk" href="#ws-${w.id}">${E(w.n)}</a>`)}
+    ${i.p ? prop(T('所属需求', 'Requirement'), `<a class="prop-lnk" href="#issue-${i.p}" title="${esc(title(by[i.p]))}">${esc(title(by[i.p]))}</a>`) : prop(T('子单进度', 'Tasks'), p.total ? `${p.done} / ${p.total}` : T('未拆解', 'Not planned'))}
     ${i.p || i.as ? prop(T('开发', 'Developer'), `${av(i.as)}<span class="cut">${esc(nm(i.as))}</span>`) : ''}
     ${i.p || i.qa ? prop(T('独立测试', 'Independent QA'), `${av(i.qa)}<span class="cut">${esc(nm(i.qa))}</span>`) : ''}
     ${prop(T('负责人', 'Lead'), `${av(i.lead)}<span class="cut">${esc(nm(i.lead))}</span>`)}
@@ -1478,42 +1573,45 @@ function vIssue(r, list) {
   </aside></div></div>`;
 }
 
-/* Settings page with horizontal section tabs so the left rail stays the workspace tree */
-function vPrefs(r) {
-  const p = PREFS.find(x => x[0] === r.sec) || PREFS[0], w = WS[S.ws];
+/* Settings page with horizontal section tabs (independent from workspace tree breadcrumb) */
+function vPrefs(r, list) {
+  const p = PREFS.find(x => x[0] === r.sec) || PREFS[0];
   const row = (b, s, ctl = '') => `<div class="srow"><div class="sl"><b>${b}</b>${s ? `<small>${s}</small>` : ''}</div>${ctl}</div>`;
   const sw = (k, label) => `<button class="sw" role="switch" data-a="switch" data-v="${k}" aria-checked="${S[k]}" aria-label="${esc(label)}"></button>`;
   const seg = (k, opts) => `<span class="seg" role="group">${opts.map(([v, l]) => `<button data-a="${k}" data-v="${v}" aria-pressed="${S[k] === v}">${l}</button>`).join('')}</span>`;
   const st = { SUCCEEDED: ['完成', 'Done', 'ok'], FAILED: ['失败', 'Failed', 'crit'], RUNNING: ['运行中', 'Running', ''], UNCERTAIN: ['失联', 'Lost', 'crit'], CANCELLED: ['已停止', 'Stopped', ''] }, kindName = { work: T('开发', 'Development'), qa: T('独立测试', 'Independent QA'), consult: T('回答提问', 'Answering') };
   const body = {
     general: () => row(T('语言', 'Language'), '', seg('lang', [['zh', '中文'], ['en', 'English']])) + row(T('外观', 'Appearance'), '', seg('theme', [['system', T('跟随系统', 'System')], ['light', T('浅色', 'Light')], ['dark', T('深色', 'Dark')]])) + row(T('缩放', 'Zoom'), T('按住 Ctrl 滚动鼠标滚轮。', 'Hold Ctrl and scroll.'), '<span class="mono muted">100%</span>'),
-    notify: () => row(T('有事等我时提醒', 'Alert me when something waits for me'), T('任务栏闪烁，窗口标题显示数量。', 'Flashes the taskbar and shows the count in the title.'), sw('notify', T('有事等我时提醒', 'Alert me'))),
+    notify: () => row(T('待我决策时提醒', 'Alert me when items enter Needs you'), T('任务栏闪烁，窗口标题显示数量。', 'Flashes the taskbar and shows the count in the title.'), sw('notify', T('待我决策时提醒', 'Alert me'))),
     workspace: () => Object.values(WS).map(x => row(E(x.n), `<span class="mono">${esc(x.dir)}</span> · ${x.repo ? `<span class="mono">${esc(x.repo)}</span>` : T('文件交付（未绑定仓库）', 'File delivery (no repository)')}`, x.repo ? '' : `<button class="btn sm" data-a="stub">${T('绑定仓库', 'Bind repo')}</button>`)).join('') + row(T('其他项目', 'Other projects'), '', `<button class="btn sm" data-a="stub">${ic('plus', 14)}${T('添加工作区', 'Add a workspace')}</button>`),
     agents: () => ['lead', 'pm', 'cx', 'ds', 'qc', 'qd'].map(id => row(esc(nm(id)), `${roleOf(id)} · ${A[id].h}`, A[id].h === 'DSH' ? `<span class="chip ok">${T('可被唤起', 'Can be woken')}</span>` : `<span class="chip">${T('唤起未验证', 'Wake not verified')}</span>`)).join('') + row(T('允许智能体互相唤起', 'Let agents wake each other'), T('会消耗对方的额度。每个事项每天最多 3 次，每次最多 10 分钟。', "Uses the other agent's quota. At most 3 times per issue per day, 10 minutes each."), sw('wake', T('允许智能体互相唤起', 'Let agents wake each other'))),
-    checks: () => row(T('单元测试', 'Unit tests'), '<span class="mono">node --test .qa/unit.test.mjs</span>') + row(T('并发压测', 'Concurrency check'), '<span class="mono">node .qa/concurrency.mjs</span>') + row(T('只有这里的命令能作为独立测试的证据。', 'Only these commands count as independent QA evidence.'), '', `<button class="btn sm" data-a="stub">${ic('plus', 14)}${T('添加命令', 'Add a command')}</button>`),
-    runs: () => [...Object.values(RUN), ...OLDRUNS].sort((a, b) => b.start - a.start).map(x => row(`<a class="lnk" style="color:inherit;font-weight:500" href="#issue-${x.k}">${esc(title(by[x.k]))}</a>`, `${E(WS[by[x.k].ws].n)} · ${esc(nm(x.who))} · ${kindName[x.kind]} · ${T(`${ago(x.start)}开始`, `started ${ago(x.start)}`)}${x.dur ? T(`，用时 ${dur(x.dur)}`, `, took ${dur(x.dur)}`) : ''}${x.err ? `<br>${esc(E2(x.err))}` : ''}`, `<span class="chip ${st[x.st][2]}">${T(st[x.st][0], st[x.st][1])}</span>`)).join('')
+    checks: () => `<p class="dim" style="font-size:12.5px;margin-bottom:8px">${T('只有各工作区在此登记的命令能作为独立测试的证据。', 'Only commands registered per workspace below count as independent QA evidence.')}</p>` +
+      Object.values(WS).map(x => `<div class="ws-grp"><div class="ws-grp-h">${wsIcon(x.id, list)}<span>${E(x.n)}</span><span class="muted mono" style="font-weight:400">${x.repo ? esc(x.repo) : T('文件交付', 'Files')}</span><button class="btn sm quiet" style="margin-left:auto" data-a="stub">${ic('plus', 13)}${T('添加命令', 'Add command')}</button></div><div>${x.checks.map(([lbl, cmd]) => row(E(lbl), `<span class="mono">${esc(cmd)}</span>`)).join('')}</div></div>`).join(''),
+    runs: () => [...Object.values(RUN), ...OLDRUNS].sort((a, b) => b.start - a.start).map(x => row(`<a class="prop-lnk" href="#issue-${x.k}">${esc(title(by[x.k]))}</a>`, `${E(WS[by[x.k].ws].n)} · ${esc(nm(x.who))} · ${kindName[x.kind]} · ${T(`${ago(x.start)}开始`, `started ${ago(x.start)}`)}${x.dur ? T(`，用时 ${dur(x.dur)}`, `, took ${dur(x.dur)}`) : ''}${x.err ? `<br>${esc(E2(x.err))}` : ''}`, `<span class="chip ${st[x.st][2]}">${T(st[x.st][0], st[x.st][1])}</span>`)).join('')
   }[p[0]]();
 
-  return `<header class="bar"><div class="crumb"><a href="#all">${T('全部工作区', 'All workspaces')}</a>${ic('chev', 12)}<b>${T('设置', 'Settings')}</b></div></header>
+  return `<header class="bar"><h1>${T('设置', 'Settings')}</h1></header>
   <div class="scroll" data-keep="prefs-${p[0]}"><div class="set">
     <div class="tabs" role="tablist">${PREFS.map(([id, icn, zh, en]) => `<button role="tab" data-a="go" data-v="prefs-${id}" aria-selected="${p[0] === id}">${ic(icn, 14)}${T(zh, en)}</button>`).join('')}</div>
-    <h2>${T(p[2], p[3])}</h2>
     <div>${body}</div>
   </div></div>`;
 }
 
-/* Modals, command palette & More popover */
+/* Modals, command palette & More / Demo popovers */
 function layer(list) {
   let h = '';
   const m = S.modal;
   const closeBtn = `<button type="button" class="icon-btn" data-a="close" ${tip('关闭', 'Close', 'Esc')}>${ic('x')}</button>`;
   if (m?.type === 'new') {
-    const defWs = m.ws || S.ws;
-    h += `<div class="layer" data-a="close-bg"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" data-form="new"><div class="dlg-h"><h2 id="dt">${T('新建需求', 'New requirement')}</h2>${closeBtn}</div><div class="dlg-b"><label class="field"><span>${T('工作区', 'Workspace')}</span><select id="nws">${Object.values(WS).map(w => `<option value="${w.id}" ${w.id === defWs ? 'selected' : ''}>${E(w.n)}</option>`).join('')}</select></label><label class="field"><span>${T('标题', 'Title')}</span><input id="nt" required maxlength="300" autocomplete="off" placeholder="${T('要解决什么问题或达成什么结果？', 'What should this requirement achieve?')}"></label><label class="field"><span>${T('想要什么（可选）', 'What you want (optional)')}</span><textarea id="nd" rows="4"></textarea></label></div><div class="dlg-f"><button type="button" class="btn" data-a="close">${T('取消', 'Cancel')}</button><button class="btn primary">${T('创建', 'Create')}</button></div></form></div>`;
+    const defWs = m.ws || S.ws, pick = Boolean(m.pickWs);
+    const wsField = pick
+      ? `<label class="field"><span>${T('工作区', 'Workspace')}</span><select id="nws">${Object.values(WS).map(w => `<option value="${w.id}" ${w.id === defWs ? 'selected' : ''}>${E(w.n)}</option>`).join('')}</select></label>`
+      : `<input type="hidden" id="nws" value="${esc(defWs)}">`;
+    h += `<div class="layer" data-a="close-bg"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" data-form="new"><div class="dlg-h"><h2 id="dt">${T('新建需求', 'New requirement')}${pick ? '' : ' · ' + E(WS[defWs].n)}</h2>${closeBtn}</div><div class="dlg-b">${wsField}<label class="field"><span>${T('标题', 'Title')}</span><input id="nt" required maxlength="300" autocomplete="off" placeholder="${T('要解决什么问题或达成什么结果？', 'What should this requirement achieve?')}"></label><label class="field"><span>${T('想要什么（可选）', 'What you want (optional)')}</span><textarea id="nd" rows="4"></textarea></label></div><div class="dlg-f"><button type="button" class="btn" data-a="close">${T('取消', 'Cancel')}</button><button class="btn primary">${T('创建', 'Create')}</button></div></form></div>`;
   }
   if (m?.type === 'new-task') {
     const p = by[m.k];
-    h += `<div class="layer" data-a="close-bg"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" data-form="new-task"><div class="dlg-h"><h2 id="dt">${T('新建子单', 'New task')} · ${esc(p.k)}</h2>${closeBtn}</div><div class="dlg-b"><p class="dim">${esc(title(p))}</p><label class="field"><span>${T('标题', 'Title')}</span><input id="tt" required maxlength="300" autocomplete="off" placeholder="${T('动作 → 可观察的结果', 'Action → observable outcome')}"></label><label class="field"><span>${T('类型', 'Type')}</span><select id="ttype"><option value="Feature">${T('功能', 'Feature')}</option><option value="Fix">${T('修复', 'Fix')}</option><option value="Test">${T('测试', 'Test')}</option><option value="Docs">${T('文档', 'Docs')}</option><option value="Research">${T('调研', 'Research')}</option></select></label><label class="field"><span>${T('说明（可选）', 'Description (optional)')}</span><textarea id="td" rows="3"></textarea></label></div><div class="dlg-f"><button type="button" class="btn" data-a="close">${T('取消', 'Cancel')}</button><button class="btn primary">${T('添加子单', 'Create task')}</button></div></form></div>`;
+    h += `<div class="layer" data-a="close-bg"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" data-form="new-task"><div class="dlg-h"><h2 id="dt">${T('新建子单', 'New task')}</h2>${closeBtn}</div><div class="dlg-b"><div class="ctx-pill">${icon(p)}<span class="mono muted">${esc(p.k)}</span><span class="cut" style="font-weight:500">${esc(title(p))}</span></div><label class="field"><span>${T('标题', 'Title')}</span><input id="tt" required maxlength="300" autocomplete="off" placeholder="${T('动作 → 可观察的结果', 'Action → observable outcome')}"></label><label class="field"><span>${T('类型', 'Type')}</span><select id="ttype"><option value="Feature">${T('功能', 'Feature')}</option><option value="Fix">${T('修复', 'Fix')}</option><option value="Test">${T('测试', 'Test')}</option><option value="Docs">${T('文档', 'Docs')}</option><option value="Research">${T('调研', 'Research')}</option></select></label><label class="field"><span>${T('说明（可选）', 'Description (optional)')}</span><textarea id="td" rows="3"></textarea></label></div><div class="dlg-f"><button type="button" class="btn" data-a="close">${T('取消', 'Cancel')}</button><button class="btn primary">${T('添加子单', 'Create task')}</button></div></form></div>`;
   }
   if (m?.type === 'edit') {
     const i = by[m.k];
@@ -1521,11 +1619,12 @@ function layer(list) {
   }
   if (m?.type === 'assign') {
     const i = by[m.k], devs = ['cx', 'ds'], cur = i.as || 'cx';
-    h += `<div class="layer" data-a="close-bg"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" data-form="assign"><div class="dlg-h"><h2 id="dt">${T('指派开发', 'Assign developer')} · ${esc(i.k)}</h2>${closeBtn}</div><div class="dlg-b">${devs.map(id => `<label class="opt"><input type="radio" name="as" value="${id}" ${cur === id ? 'checked' : ''}><span><b>${esc(nm(id))}</b><small>${A[id].h}${i.qa === id ? ' · ' + T('当前为独立测试，指派后需更换 QA', 'Currently QA') : ''}</small></span></label>`).join('')}</div><div class="dlg-f"><button type="button" class="btn" data-a="close">${T('取消', 'Cancel')}</button><button class="btn primary">${T('确认指派', 'Assign')}</button></div></form></div>`;
+    const qaLine = i.qa ? T(`当前独立测试为 ${nm(i.qa)}；开发与独立测试须保持不同执行身份。`, `Current QA is ${nm(i.qa)}; developer and independent QA must use separate identities.`) : T('开发执行者与独立测试智能体须保持不同执行身份。', 'Developer and independent QA must use separate execution identities.');
+    h += `<div class="layer" data-a="close-bg"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" data-form="assign"><div class="dlg-h"><h2 id="dt">${T('指派开发', 'Assign developer')} · ${esc(i.k)}</h2>${closeBtn}</div><div class="dlg-b"><p class="dim" style="font-size:12.5px">${esc(qaLine)}</p>${devs.map(id => `<label class="opt"><input type="radio" name="as" value="${id}" ${cur === id ? 'checked' : ''}><span class="grow"><span style="display:flex;align-items:center;gap:7px"><b>${esc(nm(id))}</b>${i.as === id ? `<span class="chip">${T('当前', 'Current')}</span>` : ''}</span><small>${A[id].h}</small></span></label>`).join('')}</div><div class="dlg-f"><button type="button" class="btn" data-a="close">${T('取消', 'Cancel')}</button><button class="btn primary">${T('确认指派', 'Assign')}</button></div></form></div>`;
   }
   if (m?.type === 'qa') {
     const i = by[m.k], qas = ['qc', 'qd'], cur = i.qa || (i.as === 'cx' ? 'qd' : 'qc');
-    h += `<div class="layer" data-a="close-bg"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" data-form="qa"><div class="dlg-h"><h2 id="dt">${T('配置独立测试', 'Configure QA')} · ${esc(i.k)}</h2>${closeBtn}</div><div class="dlg-b"><p class="dim">${T('独立测试智能体必须与开发执行者相互独立。', 'Independent QA must use a separate execution identity from the developer.')}</p>${qas.map(id => `<label class="opt"><input type="radio" name="qa" value="${id}" ${cur === id ? 'checked' : ''}><span><b>${esc(nm(id))}</b><small>${A[id].h}</small></span></label>`).join('')}</div><div class="dlg-f"><button type="button" class="btn" data-a="close">${T('取消', 'Cancel')}</button><button class="btn primary">${T('保存配置', 'Save QA')}</button></div></form></div>`;
+    h += `<div class="layer" data-a="close-bg"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" data-form="qa"><div class="dlg-h"><h2 id="dt">${T('配置独立测试', 'Configure QA')} · ${esc(i.k)}</h2>${closeBtn}</div><div class="dlg-b"><p class="dim" style="font-size:12.5px">${T('独立测试智能体必须与开发执行者相互独立。', 'Independent QA must use a separate execution identity from the developer.')}</p>${qas.map(id => `<label class="opt"><input type="radio" name="qa" value="${id}" ${cur === id ? 'checked' : ''}><span class="grow"><span style="display:flex;align-items:center;gap:7px"><b>${esc(nm(id))}</b>${i.qa === id ? `<span class="chip">${T('当前', 'Current')}</span>` : ''}</span><small>${A[id].h}</small></span></label>`).join('')}</div><div class="dlg-f"><button type="button" class="btn" data-a="close">${T('取消', 'Cancel')}</button><button class="btn primary">${T('保存配置', 'Save QA')}</button></div></form></div>`;
   }
   if (m?.type === 'write-design') {
     const i = by[m.k], d = des(i);
@@ -1540,16 +1639,17 @@ function layer(list) {
     h += `<div class="layer" data-a="close-bg"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" data-form="attach-commit"><div class="dlg-h"><h2 id="dt">${T('填写提交', 'Attach commit')} · ${esc(i.k)}</h2>${closeBtn}</div><div class="dlg-b"><label class="field"><span>${T('40 位提交 SHA', 'Full 40-char commit SHA')}</span><input id="csha" class="mono" required minlength="7" value="${hex(i.k + 'sha', 40)}"></label></div><div class="dlg-f"><button type="button" class="btn" data-a="close">${T('取消', 'Cancel')}</button><button class="btn primary">${T('保存提交', 'Attach')}</button></div></form></div>`;
   }
   if (m?.type === 'reason') {
-    h += `<div class="layer" data-a="close-bg"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" data-form="reason"><div class="dlg-h"><h2 id="dt">${esc(m.title)}</h2>${closeBtn}</div><div class="dlg-b">${m.note ? `<p class="dim">${esc(m.note)}</p>` : ''}<label class="field"><span>${T('理由', 'Reason')}</span><textarea id="nr" rows="3" required></textarea></label></div><div class="dlg-f"><button type="button" class="btn" data-a="close">${T('取消', 'Cancel')}</button><button class="btn primary">${esc(m.ok)}</button></div></form></div>`;
+    const isDanger = m.op === 'abandon';
+    h += `<div class="layer" data-a="close-bg"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt" data-form="reason"><div class="dlg-h"><h2 id="dt">${esc(m.title)}</h2>${closeBtn}</div><div class="dlg-b">${m.note ? `<p class="dim" style="font-size:13px">${esc(m.note)}</p>` : ''}<label class="field"><span>${T('理由', 'Reason')}</span><textarea id="nr" rows="3" required placeholder="${esc(m.ph || '')}"></textarea></label></div><div class="dlg-f"><button type="button" class="btn" data-a="close">${T('取消', 'Cancel')}</button><button class="btn ${isDanger ? 'danger' : 'primary'}">${esc(m.ok)}</button></div></form></div>`;
   }
   if (m?.type === 'keys') {
     h += `<div class="layer" data-a="close-bg"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt"><div class="dlg-h"><h2 id="dt">${T('快捷键', 'Shortcuts')}</h2>${closeBtn}</div><div class="dlg-b"><div class="keys">${[
       ['↑ / ↓', T('在左侧工作区树中上下移动', 'Move up / down in the workspace tree')],
       ['← / →', T('收起或展开工作区树节点', 'Collapse or expand tree nodes')],
-      ['J / K', T('决策视图：下一件 / 上一件', 'Decisions: next / previous card')],
+      ['J / K', T('待我决策：下一件 / 上一件', 'Needs you: next / previous card')],
       ['Ctrl ↵', T('执行卡片主要操作或提交弹窗', 'Run main card action or submit dialog')],
       ['R', T('在决策卡片上填写退回理由', 'Open reason box on a decision card')],
-      ['G A / D / W / S', T('去全部工作区 / 待我决策 / 当前工作区 / 设置', 'Go to All / Decisions / Workspace / Settings')],
+      ['G A / D / W / S', T('去全部工作区 / 待我决策 / 当前工作区 / 设置', 'Go to All / Needs you / Workspace / Settings')],
       ['C', T('新建需求', 'New requirement')],
       ['Ctrl K', T('全局搜索', 'Search')],
       ['Esc', T('关闭或取消', 'Close or cancel')]
@@ -1566,6 +1666,13 @@ function layer(list) {
       h += `<div class="pop" role="menu" style="${pos}">${rare.map(([act, lbl]) => `<button role="menuitem" data-a="${act}" data-v="${i.k}">${lbl}</button>`).join('')}</div>`;
     }
   }
+  if (S.pop?.type === 'demo') {
+    const b = (a, zh, en) => `<button class="btn sm" data-a="demo" data-v="${a}">${T(zh, en)}</button>`;
+    h += `<div class="pop demo-pop" role="dialog" aria-label="${T('演示控制', 'Demo controls')}">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px"><span class="seg"><button data-a="lang" data-v="zh" aria-pressed="${S.lang === 'zh'}">中文</button><button data-a="lang" data-v="en" aria-pressed="${S.lang === 'en'}">EN</button></span><span class="seg"><button data-a="theme" data-v="light" aria-pressed="${S.theme === 'light'}">${T('浅', 'Light')}</button><button data-a="theme" data-v="dark" aria-pressed="${S.theme === 'dark'}">${T('深', 'Dark')}</button><button data-a="theme" data-v="system" aria-pressed="${S.theme === 'system'}">${T('系统', 'System')}</button></span></div>
+      ${b('design', '看卡片时，设计被改了', 'Design changes while you read')}${b('sev', '看卡片时，问题升级了', 'A problem gets worse while you read')}${b('meta', '看卡片时，只改了排期', 'Only the schedule changes')}${b('github', S.github ? 'GitHub 断开' : 'GitHub 恢复', S.github ? 'GitHub goes down' : 'GitHub comes back')}${b('code', '出现没收录的状态码', 'An unknown state code appears')}${b('offline', S.online ? '断开本地服务' : '恢复本地服务', S.online ? 'Disconnect the service' : 'Reconnect the service')}${b('reset', '恢复初始示例数据', 'Reset example data')}
+    </div>`;
+  }
   if (S.toast) h += `<div class="toast">${esc(S.toast)}</div>`;
   return h;
 }
@@ -1574,18 +1681,13 @@ function palItems(first, list) {
   const mine = new Set(list.map(e => e.k)), pool = first ? I.filter(i => mine.has(i.k)).concat(I.filter(i => !mine.has(i.k)).slice(0, 5)) : I;
   return [
     { t: T('全部工作区', 'All workspaces'), k: '', go: 'all', icon: ic('layers') },
-    ...Object.values(WS).map(w => ({ t: L(w.n), k: T('工作区', 'Workspace'), go: 'ws-' + w.id, icon: wsIcon(w.id) })),
+    ...Object.values(WS).map(w => ({ t: L(w.n), k: T('工作区', 'Workspace'), go: 'ws-' + w.id, icon: wsIcon(w.id, list) })),
     ...pool.map(i => ({ t: title(i), k: i.k, go: 'issue-' + i.k, icon: icon(i) })),
     { t: T('待我决策', 'Needs you'), k: '', go: 'decide', icon: ic('inbox') },
     ...PREFS.map(p => ({ t: T('设置', 'Settings') + T('：', ': ') + T(p[2], p[3]), k: '', go: 'prefs-' + p[0], icon: ic(p[1]) })),
     { t: T('新建需求', 'New requirement'), k: '', go: '!new', icon: ic('plus') },
     { t: T('快捷键', 'Shortcuts'), k: '', go: '!keys', icon: ic('kbd') }
   ];
-}
-
-function demo() {
-  const b = (a, zh, en) => `<button class="btn" data-a="demo" data-v="${a}">${T(zh, en)}</button>`;
-  return `<details class="demo" ${S.demo ? 'open' : ''}><summary data-a="demo-toggle">${ic('gear', 14)}${T('演示控制', 'Demo')}</summary><div class="db"><span class="seg"><button data-a="lang" data-v="zh" aria-pressed="${S.lang === 'zh'}">中文</button><button data-a="lang" data-v="en" aria-pressed="${S.lang === 'en'}">EN</button></span><span class="seg"><button data-a="theme" data-v="light" aria-pressed="${S.theme === 'light'}">${T('浅', 'Light')}</button><button data-a="theme" data-v="dark" aria-pressed="${S.theme === 'dark'}">${T('深', 'Dark')}</button><button data-a="theme" data-v="system" aria-pressed="${S.theme === 'system'}">${T('系统', 'System')}</button></span>${b('design', '看卡片时，设计被改了', 'Design changes while you read')}${b('sev', '看卡片时，问题升级了', 'A problem gets worse while you read')}${b('meta', '看卡片时，只改了排期', 'Only the schedule changes')}${b('github', S.github ? 'GitHub 断开' : 'GitHub 恢复', S.github ? 'GitHub goes down' : 'GitHub comes back')}${b('code', '出现没收录的状态码', 'An unknown state code appears')}${b('offline', S.online ? '断开本地服务' : '恢复本地服务', S.online ? 'Disconnect the service' : 'Reconnect the service')}${b('reset', '恢复初始示例数据', 'Reset example data')}</div></details>`;
 }
 
 const $app = document.getElementById('app'), $layer = document.getElementById('layer'), $live = document.getElementById('live');
@@ -1618,8 +1720,8 @@ function render() {
   track(cur);
   const n = attention();
   document.title = `${n ? `(${n}) ` : ''}AgileDev ${T('原型第 4 轮', 'prototype, round 4')}`;
-  const view = r.dest === 'all' ? vAll(list) : r.dest === 'decide' ? vDecide(r, list, cur) : r.dest === 'prefs' ? vPrefs(r) : r.dest === 'issue' ? vIssue(r, list) : vWorkspace(r, list);
-  $app.innerHTML = `<div class="app">${topbar(r)}${rail(r, list, cur)}<main class="main">${view}</main></div>${demo()}`;
+  const view = r.dest === 'all' ? vAll(list) : r.dest === 'decide' ? vDecide(r, list, cur) : r.dest === 'prefs' ? vPrefs(r, list) : r.dest === 'issue' ? vIssue(r, list) : vWorkspace(r, list);
+  $app.innerHTML = `<div class="app">${topbar(r)}${rail(r, list, cur)}<main class="main">${view}</main></div>`;
   $layer.innerHTML = layer(list);
   document.querySelectorAll('[data-keep]').forEach(x => { const p = pos[x.dataset.keep]; if (p) { x.scrollTop = p[0]; x.scrollLeft = p[1]; } });
   document.querySelector('.dqueue [aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
@@ -1746,9 +1848,14 @@ function addIssue(wsId, parentKey, t, d, type = 'Feature') {
   return k;
 }
 
-function confirmReason(op, k, zh, en, note) {
-  S.pop = null; S.modal = { type: 'reason', op, k, title: T(zh, en) + ' · ' + k, ok: T(zh, en), note };
+function confirmReason(op, k, zh, en, note, ph = '') {
+  S.pop = null; S.modal = { type: 'reason', op, k, title: T(zh, en) + ' · ' + k, ok: T(zh, en), note, ph };
   render(); document.getElementById('nr')?.focus();
+}
+function openNewReq() {
+  const r = route(), pickWs = r.dest === 'all';
+  S.pop = null; S.modal = { type: 'new', ws: S.ws, pickWs };
+  render(); document.getElementById('nt')?.focus();
 }
 function mode(v) { if (!lastCur) return; draft(lastCur).mode = v || null; render(); document.getElementById(v === 'convert' ? 'rtitle' : 'reason')?.focus(); }
 function step(n) { const x = lastList[(lastCur ? lastList.indexOf(lastCur) : -1) + n]; if (x) go('d-' + x.id); }
@@ -1771,6 +1878,7 @@ function dispatchIssue(k) {
 }
 
 function demoEvent(v) {
+  S.pop = null;
   const visit = (kind, k) => { const e = entries().find(x => x.kind === kind && x.k === k); if (e) go('d-' + e.id); return e; };
   if (v === 'reset') { location.hash = 'all'; location.reload(); return; }
   if (v === 'offline') { S.online = !S.online; return render(); }
@@ -1809,17 +1917,15 @@ document.addEventListener('click', ev => {
   }
 
   const el = ev.target.closest('[data-a]');
-  if (S.pop && !ev.target.closest('.pop') && !(el && el.dataset.a === 'more')) { S.pop = null; render(); if (!el) return; }
+  if (S.pop && !ev.target.closest('.pop') && !(el && ['more', 'demo-pop'].includes(el.dataset.a))) { S.pop = null; render(); if (!el) return; }
   if (!el) { if (ev.target.closest('a[href^="#"]')) S.modal = null; return; }
   const a = el.dataset.a, v = el.dataset.v;
   if (a === 'close-bg') { if (ev.target === el) { S.modal = null; render(); } return; }
-  if (a === 'demo-toggle') { ev.preventDefault(); S.demo = !S.demo; return render(); }
   const box = () => { const b = el.getBoundingClientRect(); return { x: Math.max(8, Math.min(b.left, innerWidth - 236)), y: b.bottom + 6 }; };
   switch (a) {
     case 'palette': S.modal = { type: 'pal' }; S.pal = { q: '', i: 0 }; render(); return document.getElementById('pq')?.focus();
     case 'keys': S.modal = { type: 'keys' }; return render();
-    case 'new': S.modal = { type: 'new', ws: S.ws }; render(); return document.getElementById('nt')?.focus();
-    case 'new-ws': S.modal = { type: 'new', ws: v }; render(); return document.getElementById('nt')?.focus();
+    case 'new': return openNewReq();
     case 'new-task': S.pop = null; S.modal = { type: 'new-task', k: v }; render(); return document.getElementById('tt')?.focus();
     case 'edit': S.pop = null; S.modal = { type: 'edit', k: v }; render(); return document.getElementById('et')?.focus();
     case 'assign': S.pop = null; S.modal = { type: 'assign', k: v }; return render();
@@ -1831,11 +1937,14 @@ document.addEventListener('click', ev => {
     case 'plan-tasks': S.pop = null; S.modal = { type: 'new-task', k: v }; render(); return document.getElementById('tt')?.focus();
     case 'grant': S.pop = null; return toast(T('沿用现有单次授权表单（绑定当前版本与范围摘要）', 'Opens the existing scoped grant form'));
     case 'close': S.modal = null; return render();
-    case 'more': S.pop = S.pop ? null : { type: 'more', k: v, ...box() }; return render();
+    case 'more': S.pop = S.pop?.type === 'more' && S.pop.k === v ? null : { type: 'more', k: v, ...box() }; return render();
+    case 'demo-pop': S.pop = S.pop?.type === 'demo' ? null : { type: 'demo' }; return render();
+    case 'qtoggle': S.qopen = !S.qopen; return render();
+    case 'bfold': S.barch.has(v) ? S.barch.delete(v) : S.barch.add(v); return render();
     case 'go': return go(v);
     case 'pal':
       S.modal = null;
-      if (v === '!new') { S.modal = { type: 'new', ws: S.ws }; render(); return document.getElementById('nt')?.focus(); }
+      if (v === '!new') return openNewReq();
       if (v === '!keys') { S.modal = { type: 'keys' }; return render(); }
       return go(v);
     case 'mode': return mode(v);
@@ -1853,11 +1962,23 @@ document.addEventListener('click', ev => {
     case 'theme': S.theme = v; keep.set('theme', v); return render();
     case 'switch': S[v] = !S[v]; return render();
     case 'say': { const t = document.getElementById('say'), k = t.dataset.say, x = t.value.trim(); if (!x) return t.focus(); MSG.push({ id: 'n' + MSG.length, k, kind: 'NOTE', from: 'you', to: document.getElementById('sayto').value, at: now(), x }); S.draft['talk' + k].x = ''; return render(); }
-    case 'hold': return confirmReason('hold', v, '挂起', 'Hold', by[v].run ? T('正在进行的运行会先请求停止。', 'An active run will be stopped first.') : '');
-    case 'abandon': return confirmReason('abandon', v, '放弃', 'Abandon', T('放弃后不能再派发。若属于某个需求，之后要在“待我决策”里决定是否排除或替换。', 'Nothing can be dispatched afterwards. Child tasks require a scope decision next.'));
-    case 'reopen': return confirmReason('reopen', v, '重新打开', 'Reopen', T('之前的评审和接受记录会保留在历史中，但不再对新改动生效。', 'Prior reviews and acceptance stay in history and no longer authorize new changes.'));
-    case 'restore': return confirmReason('restore', v, '恢复到范围', 'Restore to scope', T('恢复后它会重新回到“待我决策”的范围决定里，也可随后重新打开。', 'Restoring returns the abandoned task to scope decision so it can be decided again or reopened.'));
-    case 'resume': return confirmReason('resume', v, '恢复', 'Resume', '');
+    case 'hold': {
+      const i = by[v], childLive = !i.p && kids(v).some(x => x.run);
+      const note = !i.p
+        ? T(`挂起后将暂停该需求及所属子单的新派发，恢复后可继续。${childLive ? '正在进行的子单运行会先请求停止。' : ''}`, `Holding pauses new dispatches for this requirement and its tasks until resumed.${childLive ? ' Active child runs will be stopped first.' : ''}`)
+        : i.run ? T('正在进行的运行会先请求停止；恢复后可重新派发。', 'The active run will be stopped first; you can dispatch again after resuming.') : T('挂起期间不会派发该子单，恢复后可继续。', 'This task will not be dispatched while on hold.');
+      return confirmReason('hold', v, '挂起', 'Hold', note, T('例如：等前置需求完成后再恢复', 'e.g., Resume after prerequisite work finishes'));
+    }
+    case 'abandon': {
+      const i = by[v];
+      const note = !i.p
+        ? T('放弃后将移入「已完成」分组且不可派发；日后如需重启可重新打开。', 'Moves to the Done group and stops dispatches; you can reopen it later if needed.')
+        : T('放弃后不可派发，需在「待我决策」中决定排除或由其他子单替换。', 'Cannot be dispatched afterwards; decide in Needs you whether to exclude or replace its scope.');
+      return confirmReason('abandon', v, '放弃', 'Abandon', note, T('说明放弃的原因', 'Why is this being abandoned?'));
+    }
+    case 'reopen': return confirmReason('reopen', v, '重新打开', 'Reopen', T('之前的评审和接受记录会保留在历史中，但不再对新改动生效。', 'Prior reviews and acceptance stay in history and no longer authorize new changes.'), T('说明重新打开的原因', 'Why reopen this item?'));
+    case 'restore': return confirmReason('restore', v, '恢复到范围', 'Restore to scope', T('恢复后它会重新回到「待我决策」的范围决定里，也可随后重新打开。', 'Restoring returns the abandoned task to Needs you so its scope can be decided again or reopened.'), T('说明恢复范围的原因', 'Why restore it to scope?'));
+    case 'resume': return confirmReason('resume', v, '恢复', 'Resume', T('恢复后可重新安排与派发。', 'Resuming allows scheduling and dispatch again.'), T('说明恢复的原因', 'Why resume this item?'));
     case 'demo': return demoEvent(v);
     default: if (ACT[a]) return decide(a, v);
   }
@@ -2015,7 +2136,7 @@ document.addEventListener('keydown', ev => {
 
   if (performance.now() - S.g < 900 && 'adws'.includes(k)) { S.g = 0; return go({ a: 'all', d: 'decide', w: 'ws-' + S.ws, s: 'prefs-general' }[k]); }
   if (k === 'g') { S.g = performance.now(); return; }
-  if (k === 'c') { ev.preventDefault(); S.modal = { type: 'new', ws: S.ws }; render(); return document.getElementById('nt')?.focus(); }
+  if (k === 'c') { ev.preventDefault(); return openNewReq(); }
   if (ev.key === '?') { S.modal = { type: 'keys' }; return render(); }
   if (lastCur && (k === 'j' || k === 'k')) return step(k === 'j' ? 1 : -1);
   if (lastCur && k === 'r') { const b = { DESIGN_REVIEW: 'changes', DELIVERY_ACCEPTANCE: 'DEFECT', DEFECT_TRIAGE: 'reject' }[lastCur.kind]; if (b && !S.draft[lastCur.id]?.mode) { ev.preventDefault(); return mode(b); } }
