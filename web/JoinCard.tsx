@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { command, harnessName } from './api';
 import { Bar, CardFrame, Recorded, useCard, useCtrlEnter, useSentence } from './CardKit';
 import type { CardProps } from './CardKit';
-import { formatAge, joinAuditRows, joinCardState } from './card-model';
+import { formatAge, joinAuditRows, joinCardState, joinTitleRole } from './card-model';
 import type { InboxData } from './Decisions';
-import { useDateText, useText } from './Preferences';
+import { useDateText, usePreferences } from './Preferences';
 import { joinRoleScope } from './sentences';
 import { ROLE_LABEL } from './work-model';
 
 export function JoinCard({ entry, gone, hasNext, onNext }: CardProps) {
-  const t = useText();
+  const { locale, t } = usePreferences();
   const render = useSentence();
   const dateText = useDateText();
   const [done, setDone] = useState<'APPROVE' | 'REFUSE' | null>(null);
@@ -36,7 +36,7 @@ export function JoinCard({ entry, gone, hasNext, onNext }: CardProps) {
   if (!join) return null;
   const role = join.role;
   const age = formatAge(current.ageMs);
-  const ageText = age ? render({ key: age.key, values: { count: age.count ?? 0 } }) : t('Age unavailable');
+  const ageText = age ? t(age.key).replace('{count}', String(age.count ?? '')) : t('Age unavailable');
   const recorded = done === 'APPROVE'
     ? render({ key: 'Allowed. {name} can pick up its access for the next 10 minutes.', values: { name: join.name } })
     : t(done === 'REFUSE' ? 'Refused.' : 'This request is no longer pending (decided or expired).');
@@ -44,7 +44,7 @@ export function JoinCard({ entry, gone, hasNext, onNext }: CardProps) {
     <CardFrame
       entry={current}
       kindLabel={t('Join request')}
-      title={render({ key: '{name} asks to join as {role}', values: { name: join.name, role: t(ROLE_LABEL[role]) } })}
+      title={render({ key: '{name} asks to join as {role}', values: { name: join.name, role: joinTitleRole(locale, t(ROLE_LABEL[role])) } })}
       who={card.data?.multiple ? `${ageText} · ${entry.workspaceName}` : ageText}
       audit={joinAuditRows(current, dateText(join.expiresAt))}
       bar={done || gone ? <Recorded recorded={recorded} next={null} onNext={onNext} hasNext={hasNext} /> : (

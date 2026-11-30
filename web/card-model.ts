@@ -2,6 +2,7 @@ import type { InboxKind, QaReport, State } from '../src/contracts';
 import type { DecisionRiskView, DefectSeverity } from '../src/defect-contracts';
 import type { InboxEntry } from './api';
 import { cardShown } from './decision-model.ts';
+import type { Locale } from './sentences';
 
 export const SEVERITY_ORDER: readonly DefectSeverity[] = ['BLOCKER', 'MAJOR', 'MINOR', 'INFO'];
 
@@ -224,6 +225,10 @@ export function matchOpenEntry<T extends OpenEntryRef>(entries: readonly T[], op
     if (open.kind === 'RUN_RECONCILE') return (entry.target.runId ?? null) === (open.target.runId ?? null);
     return true;
   }) ?? null;
+}
+
+export function joinTitleRole(locale: Locale, roleText: string): string {
+  return locale === 'zh-CN' && /[A-Za-z0-9]$/.test(roleText) ? `${roleText} ` : roleText;
 }
 
 export function joinCardState(entry: Pick<InboxEntry, 'id' | 'target'>) {
