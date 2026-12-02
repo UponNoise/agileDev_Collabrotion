@@ -13,12 +13,25 @@ export interface RequirementProgress {
   waiting: number;
 }
 
+export type BoardColumnId = 'todo' | 'dev' | 'review' | 'qa' | 'acceptance' | 'done';
+
 export interface BoardColumn {
-  id: 'todo' | 'dev' | 'review' | 'qa' | 'acceptance' | 'done';
+  id: BoardColumnId;
   labelKey: string;
   icon: StatusIconKind;
   progress?: number;
   items: DisplayIssue[];
+}
+
+export interface BoardTile {
+  id: BoardColumnId;
+  labelKey: string;
+  icon: StatusIconKind;
+  progress?: number;
+  count: number;
+  preview: DisplayIssue[];
+  moreCount: number;
+  waitingCount: number;
 }
 
 export interface IssueStep {
@@ -39,15 +52,6 @@ export type WorkData = WorkspaceData & { blockersByIssue?: ReadonlyMap<string, r
 
 export function orderedTasks(tasks: readonly DisplayIssue[]): DisplayIssue[] {
   return [...tasks.filter(task => !isTerminal(task)), ...tasks.filter(isTerminal)];
-}
-
-export function partitionDoneColumn(items: readonly DisplayIssue[], byId: ReadonlyMap<string, DisplayIssue>) {
-  const activeDone: DisplayIssue[] = [];
-  const archivedDone: DisplayIssue[] = [];
-  for (const item of items) {
-    (item.parentId && !isTerminal(byId.get(item.parentId)) ? activeDone : archivedDone).push(item);
-  }
-  return { activeDone, archivedDone };
 }
 
 export function workspaceRepoLabel(workspace: Workspace, bindings: ReadonlyMap<string, GitBinding>, t: (key: string) => string) {
@@ -332,6 +336,23 @@ export function boardColumns(
   ];
   const notOnBoard = boardItems.filter((issue) => issue.state === 'ON_HOLD' || issue.state === 'ABANDONED');
   return { columns, notOnBoard };
+}
+
+export function boardTiles(
+  columns: readonly BoardColumn[],
+  entries: readonly Pick<InboxEntry, 'issueId' | 'kind' | 'blocking' | 'defect'>[] = []
+): BoardTile[] {
+  const waitingIssues = new Set(entries.filter(isNeedsYou).map((entry) => entry.issueId));
+  return columns.map((column) => ({
+    id: column.id,
+    labelKey: column.labelKey,
+    icon: column.icon,
+    ...(column.progress !== undefined ? { progress: column.progress } : {}),
+    count: column.items.length,
+    preview: column.items.slice(0, 3),
+    moreCount: Math.max(0, column.items.length - 3),
+    waitingCount: column.items.filter((item) => waitingIssues.has(item.id)).length
+  }));
 }
 
 export function issueSteps(

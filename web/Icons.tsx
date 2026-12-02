@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { ReactNode } from 'react';
 import type { StatusIconKind } from './work-model';
 import { workspaceInitial } from './work-model';
@@ -80,6 +81,26 @@ const PATHS: Record<UiIconName, ReactNode> = {
   chat: <path d="M3 4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v5.8a1 1 0 0 1-1 1H6.5L3.5 13v-2.2H4a1 1 0 0 1-1-1V4Z" />,
   signout: <path d="M6 2.8H4a1 1 0 0 0-1 1v8.4a1 1 0 0 0 1 1h2M10 5l3 3-3 3M13 8H6.5" />
 };
+
+export function BrandMark({ size = 32 }: { size?: number }) {
+  const gradientId = useId();
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
+      <defs>
+        <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#4f46ff" />
+          <stop offset="1" stopColor="#8b3dff" />
+        </linearGradient>
+      </defs>
+      <rect x="1" y="1" width="30" height="30" rx="8" fill={`url(#${gradientId})`} />
+      <path d="M9.6 23.2 16 8.8l6.4 14.4" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M12.4 17.6h7.2" stroke="#fff" strokeOpacity=".55" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="16" cy="17.6" r="2.3" fill="#fff" />
+      <circle cx="9.6" cy="23.2" r="1.9" fill="#fff" />
+      <circle cx="22.4" cy="23.2" r="1.9" fill="#fff" />
+    </svg>
+  );
+}
 
 export function WorkspaceBadge({ name }: { name: string }) {
   return <span className="ws-ic" aria-hidden="true">{workspaceInitial(name)}</span>;

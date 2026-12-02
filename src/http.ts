@@ -44,7 +44,7 @@ export function createServer(
     const origin = request.headers.origin;
     if (origin && origin !== `http://${host}`) throw new DomainError('ORIGIN_DENIED', 'Origin does not match the local service', 403);
     const path = request.url.split('?')[0]!;
-    if (path === '/health' || (path === '/api/ui/status' && request.method === 'GET') || ((request.method === 'GET' || request.method === 'HEAD') && (path === '/' || path === '/favicon.ico' || path.startsWith('/assets/') || /^\/w\/[^/]+\/issues\/[^/]+$/.test(path)))) return;
+    if (path === '/health' || (path === '/api/ui/status' && request.method === 'GET') || ((request.method === 'GET' || request.method === 'HEAD') && (path === '/' || path === '/favicon.ico' || path === '/favicon.svg' || path.startsWith('/assets/') || /^\/w\/[^/]+\/issues\/[^/]+$/.test(path)))) return;
     if (request.method === 'POST' && (path === '/api/join' || path === '/api/join/poll')) return;
     if (path === '/api/ui/login' && request.method === 'POST') {
       if (origin !== `http://${host}`) throw new DomainError('ORIGIN_DENIED','Pairing requires the local page Origin',403);
@@ -168,7 +168,7 @@ export function createServer(
   });
   const webRoot = resolve(dirname(fileURLToPath(import.meta.url)),'../dist/web');
   if (existsSync(resolve(webRoot,'index.html'))) {
-    app.register(fastifyStatic,{ root: webRoot,prefix: '/',index: false,cacheControl: false,dotfiles: 'deny',allowedPath: path => path === 'index.html' || path === '/index.html' || /^\/?assets\/[A-Za-z0-9_-]+\.(js|css|woff2)$/.test(path) });
+    app.register(fastifyStatic,{ root: webRoot,prefix: '/',index: false,cacheControl: false,dotfiles: 'deny',allowedPath: path => path === 'index.html' || path === '/index.html' || path === 'favicon.svg' || path === '/favicon.svg' || /^\/?assets\/[A-Za-z0-9_-]+\.(js|css|woff2)$/.test(path) });
     app.get('/',(_request,reply) => reply.sendFile('index.html'));
     app.get('/w/:workspaceId/issues/:issueId',(_request,reply) => reply.sendFile('index.html'));
   }

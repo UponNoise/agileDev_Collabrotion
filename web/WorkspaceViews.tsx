@@ -1,10 +1,10 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import type { Actor, GitBinding, Run, Workspace } from '../src/contracts';
 import { ApiError, command, errorText, formKey, harnessName, lines, mutation, request } from './api';
 import type { DisplayIssue, InboxEntry, WakeSettingsData, WorkspaceData } from './api';
 import { AuditDetails, useCodeText, useSentence } from './CardKit';
-import { AsyncForm, Field, Modal } from './components';
+import { AsyncForm, Field, Modal, OnlineContext } from './components';
 import { openDecisionCard } from './Decisions';
 import type { InboxData } from './Decisions';
 import { DesktopAttentionSettings, useDesktopAttention } from './DesktopAttention';
@@ -18,6 +18,7 @@ import {
   activeRunForIssue,
   actorInitials,
   boardColumns,
+  boardTiles,
   formatElapsed,
   inferAgentHarness,
   isActiveAgent,
@@ -28,13 +29,12 @@ import {
   issueStatusForWorkspace,
   matchesFilter,
   orderedTasks,
-  partitionDoneColumn,
   requirementProgress,
   whoActs,
   workspaceAttentionCount,
   workspaceRepoLabel
 } from './work-model';
-import type { WorkData } from './work-model';
+import type { BoardColumnId, WorkData } from './work-model';
 
 function useTick(active: boolean) {
   const [now, setNow] = useState(Date.now);
@@ -62,14 +62,15 @@ export function IssueTableRow({ className, onSelect, children, rowRef }: {
   }}>{children}</tr>;
 }
 
-export function PoolView({ workspaces, workspacesLoaded, workspacesById, data, workspaceId, mode, issueId, gitBindings, inbox,
+export function PoolView({ workspaces, workspacesLoaded, workspacesById, data, workspaceId, mode, column, issueId, gitBindings, inbox,
   entries, filter, online, onCreate, onRegistered, onFilter, onNavigate, inspector }: {
   workspaces: readonly Workspace[]; workspacesLoaded: boolean; workspacesById: ReadonlyMap<string, WorkData>; data: WorkData | null;
-  workspaceId: string | null; mode: WorkMode; issueId: string | null; gitBindings: ReadonlyMap<string, GitBinding>; inbox: InboxData | null;
+  workspaceId: string | null; mode: WorkMode; column?: BoardColumnId; issueId: string | null; gitBindings: ReadonlyMap<string, GitBinding>; inbox: InboxData | null;
   entries: readonly InboxEntry[]; filter: string; online: boolean; onCreate(): void; onRegistered(workspace: Workspace): void;
   onFilter(value: string): void; onNavigate(route: AppRoute): void; inspector: ReactNode;
 }) {
   const t = useText();
+  const [addWorkspaceOpen, setAddWorkspaceOpen] = useState(false);
   const selected = workspaces.find(workspace => workspace.id === workspaceId);
   return <div className={`pool5${issueId ? ' with-insp' : ''}`}>
     <div className="pool5-main scroll">
@@ -103,12 +104,16 @@ export function PoolView({ workspaces, workspacesLoaded, workspacesById, data, w
             {waiting ? <span className="wwait" title={t('{count} in Needs you').replace('{count}', String(waiting))}>{waiting}</span> : null}
           </a>;
         })}
+        <button type="button" className="btn sm addws5" disabled={!online} onClick={() => setAddWorkspaceOpen(true)}>
+          <UiIcon name="plus" size={13} />{t('Add workspace')}
+        </button>
       </div> : null}
       <div id="pool-workspace-panel" role={selected ? 'tabpanel' : undefined}
         aria-labelledby={selected ? `pool-workspace-${workspaces.indexOf(selected)}` : undefined}>
-        {data ? <WorkView data={data} gitBindings={gitBindings} entries={entries} mode={mode} filter={filter} issueId={issueId}
+        {data ? <WorkView data={data} gitBindings={gitBindings} entries={entries} mode={mode} column={column} filter={filter} issueId={issueId}
           onFilter={onFilter} onMode={next => onNavigate(poolRoute(data.workspace.id, next, issueId ?? undefined))}
-          onSelect={next => onNavigate(poolRoute(data.workspace.id, mode, next))} />
+          onColumn={next => onNavigate(poolRoute(data.workspace.id, 'board', issueId ?? undefined, next))}
+          onSelect={next => onNavigate(poolRoute(data.workspace.id, mode, next, column))} />
           : workspacesLoaded && !workspaces.length ? <>
             <h2>{t('Create your first workspace')}</h2><p className="dim">{t('Register a project directory to start planning requirements.')}</p>
             <WorkspaceRegistration onRegistered={onRegistered} />
@@ -118,6 +123,8 @@ export function PoolView({ workspaces, workspacesLoaded, workspacesById, data, w
     {issueId ? <aside className="insp5" aria-label={t('Issue details')}>
       {inspector}
     </aside> : null}
+    {addWorkspaceOpen ? <AddWorkspaceModal onClose={() => setAddWorkspaceOpen(false)}
+      onRegistered={workspace => { setAddWorkspaceOpen(false); onRegistered(workspace); }} /> : null}
   </div>;
 }
 
@@ -142,6 +149,9 @@ function WorkRow({
   workspace,
   entries,
   now,
+  mode,
+  column,
+  flat = false,
   onSelect,
   selected,
   lead,
@@ -152,6 +162,9 @@ function WorkRow({
   workspace: WorkData;
   entries: readonly InboxEntry[];
   now: number;
+  mode?: WorkMode;
+  column?: BoardColumnId;
+  flat?: boolean;
   onSelect(issueId: string): void;
   selected: boolean;
   lead: ReactNode;
@@ -167,10 +180,10 @@ function WorkRow({
   const actor = whoActs(issue, workspace.actors, t('You'), entries, t('PM'));
   const live = run && ['STARTING', 'RUNNING', 'STOPPING'].includes(run.state);
   return (
-    <IssueTableRow className={`${issue.parentId ? 'child' : 'requirement'}${selected ? ' selected' : ''}`} onSelect={() => onSelect(issue.id)}>
+    <IssueTableRow className={flat ? (selected ? 'selected' : undefined) : `${issue.parentId ? 'child' : 'requirement'}${selected ? ' selected' : ''}`} onSelect={() => onSelect(issue.id)}>
       <td><div className="c-title">
         {lead}
-        <a href={routeUrl(poolRoute(issue.workspaceId, 'list', issue.id))} title={issue.titleSuffix} aria-current={selected ? 'true' : undefined}
+        <a href={routeUrl(poolRoute(issue.workspaceId, mode ?? 'list', issue.id, column))} title={issue.titleSuffix} aria-current={selected ? 'true' : undefined}
           onClick={event => followLink(event, () => onSelect(issue.id))}>
           {progress && issue.state !== 'DONE' ? <ProgressRing done={progress.done} total={progress.total} /> : <StatusIcon kind={icon.kind} progress={icon.progress} />}
           <span className="key mono">{issue.key}</span><span className="cut">{issue.titleSuffix}</span>
@@ -193,27 +206,30 @@ function WorkView({
   gitBindings,
   entries,
   mode,
+  column,
   filter,
   issueId,
   onFilter,
   onMode,
+  onColumn,
   onSelect
 }: {
   data: WorkData;
   gitBindings: ReadonlyMap<string, GitBinding>;
   entries: readonly InboxEntry[];
   mode: WorkMode;
+  column?: BoardColumnId;
   filter: string;
   issueId: string | null;
   onFilter(value: string): void;
   onMode(mode: WorkMode): void;
+  onColumn(column: BoardColumnId | undefined): void;
   onSelect(issueId: string): void;
 }) {
   const t = useText();
   const repo = workspaceRepoLabel(data.workspace, gitBindings, t);
   const render = useSentence();
   const [toggled, setToggled] = useState<Set<string>>(() => new Set());
-  const [showArchived, setShowArchived] = useState(false);
   const hasLiveRuns = data.activeRuns.some((run) => ['STARTING', 'RUNNING', 'STOPPING'].includes(run.state));
   const now = useTick(hasLiveRuns);
   const byId = useMemo(() => new Map(data.issues.map((issue) => [issue.id, issue])), [data.issues]);
@@ -233,6 +249,11 @@ function WorkView({
 
   const board = mode === 'board';
   const boardData = useMemo(() => (board ? boardColumns(data.issues, filter) : null), [board, data.issues, filter]);
+  const tiles = useMemo(() => (board && boardData ? boardTiles(boardData.columns, entries) : []), [board, boardData, entries]);
+  const activeColumn = useMemo(
+    () => (board && boardData && column ? boardData.columns.find((item) => item.id === column) ?? null : null),
+    [board, boardData, column]
+  );
 
   return (
     <>
@@ -261,80 +282,71 @@ function WorkView({
         </span>
       </div>
         {board && boardData ? (
-          <div className="board-wrap">
-            <div className="board">
-              {boardData.columns.map((column) => {
-                const { activeDone, archivedDone } = column.id === 'done' ? partitionDoneColumn(column.items, byId) : { activeDone: column.items, archivedDone: [] };
-                const archiveOpen = showArchived || Boolean(filter.trim());
-                const card = (issue: DisplayIssue) => {
-                    const parent = issue.parentId ? byId.get(issue.parentId) : null;
-                    const run = activeRunForIssue(data.activeRuns, issue.id);
-                    const live = run && ['STARTING', 'RUNNING', 'STOPPING'].includes(run.state);
-                    const needsYou = entries.some((entry) => entry.issueId === issue.id && isNeedsYou(entry));
-                    const isRework = ['LEAD_REJECTED', 'QA_REJECTED', 'USER_REJECTED'].includes(issue.state);
-                    const actor = whoActs(issue, data.actors, t('You'), entries, t('PM'));
-                    return (
-                      <a
-                        key={issue.id}
-                        className="bcard"
-                        href={`/w/${encodeURIComponent(issue.workspaceId)}/issues/${encodeURIComponent(issue.id)}`}
-                        onClick={(event) => {
-                          if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-                          event.preventDefault();
-                          onSelect(issue.id);
-                        }}
-                      >
-                        <span className="ch"><span className="mono">{issue.key}</span><Avatar name={actor.name} isYou={actor.isYou} /></span>
-                        <span className="ct" title={issue.titleSuffix}>{issue.titleSuffix}</span>
-                        <span className="par cut">{parent?.titleSuffix ?? t('Requirement')}</span>
-                        <span className="cf">
-                          {issue.state === 'LEAD_REVIEW' ? (
-                            <span className="chip">{issue.stage === 'FINAL' ? t('Final') : t('Initial')}</span>
-                          ) : null}
-                          {issue.state === 'USER_ACCEPTANCE' && issue.acceptedDigest ? (
-                            <span className="chip ok">{render({ key: 'Accepted', values: {} })}</span>
-                          ) : null}
-                          {isRework ? <span className="chip rework">{t('Rework')}</span> : null}
-                          {needsYou ? <span className="chip you">{t('Decision inbox')}</span> : null}
-                          {live ? <LiveChip startedAt={run.startedAt ?? run.createdAt} now={now} /> : null}
-                        </span>
-                      </a>
-                    );
-                };
-                return <section className="col" key={column.id}>
-                  <h2 className="col-h"><StatusIcon kind={column.icon} progress={column.progress} />
-                    <span>{column.id === 'done' ? render({ key: 'Done', values: {} }) : t(column.labelKey)}</span><span className="col-count">{activeDone.length}</span></h2>
-                  {activeDone.map(card)}
-                  {archivedDone.length ? <>
-                    {!filter.trim() ? <button type="button" className="arch-toggle" aria-expanded={archiveOpen} onClick={() => setShowArchived(open => !open)}>
-                      <UiIcon name="archive" size={14} />{(archiveOpen ? t('Hide archived ({count})') : t('Show archived done ({count})')).replace('{count}', String(archivedDone.length))}</button> : null}
-                    {archiveOpen ? archivedDone.map(card) : null}
-                  </> : null}
-                </section>;
-              })}
+          activeColumn ? (
+            <>
+              <div className="bcol6">
+                <a className="back6" href={routeUrl(poolRoute(data.workspace.id, 'board'))} onClick={event => followLink(event, () => onColumn(undefined))}>
+                  <UiIcon name="chev" size={13} /><span>{t('Board')}</span>
+                </a>
+                <span className="bcol6-t">
+                  <StatusIcon kind={activeColumn.icon} progress={activeColumn.progress} />
+                  {activeColumn.id === 'done' ? render({ key: 'Done', values: {} }) : t(activeColumn.labelKey)}
+                </span>
+                <span className="wcnt">{activeColumn.items.length}</span>
+              </div>
+              <table className="itab">
+                <thead><tr><th scope="col">{t('Run issue')}</th><th scope="col">{t('Status')}</th><th scope="col">{t('Who acts')}</th></tr></thead>
+                <tbody>{activeColumn.items.length ? activeColumn.items.map(item => (
+                  <WorkRow key={item.id} issue={item} workspace={data} entries={entries} now={now} mode="board" column={activeColumn.id} flat
+                    onSelect={onSelect} selected={issueId === item.id} lead={null}
+                    needsYou={entries.some(entry => entry.issueId === item.id && isNeedsYou(entry))} />
+                )) : <tr><td colSpan={3} className="muted">{t('Nothing in this column yet')}</td></tr>}</tbody>
+              </table>
+            </>
+          ) : (
+            <>
+              <div className="tiles6">
+                {tiles.map((tile) => (
+                  <a
+                    key={tile.id}
+                    className={`tile6${tile.waitingCount ? ' wait' : ''}`}
+                    href={routeUrl(poolRoute(data.workspace.id, 'board', undefined, tile.id))}
+                    onClick={(event) => followLink(event, () => onColumn(tile.id))}
+                  >
+                    <div className="tile6-h">
+                      <StatusIcon kind={tile.icon} progress={tile.progress} />
+                      <span>{tile.id === 'done' ? render({ key: 'Done', values: {} }) : t(tile.labelKey)}</span>
+                      <b>{tile.count}</b>
+                    </div>
+                    <ul>
+                      {tile.preview.length ? tile.preview.map((item) => (
+                        <li key={item.id}><span className="mono">{item.key}</span><span className="cut">{item.titleSuffix}</span></li>
+                      )) : <li className="muted">{t('Nothing here')}</li>}
+                    </ul>
+                    <span className="more6">
+                      {tile.waitingCount ? <><span className="wwait">{tile.waitingCount}</span>{(tile.waitingCount === 1 ? t('{count} needs you') : t('{count} need you')).replace('{count}', '')}</> : null}
+                      {tile.waitingCount && tile.moreCount ? <span className="sep6">·</span> : null}
+                      {tile.moreCount ? t('{count} more').replace('{count}', String(tile.moreCount)) : null}
+                    </span>
+                  </a>
+                ))}
+              </div>
               {boardData.notOnBoard.length ? (
                 <p className="muted board-rest">
                   {t('Not on the board')}:{' '}
                   {boardData.notOnBoard.map((issue, index) => (
                     <span key={issue.id}>
                       {index > 0 ? ', ' : ''}
-                      <a
-                        className="lnk"
-                        href={`/w/${encodeURIComponent(issue.workspaceId)}/issues/${encodeURIComponent(issue.id)}`}
-                        onClick={(event) => {
-                          if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-                          event.preventDefault();
-                          onSelect(issue.id);
-                        }}
-                      >
+                      <a className="lnk" href={routeUrl(poolRoute(issue.workspaceId, 'board', issue.id))}
+                        onClick={(event) => followLink(event, () => onSelect(issue.id))}>
                         {issue.titleSuffix} ({render({ key: issue.state === 'ON_HOLD' ? 'On hold' : 'abandoned', values: {} })})
                       </a>
                     </span>
                   ))}
                 </p>
               ) : null}
-            </div>
-          </div>
+            </>
+          )
         ) : (
           <table className="itab">
             <thead><tr><th scope="col">{t('Requirement')}</th><th scope="col">{t('Status')}</th><th scope="col">{t('Who acts')}</th></tr></thead>
@@ -365,38 +377,130 @@ function WorkView({
   );
 }
 
-export function WorkspaceRegistration({ onRegistered }: { onRegistered(workspace: Workspace): void }) {
+const REGISTER_ERRORS: Record<string, string> = {
+  GIT_WORKSPACE_REQUIRED: 'This folder is not a Git repository.',
+  UNSUPPORTED_PROVIDER: 'Its origin is not a GitHub repository.',
+  GIT_BINDING_UNAVAILABLE: 'Cannot read the origin remote of this repository.'
+};
+
+function WorkspaceRegisterForm({
+  inModal = false,
+  onCancel,
+  onRegistered
+}: {
+  inModal?: boolean;
+  onCancel?(): void;
+  onRegistered(workspace: Workspace): void;
+}) {
+  const t = useText();
+  const online = useContext(OnlineContext);
+  const [name, setName] = useState('');
+  const [prefix, setPrefix] = useState('');
+  const [prefixEdited, setPrefixEdited] = useState(false);
+  const [root, setRoot] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const key = useRef(crypto.randomUUID());
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !online) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await mutation<{ workspace: Workspace }>('workspace_register', {
+        idempotencyKey: key.current,
+        root: root.trim(),
+        name: name.trim(),
+        prefix: prefix.trim(),
+        bindRemote: 'origin'
+      });
+      key.current = crypto.randomUUID();
+      onRegistered(result.workspace);
+    } catch (failure) {
+      const known = failure instanceof ApiError ? REGISTER_ERRORS[failure.code] : undefined;
+      setError(t(known ?? errorText(failure)));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const fields = (
+    <>
+      <p className="notice">
+        {t('Every workspace is bound to a GitHub repository; deliveries are verified against its commits.')}
+      </p>
+      <Field label={t('Name')}>
+        <input
+          name="name"
+          required
+          maxLength={120}
+          autoFocus={inModal}
+          value={name}
+          onChange={(event) => {
+            const next = event.target.value;
+            setName(next);
+            if (!prefixEdited) setPrefix(next.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase());
+          }}
+        />
+      </Field>
+      <Field label={t('Key prefix')}>
+        <input
+          name="prefix"
+          required
+          pattern="[A-Z][A-Z0-9]{1,9}"
+          maxLength={10}
+          placeholder="APP"
+          value={prefix}
+          onChange={(event) => {
+            const next = event.target.value;
+            setPrefix(next);
+            setPrefixEdited(next !== '');
+          }}
+        />
+      </Field>
+      <Field label={t('Project folder (Git repository)')} hint={t('Use an existing absolute directory. Its contents stay local.')}>
+        <input
+          name="root"
+          required
+          placeholder="D:\Git\my-project"
+          value={root}
+          onChange={(event) => setRoot(event.target.value)}
+        />
+      </Field>
+    </>
+  );
+
+  return (
+    <form onSubmit={(event) => void submit(event)} className={inModal ? undefined : 'settings-form'} aria-busy={busy}>
+      <fieldset disabled={busy || !online}>
+        {inModal ? <div className="form-body">{fields}</div> : fields}
+        {error ? <p className="error" role="alert">{error}</p> : null}
+        {busy ? <p className="saving" role="status">{t('Saving…')}</p> : null}
+        {inModal ? (
+          <footer className="form-footer">
+            <button type="button" className="btn" onClick={onCancel}>{t('Cancel')}</button>
+            <button type="submit" className="btn primary">{t('Add workspace')}</button>
+          </footer>
+        ) : (
+          <button className="btn primary" type="submit">{t('Register workspace')}</button>
+        )}
+      </fieldset>
+    </form>
+  );
+}
+
+function AddWorkspaceModal({ onClose, onRegistered }: { onClose(): void; onRegistered(workspace: Workspace): void }) {
   const t = useText();
   return (
-    <AsyncForm
-      className="settings-form"
-      onSave={async (data) => {
-        const result = await mutation<{ workspace: Workspace }>('workspace_register', {
-          ...formKey(data),
-          root: String(data.get('root')),
-          name: String(data.get('name')),
-          prefix: String(data.get('prefix'))
-        });
-        onRegistered(result.workspace);
-      }}
-    >
-      <Field label={t('Workspace name')}>
-        <input name="name" required maxLength={120} />
-      </Field>
-      <Field
-        label={t('Project directory')}
-        hint={t('Use an existing absolute directory. Its contents stay local.')}
-      >
-        <input name="root" required placeholder="C:\Projects\my-project" />
-      </Field>
-      <Field label={t('Issue prefix')}>
-        <input name="prefix" required pattern="[A-Z][A-Z0-9]{1,9}" maxLength={10} placeholder="APP" />
-      </Field>
-      <button className="btn primary" type="submit">
-        {t('Register workspace')}
-      </button>
-    </AsyncForm>
+    <Modal title={t('Add a workspace')} onClose={onClose}>
+      <WorkspaceRegisterForm inModal onCancel={onClose} onRegistered={onRegistered} />
+    </Modal>
   );
+}
+
+export function WorkspaceRegistration({ onRegistered }: { onRegistered(workspace: Workspace): void }) {
+  return <WorkspaceRegisterForm onRegistered={onRegistered} />;
 }
 
 const SECTION_TITLE: Record<SettingsSection, string> = {
