@@ -8,7 +8,7 @@ import type { Preview } from './card-model';
 import { AuditDetails, Markdown, useCodeText, useSentence, useSeverityText } from './CardKit';
 import { Avatar, ProgressRing, StatusIcon, UiIcon } from './Icons';
 import type { IssueDialog } from './IssueForms';
-import { useDateText, usePreferences, useRoleWords } from './Preferences';
+import { useDateText, useRoleWords, useText } from './Preferences';
 import { poolRoute, routeUrl } from './routes';
 import type { AppRoute, WorkMode } from './routes';
 import { wakeReasonSentence } from './sentences';
@@ -39,7 +39,11 @@ export function defaultSectionOpen(section: OverviewSectionId, problemCount = 0)
 }
 
 export function previewSnippet(text: string): string {
-  const normalized = text.replace(/\s+/g, ' ').trim();
+  const normalized = text
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
+    .replace(/\*\*|__|`/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
   if (!normalized) return '';
   return normalized.length > 48 ? `${normalized.slice(0, 48)}…` : normalized;
 }
@@ -92,7 +96,7 @@ function FilePreviewRow({
   path: string;
   size: number | null;
 }) {
-  const { t } = usePreferences();
+  const t = useText();
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<{ bytes: Uint8Array; total: number } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -201,8 +205,7 @@ export function IssuePanel({
   onRefresh(): void;
   onNavigate(route: AppRoute): void;
 }) {
-  const { locale, t } = usePreferences();
-  const zh = locale === 'zh-CN';
+  const t = useText();
   const render = useSentence();
   const codeText = useCodeText();
   const severityText = useSeverityText();
@@ -740,7 +743,7 @@ export function IssuePanel({
                 {!issue.parentId ? (
                   <CollapsibleSection
                     title={t('Tasks')}
-                    preview={childTasks.length ? (zh ? `${childTasks.length} 个子单` : `${childTasks.length} tasks`) : ''}
+                    preview={childTasks.length === 1 ? t('1 task') : childTasks.length ? t('{count} tasks').replace('{count}', String(childTasks.length)) : ''}
                     open={isSectionOpen('tasks')}
                     onToggle={(next) => toggleSection('tasks', next)}
                   >
@@ -767,7 +770,7 @@ export function IssuePanel({
                 {criteria.length ? (
                   <CollapsibleSection
                     title={t('Acceptance criteria')}
-                    preview={zh ? `${criteria.length} 条标准` : `${criteria.length} criteria`}
+                    preview={criteria.length === 1 ? t('1 criterion') : t('{count} criteria').replace('{count}', String(criteria.length))}
                     open={isSectionOpen('crit')}
                     onToggle={(next) => toggleSection('crit', next)}
                   >
@@ -798,7 +801,7 @@ export function IssuePanel({
                 {defects.length ? (
                   <CollapsibleSection
                     title={t('Open problems')}
-                    preview={zh ? `${defects.length} 个问题` : `${defects.length} problems`}
+                    preview={defects.length === 1 ? t('1 problem') : t('{count} problems').replace('{count}', String(defects.length))}
                     open={isSectionOpen('prob')}
                     onToggle={(next) => toggleSection('prob', next)}
                   >

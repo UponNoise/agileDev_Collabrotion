@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { DisplayIssue, InboxEntry, IssueData, WorkspaceData } from '../web/api.ts';
 import { translate } from '../web/locales.ts';
-import { issueActionsForPacket, partitionDoneColumn, whoActs } from '../web/work-model.ts';
+import { boardColumns, issueActionsForPacket, whoActs } from '../web/work-model.ts';
 
 const workspace = { id: 'one', name: 'First' } as WorkspaceData['workspace'];
 const makeIssue = (id: string, state: DisplayIssue['state'], parentId: string | null = null): DisplayIssue => ({
@@ -111,14 +111,13 @@ test('action visibility follows live execution, capacity, readiness, and each li
     ['design', 'design_submit', 'decomposition', 'git', 'grants', 'plan']);
 });
 
-test('Done board partitions archived rows and the actor reflects attention, not just issue state', () => {
-  const items = [closed, doneChild, archivedChild];
-  const lookup = new Map(workspaceData.issues.map(issue => [issue.id, issue]));
-  assert.deepEqual(partitionDoneColumn(items, lookup), { activeDone: [doneChild], archivedDone: [closed, archivedChild] });
+test('the Done tile keeps archived rows and the actor reflects attention, not just issue state', () => {
+  const done = boardColumns([root, doneChild, closed, archivedChild], '').columns.find(column => column.id === 'done');
+  assert.deepEqual(done?.items.map(item => item.id), [doneChild.id, archivedChild.id]);
   for (const kind of ['DESIGN_REVIEW', 'DELIVERY_ACCEPTANCE', 'SCOPE_DECISION', 'RUN_RECONCILE', 'DEFECT_TRIAGE', 'AGENT_QUESTION'] as const) {
     assert.deepEqual(whoActs(root, [], 'You', [makeEntry(kind, root.id)]), { name: 'You', isYou: true });
   }
   assert.deepEqual(whoActs(root, [], 'You', [makeEntry('CLOSURE_BLOCKED', root.id, 'BLOCKED')]), { name: 'PM', isYou: false });
   const source = readFileSync(new URL('../web/WorkspaceViews.tsx', import.meta.url), 'utf8');
-  assert.match(source, /archiveOpen = showArchived \|\| Boolean\(filter.trim\(\)\)/);
+  assert.doesNotMatch(source, /showArchived|arch-toggle/);
 });

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { after, test } from 'node:test';
 import React, { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -91,6 +91,7 @@ test('collapsible overview section defaults open Requirement and non-empty Open 
   assert.equal(previewSnippet('  short   summary '), 'short summary');
   assert.equal(previewSnippet('a'.repeat(48)), 'a'.repeat(48));
   assert.equal(previewSnippet('a'.repeat(60)), `${'a'.repeat(48)}…`);
+  assert.equal(previewSnippet('## Goal\n\n- **Fast** start with `npm ci`\n1. then build'), 'Goal Fast start with npm ci then build');
 });
 
 test('BrandMark renders distinct gradient ids and add-workspace submits bindRemote origin', () => {
@@ -105,10 +106,12 @@ test('BrandMark renders distinct gradient ids and add-workspace submits bindRemo
   assert.match(appSource, /<BrandMark size=\{32\} \/>/);
 
   const htmlSource = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
-  assert.match(htmlSource, /<link rel="icon" type="image\/svg\+xml" href="data:image\/svg\+xml,/);
-  assert.equal(existsSync(new URL('../assets/brand/agiledev-mark.svg', import.meta.url)), true);
+  assert.match(htmlSource, /<link rel="icon" type="image\/svg\+xml" href="\/favicon\.svg" \/>/);
+  assert.match(readFileSync(new URL('../web/public/favicon.svg', import.meta.url), 'utf8'), /<linearGradient id="agm"/);
+  assert.match(readFileSync(new URL('../src/http.ts', import.meta.url), 'utf8'), /path === '\/favicon\.svg'/);
 
   const viewsSource = readFileSync(new URL('../web/WorkspaceViews.tsx', import.meta.url), 'utf8');
   assert.match(viewsSource, /mutation<\{ workspace: Workspace \}>\('workspace_register',[\s\S]*?bindRemote:\s*'origin'/);
   assert.match(viewsSource, /className="btn sm addws5"/);
+  assert.match(viewsSource, /boardData\.notOnBoard\.length/);
 });

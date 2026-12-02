@@ -69,8 +69,7 @@ export function PoolView({ workspaces, workspacesLoaded, workspacesById, data, w
   entries: readonly InboxEntry[]; filter: string; online: boolean; onCreate(): void; onRegistered(workspace: Workspace): void;
   onFilter(value: string): void; onNavigate(route: AppRoute): void; inspector: ReactNode;
 }) {
-  const { locale, t } = usePreferences();
-  const zh = locale === 'zh-CN';
+  const t = useText();
   const [addWorkspaceOpen, setAddWorkspaceOpen] = useState(false);
   const selected = workspaces.find(workspace => workspace.id === workspaceId);
   return <div className={`pool5${issueId ? ' with-insp' : ''}`}>
@@ -106,7 +105,7 @@ export function PoolView({ workspaces, workspacesLoaded, workspacesById, data, w
           </a>;
         })}
         <button type="button" className="btn sm addws5" disabled={!online} onClick={() => setAddWorkspaceOpen(true)}>
-          <UiIcon name="plus" size={13} />{zh ? '添加工作区' : 'Add workspace'}
+          <UiIcon name="plus" size={13} />{t('Add workspace')}
         </button>
       </div> : null}
       <div id="pool-workspace-panel" role={selected ? 'tabpanel' : undefined}
@@ -227,8 +226,7 @@ function WorkView({
   onColumn(column: BoardColumnId | undefined): void;
   onSelect(issueId: string): void;
 }) {
-  const { locale, t } = usePreferences();
-  const zh = locale === 'zh-CN';
+  const t = useText();
   const repo = workspaceRepoLabel(data.workspace, gitBindings, t);
   const render = useSentence();
   const [toggled, setToggled] = useState<Set<string>>(() => new Set());
@@ -302,36 +300,52 @@ function WorkView({
                   <WorkRow key={item.id} issue={item} workspace={data} entries={entries} now={now} mode="board" column={activeColumn.id} flat
                     onSelect={onSelect} selected={issueId === item.id} lead={null}
                     needsYou={entries.some(entry => entry.issueId === item.id && isNeedsYou(entry))} />
-                )) : <tr><td colSpan={3} className="muted">{zh ? '这一栏还没有事项' : 'Nothing in this column yet'}</td></tr>}</tbody>
+                )) : <tr><td colSpan={3} className="muted">{t('Nothing in this column yet')}</td></tr>}</tbody>
               </table>
             </>
           ) : (
-            <div className="tiles6">
-              {tiles.map((tile) => (
-                <a
-                  key={tile.id}
-                  className={`tile6${tile.waitingCount ? ' wait' : ''}`}
-                  href={routeUrl(poolRoute(data.workspace.id, 'board', undefined, tile.id))}
-                  onClick={(event) => followLink(event, () => onColumn(tile.id))}
-                >
-                  <div className="tile6-h">
-                    <StatusIcon kind={tile.icon} progress={tile.progress} />
-                    <span>{tile.id === 'done' ? render({ key: 'Done', values: {} }) : t(tile.labelKey)}</span>
-                    <b>{tile.count}</b>
-                  </div>
-                  <ul>
-                    {tile.preview.length ? tile.preview.map((item) => (
-                      <li key={item.id}><span className="mono">{item.key}</span><span className="cut">{item.titleSuffix}</span></li>
-                    )) : <li className="muted">{zh ? '暂无事项' : 'Nothing here'}</li>}
-                  </ul>
-                  <span className="more6">
-                    {tile.waitingCount ? <><span className="wwait">{tile.waitingCount}</span>{zh ? ' 件等你' : ' need you'}</> : null}
-                    {tile.waitingCount && tile.moreCount ? <span className="sep6">·</span> : null}
-                    {tile.moreCount ? (zh ? `还有 ${tile.moreCount} 项` : `${tile.moreCount} more`) : null}
-                  </span>
-                </a>
-              ))}
-            </div>
+            <>
+              <div className="tiles6">
+                {tiles.map((tile) => (
+                  <a
+                    key={tile.id}
+                    className={`tile6${tile.waitingCount ? ' wait' : ''}`}
+                    href={routeUrl(poolRoute(data.workspace.id, 'board', undefined, tile.id))}
+                    onClick={(event) => followLink(event, () => onColumn(tile.id))}
+                  >
+                    <div className="tile6-h">
+                      <StatusIcon kind={tile.icon} progress={tile.progress} />
+                      <span>{tile.id === 'done' ? render({ key: 'Done', values: {} }) : t(tile.labelKey)}</span>
+                      <b>{tile.count}</b>
+                    </div>
+                    <ul>
+                      {tile.preview.length ? tile.preview.map((item) => (
+                        <li key={item.id}><span className="mono">{item.key}</span><span className="cut">{item.titleSuffix}</span></li>
+                      )) : <li className="muted">{t('Nothing here')}</li>}
+                    </ul>
+                    <span className="more6">
+                      {tile.waitingCount ? <><span className="wwait">{tile.waitingCount}</span>{(tile.waitingCount === 1 ? t('{count} needs you') : t('{count} need you')).replace('{count}', '')}</> : null}
+                      {tile.waitingCount && tile.moreCount ? <span className="sep6">·</span> : null}
+                      {tile.moreCount ? t('{count} more').replace('{count}', String(tile.moreCount)) : null}
+                    </span>
+                  </a>
+                ))}
+              </div>
+              {boardData.notOnBoard.length ? (
+                <p className="muted board-rest">
+                  {t('Not on the board')}:{' '}
+                  {boardData.notOnBoard.map((issue, index) => (
+                    <span key={issue.id}>
+                      {index > 0 ? ', ' : ''}
+                      <a className="lnk" href={routeUrl(poolRoute(issue.workspaceId, 'board', issue.id))}
+                        onClick={(event) => followLink(event, () => onSelect(issue.id))}>
+                        {issue.titleSuffix} ({render({ key: issue.state === 'ON_HOLD' ? 'On hold' : 'abandoned', values: {} })})
+                      </a>
+                    </span>
+                  ))}
+                </p>
+              ) : null}
+            </>
           )
         ) : (
           <table className="itab">
@@ -363,14 +377,11 @@ function WorkView({
   );
 }
 
-function workspaceRegisterError(failure: unknown, zh: boolean, t: (text: string) => string): string {
-  if (failure instanceof ApiError) {
-    if (failure.code === 'GIT_WORKSPACE_REQUIRED') return zh ? '这个目录不是 Git 仓库。' : 'This folder is not a Git repository.';
-    if (failure.code === 'UNSUPPORTED_PROVIDER') return zh ? '它的 origin 不是 GitHub 仓库。' : 'Its origin is not a GitHub repository.';
-    if (failure.code === 'GIT_BINDING_UNAVAILABLE') return zh ? '读不到这个仓库的 origin 远端。' : "The repository's origin remote cannot be read.";
-  }
-  return t(errorText(failure));
-}
+const REGISTER_ERRORS: Record<string, string> = {
+  GIT_WORKSPACE_REQUIRED: 'This folder is not a Git repository.',
+  UNSUPPORTED_PROVIDER: 'Its origin is not a GitHub repository.',
+  GIT_BINDING_UNAVAILABLE: 'Cannot read the origin remote of this repository.'
+};
 
 function WorkspaceRegisterForm({
   inModal = false,
@@ -381,8 +392,7 @@ function WorkspaceRegisterForm({
   onCancel?(): void;
   onRegistered(workspace: Workspace): void;
 }) {
-  const { locale, t } = usePreferences();
-  const zh = locale === 'zh-CN';
+  const t = useText();
   const online = useContext(OnlineContext);
   const [name, setName] = useState('');
   const [prefix, setPrefix] = useState('');
@@ -408,7 +418,8 @@ function WorkspaceRegisterForm({
       key.current = crypto.randomUUID();
       onRegistered(result.workspace);
     } catch (failure) {
-      setError(workspaceRegisterError(failure, zh, t));
+      const known = failure instanceof ApiError ? REGISTER_ERRORS[failure.code] : undefined;
+      setError(t(known ?? errorText(failure)));
     } finally {
       setBusy(false);
     }
@@ -417,11 +428,9 @@ function WorkspaceRegisterForm({
   const fields = (
     <>
       <p className="notice">
-        {zh
-          ? '每个工作区都要绑定一个 GitHub 仓库；交付以这个仓库里的提交核验。'
-          : 'Every workspace is bound to a GitHub repository; deliveries are verified against its commits.'}
+        {t('Every workspace is bound to a GitHub repository; deliveries are verified against its commits.')}
       </p>
-      <Field label={zh ? '名称' : 'Name'}>
+      <Field label={t('Name')}>
         <input
           name="name"
           required
@@ -435,7 +444,7 @@ function WorkspaceRegisterForm({
           }}
         />
       </Field>
-      <Field label={zh ? '单号前缀' : 'Key prefix'}>
+      <Field label={t('Key prefix')}>
         <input
           name="prefix"
           required
@@ -450,7 +459,7 @@ function WorkspaceRegisterForm({
           }}
         />
       </Field>
-      <Field label={zh ? '项目目录（Git 仓库）' : 'Project folder (Git repository)'}>
+      <Field label={t('Project folder (Git repository)')} hint={t('Use an existing absolute directory. Its contents stay local.')}>
         <input
           name="root"
           required
@@ -471,7 +480,7 @@ function WorkspaceRegisterForm({
         {inModal ? (
           <footer className="form-footer">
             <button type="button" className="btn" onClick={onCancel}>{t('Cancel')}</button>
-            <button type="submit" className="btn primary">{zh ? '添加工作区' : 'Add workspace'}</button>
+            <button type="submit" className="btn primary">{t('Add workspace')}</button>
           </footer>
         ) : (
           <button className="btn primary" type="submit">{t('Register workspace')}</button>

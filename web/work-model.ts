@@ -54,15 +54,6 @@ export function orderedTasks(tasks: readonly DisplayIssue[]): DisplayIssue[] {
   return [...tasks.filter(task => !isTerminal(task)), ...tasks.filter(isTerminal)];
 }
 
-export function partitionDoneColumn(items: readonly DisplayIssue[], byId: ReadonlyMap<string, DisplayIssue>) {
-  const activeDone: DisplayIssue[] = [];
-  const archivedDone: DisplayIssue[] = [];
-  for (const item of items) {
-    (item.parentId && !isTerminal(byId.get(item.parentId)) ? activeDone : archivedDone).push(item);
-  }
-  return { activeDone, archivedDone };
-}
-
 export function workspaceRepoLabel(workspace: Workspace, bindings: ReadonlyMap<string, GitBinding>, t: (key: string) => string) {
   const binding = workspace.gitBindingId ? bindings.get(workspace.gitBindingId) : undefined;
   if (binding) return { text: binding.repository, mono: true, isGit: true };

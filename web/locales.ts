@@ -22,8 +22,6 @@ const pairs: [string, string][] = [
   ['File delivery', '文件交付'],
   ['Filter issues', '筛选需求或子单'],
   ['Requirement', '需求'],
-  ['Show archived done ({count})', '查看已归档完成项 ({count})'],
-  ['Hide archived ({count})', '收起已归档完成项 ({count})'],
   ['Issue actions', '事项操作'],
   ['Assign', '指派'],
   ['Review the design', '审核设计'],
@@ -1316,7 +1314,26 @@ const cardPairs: [string, string][] = [
   ['Stop run', '停止运行'],
   ['No runs recorded yet.', '还没有运行记录。'],
   ['Create a workspace first.', '请先创建一个工作区。'],
-  ['Antigravity (needs check)', 'Antigravity（需重新实测）']
+  ['Antigravity (needs check)', 'Antigravity（需重新实测）'],
+  ['Add workspace', '添加工作区'],
+  ['Nothing in this column yet', '这一栏还没有事项'],
+  ['Nothing here', '暂无事项'],
+  ['{count} needs you', '{count} 件等你'],
+  ['{count} need you', '{count} 件等你'],
+  ['{count} more', '还有 {count} 项'],
+  ['This folder is not a Git repository.', '这个目录不是 Git 仓库。'],
+  ['Its origin is not a GitHub repository.', '它的 origin 不是 GitHub 仓库。'],
+  ['Cannot read the origin remote of this repository.', '读不到这个仓库的 origin 远端。'],
+  ['Every workspace is bound to a GitHub repository; deliveries are verified against its commits.', '每个工作区都要绑定一个 GitHub 仓库；交付以这个仓库里的提交核验。'],
+  ['Name', '名称'],
+  ['Key prefix', '单号前缀'],
+  ['Project folder (Git repository)', '项目目录（Git 仓库）'],
+  ['1 task', '1 个子单'],
+  ['{count} tasks', '{count} 个子单'],
+  ['1 criterion', '1 条标准'],
+  ['{count} criteria', '{count} 条标准'],
+  ['1 problem', '1 个问题'],
+  ['{count} problems', '{count} 个问题']
 ];
 const zh = new Map([...pairs, ...cardPairs]);
 const folded = new Map([...pairs, ...cardPairs].map(([source, target]) => [source.toLowerCase(), target]));
