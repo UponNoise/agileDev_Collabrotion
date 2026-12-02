@@ -844,6 +844,15 @@ export class Workflow {
       let commonDir = null;
       try { commonDir = realpathSync(resolve(root, execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).trim())); } catch {}
       const w: Workspace = { id: randomUUID(), name: a.name, prefix: a.prefix, root, commonDir, sequence: 0 };
+      if (a.bindRemote) {
+        if (!commonDir) throw new DomainError('GIT_WORKSPACE_REQUIRED', 'Select a Git repository with a GitHub origin');
+        const binding = inspectGitBinding(w, a.bindRemote, actor.id);
+        s.put('git_binding', binding, w.id);
+        w.gitBindingId = binding.id;
+        s.put('workspace', w, w.id);
+        s.event(w.id, actor, op, w.id, { name: w.name, bindingId: binding.id });
+        return { workspace: w, binding };
+      }
       s.put('workspace', w, w.id); s.event(w.id, actor, op, w.id, { name: w.name });
       return { workspace: w };
     }

@@ -1,5 +1,6 @@
 import type { InboxKind } from '../src/contracts';
 import type { InboxEntry } from './api';
+import type { BoardColumnId } from './work-model';
 
 export type WorkMode = 'list' | 'board';
 export type SettingsSection = 'general' | 'notify' | 'workspace' | 'agents' | 'checks';
@@ -13,7 +14,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
 ];
 
 export type AppRoute =
-  | { dest: 'pool'; workspaceId: string | null; mode: WorkMode; issueId?: string }
+  | { dest: 'pool'; workspaceId: string | null; mode: WorkMode; column?: BoardColumnId; issueId?: string }
   | { dest: 'runs'; workspaceId: string | null; runId: string | null }
   | {
       dest: 'decisions';
@@ -57,11 +58,33 @@ function asInboxKind(value: string | null): InboxKind | null {
   return value && INBOX_KINDS.has(value) ? (value as InboxKind) : null;
 }
 
-export function poolRoute(workspaceId: string | null = null, mode: WorkMode = 'list', issueId?: string): AppRoute & { dest: 'pool' } {
-  return { dest: 'pool', workspaceId, mode, ...(issueId ? { issueId } : {}) };
+const BOARD_COLUMNS = new Set<BoardColumnId>(['todo', 'dev', 'review', 'qa', 'acceptance', 'done']);
+
+export function asBoardColumn(value: string | null | undefined): BoardColumnId | undefined {
+  return value && BOARD_COLUMNS.has(value as BoardColumnId) ? (value as BoardColumnId) : undefined;
 }
 
-export function parseLocation(pathname: string, search: string, inspectorMode: WorkMode = 'list'): ParsedLocation {
+export function poolRoute(
+  workspaceId: string | null = null,
+  mode: WorkMode = 'list',
+  issueId?: string,
+  column?: BoardColumnId
+): AppRoute & { dest: 'pool' } {
+  return {
+    dest: 'pool',
+    workspaceId,
+    mode,
+    ...(mode === 'board' && column ? { column } : {}),
+    ...(issueId ? { issueId } : {})
+  };
+}
+
+export function parseLocation(
+  pathname: string,
+  search: string,
+  inspectorMode: WorkMode = 'list',
+  inspectorColumn?: BoardColumnId
+): ParsedLocation {
   const match = pathname.match(/^\/w\/([^/]+)\/issues\/([^/]+)$/);
   const query = new URLSearchParams(search);
   const pathWorkspace = match?.[1] ? decodeURIComponent(match[1]) : null;
@@ -80,7 +103,7 @@ export function parseLocation(pathname: string, search: string, inspectorMode: W
   }
 
   if (pathWorkspace && pathIssue) {
-    const route = poolRoute(pathWorkspace, inspectorMode, pathIssue);
+    const route = poolRoute(pathWorkspace, inspectorMode, pathIssue, inspectorMode === 'board' ? inspectorColumn : undefined);
     return { route, legacy: search ? { kind: 'canonicalize', route } : null };
   }
 
@@ -111,8 +134,10 @@ export function parseLocation(pathname: string, search: string, inspectorMode: W
       kind: asInboxKind(query.get('kind'))
     };
   } else {
+    const boardMode = view === 'board' || (!view && query.get('mode') === 'board');
+    const column = boardMode ? asBoardColumn(query.get('column')) : undefined;
     route = workspaceId && (view === 'work' || view === 'backlog' || view === 'board' || (!view && page !== 'all'))
-      ? poolRoute(workspaceId, view === 'board' || (!view && query.get('mode') === 'board') ? 'board' : 'list')
+      ? poolRoute(workspaceId, boardMode ? 'board' : 'list', undefined, column)
       : poolRoute();
   }
   return { route, legacy: view || (route.dest === 'pool' && page) ? { kind: 'canonicalize', route } : null };
@@ -180,7 +205,10 @@ export function routeUrl(route: AppRoute): string {
   } else if (route.dest === 'pool') {
     if (route.workspaceId) {
       params.set('workspace', route.workspaceId);
-      if (route.mode === 'board') params.set('mode', 'board');
+      if (route.mode === 'board') {
+        params.set('mode', 'board');
+        if (route.column) params.set('column', route.column);
+      }
     }
   } else if (route.dest === 'runs') {
     params.set('page', 'runs');

@@ -13,12 +13,25 @@ export interface RequirementProgress {
   waiting: number;
 }
 
+export type BoardColumnId = 'todo' | 'dev' | 'review' | 'qa' | 'acceptance' | 'done';
+
 export interface BoardColumn {
-  id: 'todo' | 'dev' | 'review' | 'qa' | 'acceptance' | 'done';
+  id: BoardColumnId;
   labelKey: string;
   icon: StatusIconKind;
   progress?: number;
   items: DisplayIssue[];
+}
+
+export interface BoardTile {
+  id: BoardColumnId;
+  labelKey: string;
+  icon: StatusIconKind;
+  progress?: number;
+  count: number;
+  preview: DisplayIssue[];
+  moreCount: number;
+  waitingCount: number;
 }
 
 export interface IssueStep {
@@ -332,6 +345,23 @@ export function boardColumns(
   ];
   const notOnBoard = boardItems.filter((issue) => issue.state === 'ON_HOLD' || issue.state === 'ABANDONED');
   return { columns, notOnBoard };
+}
+
+export function boardTiles(
+  columns: readonly BoardColumn[],
+  entries: readonly Pick<InboxEntry, 'issueId' | 'kind' | 'blocking' | 'defect'>[] = []
+): BoardTile[] {
+  const waitingIssues = new Set(entries.filter(isNeedsYou).map((entry) => entry.issueId));
+  return columns.map((column) => ({
+    id: column.id,
+    labelKey: column.labelKey,
+    icon: column.icon,
+    ...(column.progress !== undefined ? { progress: column.progress } : {}),
+    count: column.items.length,
+    preview: column.items.slice(0, 3),
+    moreCount: Math.max(0, column.items.length - 3),
+    waitingCount: column.items.filter((item) => waitingIssues.has(item.id)).length
+  }));
 }
 
 export function issueSteps(

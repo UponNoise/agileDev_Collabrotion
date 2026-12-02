@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { QaReport } from '../src/contracts';
 import { ApiError, command, errorText, harnessName, mutation } from './api';
 import type { DefectRecord, InboxEntry, IssueData, IssueMessageView, WorkspaceData } from './api';
@@ -7,7 +8,7 @@ import type { Preview } from './card-model';
 import { AuditDetails, Markdown, useCodeText, useSentence, useSeverityText } from './CardKit';
 import { Avatar, ProgressRing, StatusIcon, UiIcon } from './Icons';
 import type { IssueDialog } from './IssueForms';
-import { useDateText, useRoleWords, useText } from './Preferences';
+import { useDateText, usePreferences, useRoleWords } from './Preferences';
 import { poolRoute, routeUrl } from './routes';
 import type { AppRoute, WorkMode } from './routes';
 import { wakeReasonSentence } from './sentences';
@@ -25,10 +26,58 @@ import {
   orderedTasks,
   requirementProgress
 } from './work-model';
-import type { LifecycleActionId, RareActionId, ToolbarActionId } from './work-model';
+import type { BoardColumnId, LifecycleActionId, RareActionId, ToolbarActionId } from './work-model';
 import { LiveChip, whoActs, withTriageCount } from './WorkspaceViews';
 
 type IssueTab = 'overview' | 'history' | 'discussion';
+export type OverviewSectionId = 'req' | 'des' | 'tasks' | 'crit' | 'prob' | 'deliv';
+
+export function defaultSectionOpen(section: OverviewSectionId, problemCount = 0): boolean {
+  if (section === 'req') return true;
+  if (section === 'prob') return problemCount > 0;
+  return false;
+}
+
+export function previewSnippet(text: string): string {
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  if (!normalized) return '';
+  return normalized.length > 48 ? `${normalized.slice(0, 48)}…` : normalized;
+}
+
+function CollapsibleSection({
+  title,
+  preview,
+  extra,
+  open,
+  onToggle,
+  children
+}: {
+  title: string;
+  preview: string;
+  extra?: ReactNode;
+  open: boolean;
+  onToggle(open: boolean): void;
+  children: ReactNode;
+}) {
+  return (
+    <details
+      className="csec"
+      open={open}
+      onToggle={(event) => {
+        const next = event.currentTarget.open;
+        if (next !== open) onToggle(next);
+      }}
+    >
+      <summary>
+        <UiIcon name="chev" size={13} />
+        <span className="csec-h">{title}</span>
+        {extra}
+        {preview ? <span className="csec-pv">{preview}</span> : null}
+      </summary>
+      <div className="csec-b">{children}</div>
+    </details>
+  );
+}
 
 function FilePreviewRow({
   workspaceId,
@@ -43,7 +92,7 @@ function FilePreviewRow({
   path: string;
   size: number | null;
 }) {
-  const t = useText();
+  const { t } = usePreferences();
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<{ bytes: Uint8Array; total: number } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -131,6 +180,9 @@ export function IssuePanel({
   entries,
   online,
   mode,
+  column,
+  sectionOpen,
+  onToggleSection,
   onClose,
   onDialog,
   onRefresh,
@@ -141,18 +193,24 @@ export function IssuePanel({
   entries: readonly InboxEntry[];
   online: boolean;
   mode: WorkMode;
+  column?: BoardColumnId;
+  sectionOpen?: Readonly<Record<string, boolean>>;
+  onToggleSection?(key: string, open: boolean): void;
   onClose(): void;
   onDialog(dialog: Omit<IssueDialog, 'id'>): void;
   onRefresh(): void;
   onNavigate(route: AppRoute): void;
 }) {
-  const t = useText();
+  const { locale, t } = usePreferences();
+  const zh = locale === 'zh-CN';
   const render = useSentence();
   const codeText = useCodeText();
   const severityText = useSeverityText();
   const dateText = useDateText();
   const roleWords = useRoleWords();
   const issue = packet.issue;
+  const [localSectionOpen, setLocalSectionOpen] = useState<Record<string, boolean>>({});
+  const sectionState = sectionOpen ?? localSectionOpen;
 
   const [tab, setTab] = useState<IssueTab>('overview');
   const [moreOpen, setMoreOpen] = useState(false);
@@ -406,8 +464,8 @@ export function IssuePanel({
 
   const actions = issueActionsForPacket(packet, workspace, entries);
   const primaryRoute: AppRoute | null = actions.primary ? { dest: 'decisions', ...actions.primary } : null;
-  const workspaceRoute = poolRoute(issue.workspaceId, mode);
-  const issueRoute = (issueId: string) => poolRoute(issue.workspaceId, mode, issueId);
+  const workspaceRoute = poolRoute(issue.workspaceId, mode, undefined, column);
+  const issueRoute = (issueId: string) => poolRoute(issue.workspaceId, mode, issueId, column);
   const follow = (event: React.MouseEvent, route: AppRoute) => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
@@ -502,6 +560,14 @@ export function IssuePanel({
     setMoreOpen(true);
   };
 
+  const isSectionOpen = (section: OverviewSectionId) =>
+    sectionState[`${issue.id}:${section}`] ?? defaultSectionOpen(section, defects.length);
+  const toggleSection = (section: OverviewSectionId, next: boolean) => {
+    const key = `${issue.id}:${section}`;
+    if (onToggleSection) onToggleSection(key, next);
+    else setLocalSectionOpen((previous) => ({ ...previous, [key]: next }));
+  };
+
   return (
     <>
       <header className="bar">
@@ -518,26 +584,28 @@ export function IssuePanel({
       <div className="scroll">
         <div className="issue">
           <div className="i-main">
-            <h1>{issue.titleSuffix}</h1>
-            {primaryRoute || actions.work.length || actions.lifecycle.length || actions.more.length ? <div className="act-bar" role="group" aria-label={t('Issue actions')}>
-              {primaryRoute && actions.primary ? <a className="btn primary sm" href={routeUrl(primaryRoute)} onClick={event => follow(event, primaryRoute)}>{t(actions.primary.labelKey)}</a> : null}
-              {actions.work.map(action => <button key={action.id} type="button" className={`btn sm ${action.tier}`} disabled={!online} onClick={() => void runIssueAction(action.id)}>{t(action.labelKey)}</button>)}
-              {actions.lifecycle.length && (primaryRoute || actions.work.length) ? <span className="act-sep" /> : null}
-              {actions.lifecycle.map(action => <button key={action.id} type="button" className={`btn sm ${action.tier}`} disabled={!online} onClick={() => void runIssueAction(action.id)}>{t(action.labelKey)}</button>)}
-              {actions.more.length ? <button ref={moreBtnRef} type="button" className="btn ghost sm more-btn" aria-haspopup="menu" aria-expanded={moreOpen} disabled={!online} onClick={openMoreMenu}>
-                <UiIcon name="more" />{t('More')}
-              </button> : null}
-            </div> : null}
-            <div className={`status ${actions.primary ? 'you' : ''}`}>
-              {progress?.total && issue.state !== 'DONE' ? <ProgressRing {...progress} /> : <StatusIcon kind={icon.kind} progress={icon.progress} />}
-              <p>{statusText}</p>
-              {liveRun && ['STARTING', 'RUNNING', 'STOPPING'].includes(liveRun.state) ? <LiveChip startedAt={liveRun.startedAt ?? liveRun.createdAt} now={now} /> : null}
+            <div className="ihead6">
+              <h1>{issue.titleSuffix}</h1>
+              {primaryRoute || actions.work.length || actions.lifecycle.length || actions.more.length ? <div className="act-bar" role="group" aria-label={t('Issue actions')}>
+                {primaryRoute && actions.primary ? <a className="btn primary sm" href={routeUrl(primaryRoute)} onClick={event => follow(event, primaryRoute)}>{t(actions.primary.labelKey)}</a> : null}
+                {actions.work.map(action => <button key={action.id} type="button" className={`btn sm ${action.tier}`} disabled={!online} onClick={() => void runIssueAction(action.id)}>{t(action.labelKey)}</button>)}
+                {actions.lifecycle.length && (primaryRoute || actions.work.length) ? <span className="act-sep" /> : null}
+                {actions.lifecycle.map(action => <button key={action.id} type="button" className={`btn sm ${action.tier}`} disabled={!online} onClick={() => void runIssueAction(action.id)}>{t(action.labelKey)}</button>)}
+                {actions.more.length ? <button ref={moreBtnRef} type="button" className="btn ghost sm more-btn" aria-haspopup="menu" aria-expanded={moreOpen} disabled={!online} onClick={openMoreMenu}>
+                  <UiIcon name="more" />{t('More')}
+                </button> : null}
+              </div> : null}
+              <div className={`status ${actions.primary ? 'you' : ''}`}>
+                {progress?.total && issue.state !== 'DONE' ? <ProgressRing {...progress} /> : <StatusIcon kind={icon.kind} progress={icon.progress} />}
+                <p>{statusText}</p>
+                {liveRun && ['STARTING', 'RUNNING', 'STOPPING'].includes(liveRun.state) ? <LiveChip startedAt={liveRun.startedAt ?? liveRun.createdAt} now={now} /> : null}
+              </div>
+              {actionError ? (
+                <p className="error" role="alert">
+                  {actionError}
+                </p>
+              ) : null}
             </div>
-            {actionError ? (
-              <p className="error" role="alert">
-                {actionError}
-              </p>
-            ) : null}
             {steps.length ? (
               <ol className="steps" aria-label={t('Progress')}>
                 {steps.map((step) => (
@@ -620,14 +688,18 @@ export function IssuePanel({
 
             {tab === 'overview' ? (
               <div className="ov" role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
-                <section className="sec">
-                  <div className="sec-h">{issue.parentId ? t('Description') : t('Requirement')}</div>
+                <CollapsibleSection
+                  title={issue.parentId ? t('Description') : t('Requirement')}
+                  preview={previewSnippet(issue.description)}
+                  open={isSectionOpen('req')}
+                  onToggle={(next) => toggleSection('req', next)}
+                >
                   {issue.description ? (
                     <Markdown source={issue.description} />
                   ) : (
                     <p className="muted">{t('No description yet.')}</p>
                   )}
-                </section>
+                </CollapsibleSection>
 
                 {packet.lastRejection ? (
                   <div className="quote">
@@ -639,13 +711,19 @@ export function IssuePanel({
                 ) : null}
 
                 {!issue.parentId && packet.design ? (
-                  <section className="sec">
-                    <div className="sec-h">
-                      <span>{t('Design')}</span>
-                      {packet.design.status === 'DRAFT' ? <span className="chip">{t('Draft')}</span> : null}
-                      {packet.design.status === 'IN_REVIEW' ? <span className="chip you">{t('Awaits you')}</span> : null}
-                      {packet.design.status === 'CHANGES_REQUESTED' ? <span className="chip rework">{t('Changes requested')}</span> : null}
-                    </div>
+                  <CollapsibleSection
+                    title={t('Design')}
+                    preview={previewSnippet(packet.design.content)}
+                    extra={
+                      <>
+                        {packet.design.status === 'DRAFT' ? <span className="chip">{t('Draft')}</span> : null}
+                        {packet.design.status === 'IN_REVIEW' ? <span className="chip you">{t('Awaits you')}</span> : null}
+                        {packet.design.status === 'CHANGES_REQUESTED' ? <span className="chip rework">{t('Changes requested')}</span> : null}
+                      </>
+                    }
+                    open={isSectionOpen('des')}
+                    onToggle={(next) => toggleSection('des', next)}
+                  >
                     {packet.design.status === 'APPROVED' ? (
                       <details className="audit">
                         <summary>{t('Approved design')}</summary>
@@ -656,12 +734,16 @@ export function IssuePanel({
                     ) : (
                       <Markdown source={packet.design.content} />
                     )}
-                  </section>
+                  </CollapsibleSection>
                 ) : null}
 
                 {!issue.parentId ? (
-                  <section className="sec">
-                    <div className="sec-h">{t('Tasks')}</div>
+                  <CollapsibleSection
+                    title={t('Tasks')}
+                    preview={childTasks.length ? (zh ? `${childTasks.length} 个子单` : `${childTasks.length} tasks`) : ''}
+                    open={isSectionOpen('tasks')}
+                    onToggle={(next) => toggleSection('tasks', next)}
+                  >
                     {childTasks.length ? <table className="task-tbl">
                       <thead><tr><th>{t('Task')}</th><th>{t('Status')}</th><th>{t('Who acts')}</th></tr></thead>
                       <tbody>{childTasks.map(child => {
@@ -679,12 +761,16 @@ export function IssuePanel({
                         </tr>;
                       })}</tbody>
                     </table> : <p className="muted">{t('No tasks yet. Plan tasks after design approval or add a new task directly.')}</p>}
-                  </section>
+                  </CollapsibleSection>
                 ) : null}
 
                 {criteria.length ? (
-                  <section className="sec">
-                    <div className="sec-h">{t('Acceptance criteria')}</div>
+                  <CollapsibleSection
+                    title={t('Acceptance criteria')}
+                    preview={zh ? `${criteria.length} 条标准` : `${criteria.length} criteria`}
+                    open={isSectionOpen('crit')}
+                    onToggle={(next) => toggleSection('crit', next)}
+                  >
                     <div className="clist">
                       {criteria.map((criterion) => {
                         const result = qaReport?.results.find((item) => item.criterionId === criterion);
@@ -706,12 +792,16 @@ export function IssuePanel({
                         );
                       })}
                     </div>
-                  </section>
+                  </CollapsibleSection>
                 ) : null}
 
                 {defects.length ? (
-                  <section className="sec">
-                    <div className="sec-h">{t('Open problems')}</div>
+                  <CollapsibleSection
+                    title={t('Open problems')}
+                    preview={zh ? `${defects.length} 个问题` : `${defects.length} problems`}
+                    open={isSectionOpen('prob')}
+                    onToggle={(next) => toggleSection('prob', next)}
+                  >
                     {defects.map((defect) => (
                       <div
                         className={`risk ${['BLOCKER', 'MAJOR'].includes(defect.severity) && defect.state === 'OPEN' ? 'hot' : ''}`}
@@ -726,26 +816,29 @@ export function IssuePanel({
                         </div>
                       </div>
                     ))}
-                  </section>
+                  </CollapsibleSection>
                 ) : null}
 
                 {issue.candidate ? (
-                  <section className="sec">
-                    <div className="sec-h">
-                      <span>{t('Delivery')}</span>
-                      {packet.git?.entries.filter((entry) => /^https:\/\//.test(entry.url)).map((entry) => (
-                        <a
-                          key={`${entry.repository}-${entry.sha}`}
-                          className="lnk sec-right"
-                          href={entry.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {t('View the commit on GitHub')}
-                          <UiIcon name="ext" size={13} />
-                        </a>
-                      ))}
-                    </div>
+                  <CollapsibleSection
+                    title={t('Delivery')}
+                    preview={previewSnippet(issue.candidate.summary || issue.candidate.files.map((file) => file.path).join(', '))}
+                    extra={packet.git?.entries.filter((entry) => /^https:\/\//.test(entry.url)).map((entry) => (
+                      <a
+                        key={`${entry.repository}-${entry.sha}`}
+                        className="lnk sec-right"
+                        href={entry.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        {t('View the commit on GitHub')}
+                        <UiIcon name="ext" size={13} />
+                      </a>
+                    ))}
+                    open={isSectionOpen('deliv')}
+                    onToggle={(next) => toggleSection('deliv', next)}
+                  >
                     {issue.candidate.summary ? <Markdown source={issue.candidate.summary} /> : null}
                     {issue.candidate.files.length && issue.candidate.snapshotId ? (
                       <div className="file-list">
@@ -761,7 +854,7 @@ export function IssuePanel({
                         ))}
                       </div>
                     ) : null}
-                  </section>
+                  </CollapsibleSection>
                 ) : null}
 
                 <AuditDetails

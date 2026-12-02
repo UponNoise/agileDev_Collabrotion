@@ -6,13 +6,13 @@ import { useCodeText } from './CardKit';
 import { AsyncForm, Empty, Field, Modal, OnlineContext } from './components';
 import { DecisionPane, useDecisionInbox, useDecisionSelection } from './Decisions';
 import { useDesktopAttention } from './DesktopAttention';
-import { UiIcon } from './Icons';
+import { BrandMark, UiIcon } from './Icons';
 import type { UiIconName } from './Icons';
 import { IssueForm } from './IssueForms';
 import type { IssueDialog } from './IssueForms';
 import { IssuePanel } from './IssuePanel';
 import { usePreferences, useText } from './Preferences';
-import { parseLocation, poolRoute, resolveLegacyRedirect, routeUrl } from './routes';
+import { asBoardColumn, parseLocation, poolRoute, resolveLegacyRedirect, routeUrl } from './routes';
 import type { AppRoute, LegacyLink, SettingsSection } from './routes';
 import type { WorkData } from './work-model';
 import { PoolView, RunsView, SettingsView } from './WorkspaceViews';
@@ -29,7 +29,12 @@ const LAST_WORKSPACE_KEY = 'agiledev.lastWorkspaceId';
 const runsRoute: AppRoute = { dest: 'runs', workspaceId: null, runId: null };
 
 function readLocation() {
-  return parseLocation(location.pathname, location.search, history.state?.poolMode === 'board' ? 'board' : 'list');
+  return parseLocation(
+    location.pathname,
+    location.search,
+    history.state?.poolMode === 'board' ? 'board' : 'list',
+    asBoardColumn(history.state?.poolColumn)
+  );
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -247,6 +252,7 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [dialog, setDialog] = useState<IssueDialog | null>(null);
+  const [sectionOpen, setSectionOpen] = useState<Record<string, boolean>>({});
   const gPressedAt = useRef(-Infinity);
 
   const toggleNavigation = useCallback(() => {
@@ -272,10 +278,12 @@ export function App() {
 
   const navigate = useCallback((next: AppRoute, replace = false) => {
     const url = routeUrl(next);
-    const state = next.dest === 'pool' && next.issueId ? { poolMode: next.mode } : null;
+    const state = next.dest === 'pool' && next.issueId
+      ? { poolMode: next.mode, ...(next.mode === 'board' && next.column ? { poolColumn: next.column } : {}) }
+      : null;
     if (replace) history.replaceState(state, '', url);
     else if (url !== `${location.pathname}${location.search}`) history.pushState(state, '', url);
-    else if (state?.poolMode !== history.state?.poolMode) history.replaceState(state, '', url);
+    else if (state?.poolMode !== history.state?.poolMode || state?.poolColumn !== history.state?.poolColumn) history.replaceState(state, '', url);
     setParsed({ route: next, legacy: null });
     setMenuOpen(false);
   }, []);
@@ -732,8 +740,10 @@ export function App() {
     if (menuOpen) drawerTrigger.current?.focus();
   };
   const mode = currentRoute.dest === 'pool' ? currentRoute.mode : 'list';
-  const openIssue = (targetWorkspaceId: string, issueId: string) => navigate(poolRoute(targetWorkspaceId, mode, issueId));
-  const closeIssue = () => navigate(poolRoute(workspaceId, mode));
+  const column = currentRoute.dest === 'pool' && currentRoute.mode === 'board' ? currentRoute.column : undefined;
+  const openIssue = (targetWorkspaceId: string, issueId: string) =>
+    navigate(poolRoute(targetWorkspaceId, mode, issueId, targetWorkspaceId === workspaceId ? column : undefined));
+  const closeIssue = () => navigate(poolRoute(workspaceId, mode, undefined, column));
   return (
     <OnlineContext.Provider value={online}>
       <div className={`shell${menuOpen ? ' menu' : ''}`}>
@@ -741,7 +751,7 @@ export function App() {
           <UiIcon name="menu" />
         </button>
         <nav className="side5" id="sidebar" ref={sidebar} aria-label={t('Main navigation')}>
-          <a className="brand5" href="/" onClick={event => follow(event, requirementsRoute)}><i aria-hidden="true" />AgileDev</a>
+          <a className="brand5" href="/" onClick={event => follow(event, requirementsRoute)}><BrandMark size={32} /><span>AgileDev</span></a>
           <button type="button" className="find5" aria-label={t('Search issues, workspaces, actions…')} onClick={() => setPaletteOpen(true)}>
             <UiIcon name="search" size={14} /><span className="cut">{t('Search')}</span><span className="kbd">Ctrl K</span>
           </button>
@@ -789,12 +799,13 @@ export function App() {
               workspaceId={workspaceId} runId={currentRoute.runId} online={online} onSelectIssue={openIssue} />
           ) : (
             <PoolView workspaces={workspaces} workspacesLoaded={workspacesLoaded} workspacesById={workspacesById} data={currentWorkspaceData}
-              workspaceId={workspaceId} mode={mode} issueId={activeIssueId} gitBindings={gitBindings} inbox={inbox.global}
+              workspaceId={workspaceId} mode={mode} column={column} issueId={activeIssueId} gitBindings={gitBindings} inbox={inbox.global}
               entries={allEntries} filter={workFilter} online={online} onCreate={openCreateRequirement} onRegistered={registered}
               onFilter={setWorkFilter} onNavigate={navigate}
               inspector={activeIssueId && (currentWorkspaceData && selectedPacket ? (
                 <IssuePanel key={selectedPacket.issue.id} packet={selectedPacket} workspace={currentWorkspaceData} entries={allEntries} online={online}
-                  onDialog={openDialog} onRefresh={saved} onNavigate={navigate} onClose={closeIssue} mode={mode} />
+                  onDialog={openDialog} onRefresh={saved} onNavigate={navigate} onClose={closeIssue} mode={mode} column={column}
+                  sectionOpen={sectionOpen} onToggleSection={(key, open) => setSectionOpen(previous => ({ ...previous, [key]: open }))} />
               ) : <>
                 <header className="bar"><span className="grow" /><button type="button" className="icon-btn" aria-label={t('Close details')} onClick={closeIssue}><UiIcon name="x" size={16} /></button></header>
                 <div className="scroll"><div className="center"><Empty title={detailError || (!online ? t('Workspace unavailable') : t('Loading issue details…'))} /></div></div>
