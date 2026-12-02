@@ -81,8 +81,8 @@ const PATHS: Record<UiIconName, ReactNode> = {
   signout: <path d="M6 2.8H4a1 1 0 0 0-1 1v8.4a1 1 0 0 0 1 1h2M10 5l3 3-3 3M13 8H6.5" />
 };
 
-export function WorkspaceBadge({ name, attention }: { name: string; attention?: boolean }) {
-  return <span className="ws-ic" aria-hidden="true">{workspaceInitial(name)}{attention ? <i className="ws-dot" /> : null}</span>;
+export function WorkspaceBadge({ name }: { name: string }) {
+  return <span className="ws-ic" aria-hidden="true">{workspaceInitial(name)}</span>;
 }
 
 export function UiIcon({ name, size = 16 }: { name: UiIconName; size?: number }) {

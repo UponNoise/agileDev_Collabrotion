@@ -8,8 +8,8 @@ import { AuditDetails, Markdown, useCodeText, useSentence, useSeverityText } fro
 import { Avatar, ProgressRing, StatusIcon, UiIcon } from './Icons';
 import type { IssueDialog } from './IssueForms';
 import { useDateText, useRoleWords, useText } from './Preferences';
-import { routeUrl } from './routes';
-import type { AppRoute } from './routes';
+import { poolRoute, routeUrl } from './routes';
+import type { AppRoute, WorkMode } from './routes';
 import { wakeReasonSentence } from './sentences';
 import {
   activeRunForIssue,
@@ -130,6 +130,8 @@ export function IssuePanel({
   workspace,
   entries,
   online,
+  mode,
+  onClose,
   onDialog,
   onRefresh,
   onNavigate
@@ -138,6 +140,8 @@ export function IssuePanel({
   workspace: WorkspaceData;
   entries: readonly InboxEntry[];
   online: boolean;
+  mode: WorkMode;
+  onClose(): void;
   onDialog(dialog: Omit<IssueDialog, 'id'>): void;
   onRefresh(): void;
   onNavigate(route: AppRoute): void;
@@ -402,8 +406,8 @@ export function IssuePanel({
 
   const actions = issueActionsForPacket(packet, workspace, entries);
   const primaryRoute: AppRoute | null = actions.primary ? { dest: 'decisions', ...actions.primary } : null;
-  const workspaceRoute: AppRoute = { dest: 'workspace', workspaceId: issue.workspaceId, mode: 'list' };
-  const issueRoute = (issueId: string): AppRoute => ({ dest: 'issue', workspaceId: issue.workspaceId, issueId });
+  const workspaceRoute = poolRoute(issue.workspaceId, mode);
+  const issueRoute = (issueId: string) => poolRoute(issue.workspaceId, mode, issueId);
   const follow = (event: React.MouseEvent, route: AppRoute) => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
@@ -502,13 +506,14 @@ export function IssuePanel({
     <>
       <header className="bar">
         <div className="crumb">
-          <a href="/" onClick={event => follow(event, { dest: 'all' })}>{t('All workspaces')}</a>
+          <a href="/" onClick={event => follow(event, poolRoute())}>{t('Requirements')}</a>
           <UiIcon name="chev" size={12} />
           <a href={routeUrl(workspaceRoute)} onClick={event => follow(event, workspaceRoute)}>{workspace.workspace.name}</a>
           <UiIcon name="chev" size={12} />
           {packet.parent ? <><a href={routeUrl(issueRoute(packet.parent.id))} onClick={event => follow(event, issueRoute(packet.parent!.id))}>{packet.parent.title}</a><UiIcon name="chev" size={12} /></> : null}
           <b>{issue.key}</b>
         </div>
+        <button type="button" className="icon-btn" aria-label={t('Close details')} onClick={onClose}><UiIcon name="x" size={16} /></button>
       </header>
       <div className="scroll">
         <div className="issue">

@@ -14,7 +14,7 @@ import type { ListGroup } from './decision-model';
 import { StatusIcon, UiIcon } from './Icons';
 import type { UiIconName } from './Icons';
 import { usePreferences, useText } from './Preferences';
-import { routeUrl, type AppRoute } from './routes';
+import { poolRoute, routeUrl, type AppRoute } from './routes';
 import { ClosureCard, RunCard } from './RunCard';
 import { ScopeCard } from './ScopeReview';
 import { kindSentence } from './sentences';
@@ -337,9 +337,9 @@ export function DecisionPane({
         {current ? (
           <>
             <div className="crumb">
-              {crumb({ dest: 'all' }, t('All workspaces'))}<UiIcon name="chev" size={12} />
-              {crumb({ dest: 'workspace', workspaceId: current.workspaceId, mode: 'list' }, current.workspaceName)}<UiIcon name="chev" size={12} />
-              {parent ? <>{crumb({ dest: 'issue', workspaceId: current.workspaceId, issueId: parent.id }, parent.titleSuffix)}<UiIcon name="chev" size={12} /></> : null}
+              {crumb(poolRoute(), t('Requirements'))}<UiIcon name="chev" size={12} />
+              {crumb(poolRoute(current.workspaceId), current.workspaceName)}<UiIcon name="chev" size={12} />
+              {parent ? <>{crumb(poolRoute(current.workspaceId, 'list', parent.id), parent.titleSuffix)}<UiIcon name="chev" size={12} /></> : null}
               <b className="cut">{current.kind === 'JOIN_REQUEST' ? current.title : current.key}</b>
             </div>
             <span className="grow" />
@@ -427,7 +427,7 @@ export function DecisionPane({
               {liveRunCount > 0 ? (
                 <a
                   className="btn"
-                  href={routeUrl(activeWorkspaceId ? { dest: 'workspace', workspaceId: activeWorkspaceId, mode: 'list' } : { dest: 'all' })}
+                  href={routeUrl(poolRoute(activeWorkspaceId))}
                   onClick={(event) => {
                     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                     event.preventDefault();

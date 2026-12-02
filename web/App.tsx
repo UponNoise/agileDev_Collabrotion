@@ -12,20 +12,25 @@ import { IssueForm } from './IssueForms';
 import type { IssueDialog } from './IssueForms';
 import { IssuePanel } from './IssuePanel';
 import { usePreferences, useText } from './Preferences';
-import { parseLocation, resolveLegacyRedirect, routeUrl } from './routes';
+import { parseLocation, poolRoute, resolveLegacyRedirect, routeUrl } from './routes';
 import type { AppRoute, LegacyLink, SettingsSection } from './routes';
 import type { WorkData } from './work-model';
-import { AllWorkspacesView, SettingsView, WorkView } from './WorkspaceViews';
-import { WorkspaceTree } from './WorkspaceTree';
+import { PoolView, RunsView, SettingsView } from './WorkspaceViews';
 
 const SETTINGS_NAV: readonly [SettingsSection, UiIconName, string][] = [
   ['general', 'globe', 'General'],
   ['notify', 'bell', 'Notifications'],
   ['workspace', 'folder', 'Workspace'],
   ['agents', 'agent', 'Agents'],
-  ['checks', 'test', 'Test commands'],
-  ['runs', 'run', 'Runs']
+  ['checks', 'test', 'Test commands']
 ];
+
+const LAST_WORKSPACE_KEY = 'agiledev.lastWorkspaceId';
+const runsRoute: AppRoute = { dest: 'runs', workspaceId: null, runId: null };
+
+function readLocation() {
+  return parseLocation(location.pathname, location.search, history.state?.poolMode === 'board' ? 'board' : 'list');
+}
 
 function isTypingTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
@@ -192,9 +197,7 @@ function ShortcutsModal({ onClose }: { onClose(): void }) {
     ['J / K', 'Next / previous entry'],
     ['Ctrl ↵', 'Run main action'],
     ['R', 'Open reason field'],
-    ['G A / D / W / S', 'Go to All / Needs you / Workspace / Settings'],
-    ['↑ / ↓', 'Move up / down in the workspace tree'],
-    ['← / →', 'Collapse or expand tree nodes'],
+    ['G A / D / W / S', 'Go to Requirements / Needs you / Workspace / Settings'],
     ['C', 'New requirement'],
     ['Ctrl K', 'Search'],
     ['?', 'Shortcuts'],
@@ -221,7 +224,7 @@ export function App() {
   const [ownerClaimed, setOwnerClaimed] = useState(false);
   const [initializing, setInitializing] = useState(true);
   const [fatal, setFatal] = useState('');
-  const [parsed, setParsed] = useState(() => parseLocation(location.pathname, location.search));
+  const [parsed, setParsed] = useState(readLocation);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [workspacesLoaded, setWorkspacesLoaded] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -236,8 +239,11 @@ export function App() {
   const [online, setOnline] = useState(true);
   const wasOnlineRef = useRef(true);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [lastWorkspaceId, setLastWorkspaceId] = useState<string | null>(null);
+  const [lastWorkspaceId, setLastWorkspaceId] = useState<string | null>(() => {
+    try { return localStorage.getItem(LAST_WORKSPACE_KEY); } catch { return null; }
+  });
   const drawerTrigger = useRef<HTMLElement | null>(null);
+  const sidebar = useRef<HTMLElement>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [dialog, setDialog] = useState<IssueDialog | null>(null);
@@ -247,24 +253,31 @@ export function App() {
     drawerTrigger.current = document.activeElement as HTMLElement | null;
     setMenuOpen((open) => !open);
   }, []);
+  useEffect(() => {
+    if (menuOpen) sidebar.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+  }, [menuOpen]);
 
   const currentRoute: AppRoute = parsed.route;
   const legacy: LegacyLink | null = parsed.legacy;
-  const routeWorkspaceId = currentRoute.dest === 'all' ? null : currentRoute.workspaceId;
-  const openWorkspaceId = currentRoute.dest === 'issue' || currentRoute.dest === 'workspace' ? currentRoute.workspaceId : null;
-  const workspaceId = routeWorkspaceId ?? lastWorkspaceId ?? workspaces[0]?.id ?? null;
+  const routeWorkspaceId = currentRoute.workspaceId;
+  const workspaceId = routeWorkspaceId ?? workspaces.find(workspace => workspace.id === lastWorkspaceId)?.id ?? workspaces[0]?.id ?? null;
+  const openWorkspaceId = currentRoute.dest === 'pool' ? workspaceId : null;
   useEffect(() => {
-    if (routeWorkspaceId) setLastWorkspaceId(routeWorkspaceId);
-  }, [routeWorkspaceId]);
+    if (currentRoute.dest === 'runs' || !routeWorkspaceId || !workspaces.some(workspace => workspace.id === routeWorkspaceId)) return;
+    setLastWorkspaceId(routeWorkspaceId);
+    try { localStorage.setItem(LAST_WORKSPACE_KEY, routeWorkspaceId); } catch {}
+  }, [currentRoute.dest, routeWorkspaceId, workspaces]);
 
   const inbox = useDecisionInbox(actor, refresh, inboxLimit);
 
-  const navigate = useCallback((next: AppRoute, replace = false, keepDrawer = false) => {
+  const navigate = useCallback((next: AppRoute, replace = false) => {
     const url = routeUrl(next);
-    if (replace) history.replaceState(null, '', url);
-    else if (url !== `${location.pathname}${location.search}`) history.pushState(null, '', url);
+    const state = next.dest === 'pool' && next.issueId ? { poolMode: next.mode } : null;
+    if (replace) history.replaceState(state, '', url);
+    else if (url !== `${location.pathname}${location.search}`) history.pushState(state, '', url);
+    else if (state?.poolMode !== history.state?.poolMode) history.replaceState(state, '', url);
     setParsed({ route: next, legacy: null });
-    if (!keepDrawer) setMenuOpen(false);
+    setMenuOpen(false);
   }, []);
 
   const connected = useCallback((next: Actor, csrf: string) => {
@@ -356,7 +369,7 @@ export function App() {
   }, [attentionCount, t]);
 
   useEffect(() => {
-    const pop = () => setParsed(parseLocation(location.pathname, location.search));
+    const pop = () => setParsed(readLocation());
     window.addEventListener('popstate', pop);
     return () => window.removeEventListener('popstate', pop);
   }, []);
@@ -502,7 +515,7 @@ export function App() {
     }
   }, [actor, workspacesById, gitBindings, refresh, expired]);
 
-  const activeIssueId = currentRoute.dest === 'issue' ? currentRoute.issueId : null;
+  const activeIssueId = currentRoute.dest === 'pool' ? currentRoute.issueId ?? null : null;
   const currentWorkspaceData = workspaceId ? workspacesById.get(workspaceId) ?? null : null;
 
   // Load selected issue packet
@@ -548,9 +561,10 @@ export function App() {
     setDialog({ ...next, id: crypto.randomUUID() });
   }, []);
   const openCreateRequirement = useCallback(() => {
-    if (online && workspaces.length) openDialog({ kind: 'create', pickWorkspace: currentRoute.dest === 'all',
-      defaultWorkspaceId: workspaceId ?? undefined });
-  }, [online, workspaces.length, currentRoute.dest, workspaceId, openDialog]);
+    if (online && workspaceId && workspaces.some(workspace => workspace.id === workspaceId)) {
+      openDialog({ kind: 'create', defaultWorkspaceId: workspaceId });
+    }
+  }, [online, workspaces, workspaceId, openDialog]);
 
   // Global keyboard shortcuts (Section 8)
   useEffect(() => {
@@ -595,9 +609,9 @@ export function App() {
         gPressedAt.current = -Infinity;
         event.preventDefault();
         if (key === 'd') navigate({ dest: 'decisions', workspaceId: lastWorkspaceId, entryId: null, issueId: null, kind: null });
-        else if (key === 'a') navigate({ dest: 'all' });
-        else if (key === 'w') navigate(lastWorkspaceId ? { dest: 'workspace', workspaceId: lastWorkspaceId, mode: 'list' } : { dest: 'all' });
-        else navigate({ dest: 'settings', workspaceId: lastWorkspaceId, section: 'general', runId: null });
+        else if (key === 'a') navigate(poolRoute());
+        else if (key === 'w') navigate(poolRoute(workspaceId));
+        else navigate({ dest: 'settings', workspaceId: lastWorkspaceId, section: 'general' });
         return;
       }
       if (key === 'g') {
@@ -647,6 +661,7 @@ export function App() {
       setActor(null);
       setDialog(null);
       setLastWorkspaceId(null);
+      try { localStorage.removeItem(LAST_WORKSPACE_KEY); } catch {}
       setPaletteOpen(false);
       setShortcutsOpen(false);
     } catch (error) {
@@ -656,30 +671,31 @@ export function App() {
 
   function registered(workspace: Workspace) {
     saved();
-    navigate({ dest: 'workspace', workspaceId: workspace.id, mode: 'list' });
+    navigate(poolRoute(workspace.id));
     setWorkFilter('');
   }
 
   const allEntries = inbox.data?.entries ?? [];
   const selectedPacket = packet?.issue.id === activeIssueId && packet?.issue.workspaceId === workspaceId ? packet : null;
-  const workRoute: AppRoute = workspaceId ? { dest: 'workspace', workspaceId, mode: 'list' } : { dest: 'all' };
+  const workRoute = poolRoute(workspaceId);
   const liveRunCount = currentWorkspaceData?.activeRuns.filter(run => ['QUEUED', 'STARTING', 'RUNNING', 'STOPPING'].includes(run.state)).length ?? 0;
   const paletteItems = useMemo<PaletteItem[]>(() => {
     const items: PaletteItem[] = [];
     for (const ws of workspaces) {
       items.push({ id: `ws:${ws.id}`, label: `${t('Workspace')}: ${ws.name}`, icon: 'folder',
-        run: () => navigate({ dest: 'workspace', workspaceId: ws.id, mode: 'list' }) });
+        run: () => navigate(poolRoute(ws.id)) });
       for (const issue of workspacesById.get(ws.id)?.issues ?? []) {
         items.push({ id: `issue:${issue.id}`, label: issue.titleSuffix,
           meta: workspaces.length > 1 ? `${ws.name} · ${issue.key}` : issue.key, icon: issue.parentId ? 'work' : 'doc',
-          run: () => navigate({ dest: 'issue', workspaceId: ws.id, issueId: issue.id }) });
+          run: () => navigate(poolRoute(ws.id, 'list', issue.id)) });
       }
     }
-    items.push({ id: 'nav:all', label: t('All workspaces'), icon: 'layers', run: () => navigate({ dest: 'all' }) },
+    items.push({ id: 'nav:pool', label: t('Requirements'), icon: 'list', run: () => navigate(poolRoute()) },
       { id: 'nav:decisions', label: t('Decision inbox'), icon: 'inbox', run: () => navigate({ dest: 'decisions', workspaceId, entryId: null, issueId: null, kind: null }) },
+      { id: 'nav:runs', label: t('Runs'), icon: 'run', run: () => navigate(runsRoute) },
       ...SETTINGS_NAV.map(([section, icon, label]) => ({ id: `nav:settings:${section}`, label: `${t('Settings')}: ${t(label)}`, icon,
-        run: () => navigate({ dest: 'settings', workspaceId, section, runId: null }) })));
-    if (workspaceId) items.push({ id: 'nav:board', label: t('Board'), icon: 'board', run: () => navigate({ dest: 'workspace', workspaceId, mode: 'board' }) });
+        run: () => navigate({ dest: 'settings', workspaceId, section }) })));
+    if (workspaceId) items.push({ id: 'nav:board', label: t('Board'), icon: 'board', run: () => navigate(poolRoute(workspaceId, 'board')) });
     if (online && workspaces.length) items.push({ id: 'act:new', label: t('New requirement'), icon: 'plus', run: openCreateRequirement });
     items.push({ id: 'act:keys', label: t('Shortcuts'), icon: 'kbd', run: () => setShortcutsOpen(true) });
     return items;
@@ -706,83 +722,85 @@ export function App() {
     );
   }
 
-  const decisionsRoute: AppRoute = { dest: 'decisions', workspaceId, entryId: null, issueId: null, kind: null };
-  const settingsRoute: AppRoute = { dest: 'settings', workspaceId, section: 'general', runId: null };
+  const decisionsRoute: AppRoute = { dest: 'decisions', workspaceId: null, entryId: null, issueId: null, kind: null };
+  const settingsRoute: AppRoute = { dest: 'settings', workspaceId: null, section: 'general' };
+  const requirementsRoute = poolRoute();
   const follow = (event: React.MouseEvent, route: AppRoute) => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     navigate(route);
+    if (menuOpen) drawerTrigger.current?.focus();
   };
-  const openIssue = (workspaceId: string, issueId: string) => navigate({ dest: 'issue', workspaceId, issueId });
+  const mode = currentRoute.dest === 'pool' ? currentRoute.mode : 'list';
+  const openIssue = (targetWorkspaceId: string, issueId: string) => navigate(poolRoute(targetWorkspaceId, mode, issueId));
+  const closeIssue = () => navigate(poolRoute(workspaceId, mode));
   return (
     <OnlineContext.Provider value={online}>
-      <div className="app-frame">
-        <header className="topbar" role="banner">
-          <div className="brand-slot">
-            <button type="button" className="icon-btn menu-btn" aria-label={t('Open navigation')} aria-expanded={menuOpen} onClick={toggleNavigation}>
-              <UiIcon name="menu" />
-            </button>
-            <a className="brand" href="/" onClick={event => follow(event, { dest: 'all' })}><span className="logo">A</span><span>AgileDev</span></a>
+      <div className={`shell${menuOpen ? ' menu' : ''}`}>
+        <button type="button" className="icon-btn menu-btn" aria-label={t('Open navigation')} aria-expanded={menuOpen} aria-controls="sidebar" onClick={toggleNavigation}>
+          <UiIcon name="menu" />
+        </button>
+        <nav className="side5" id="sidebar" ref={sidebar} aria-label={t('Main navigation')}>
+          <a className="brand5" href="/" onClick={event => follow(event, requirementsRoute)}><i aria-hidden="true" />AgileDev</a>
+          <button type="button" className="find5" aria-label={t('Search issues, workspaces, actions…')} onClick={() => setPaletteOpen(true)}>
+            <UiIcon name="search" size={14} /><span className="cut">{t('Search')}</span><span className="kbd">Ctrl K</span>
+          </button>
+          <div className="nav5">
+            <a className="tab5" href={routeUrl(decisionsRoute)} aria-current={currentRoute.dest === 'decisions' ? 'page' : undefined} onClick={event => follow(event, decisionsRoute)}>
+              <UiIcon name="inbox" size={18} />
+              <span className="needs5"><span>{t('Decision inbox')}</span>
+                <span className={`cnt5${attentionCount ? '' : ' zero'}`} aria-live="polite" aria-label={t('{count} in Needs you').replace('{count}', String(attentionCount ?? 0))}>{attentionCount ?? 0}</span>
+              </span>
+            </a>
+            <a className="tab5" href={routeUrl(requirementsRoute)} aria-current={currentRoute.dest === 'pool' ? 'page' : undefined} onClick={event => follow(event, requirementsRoute)}>
+              <UiIcon name="list" size={18} /><span>{t('Requirements')}</span>
+            </a>
+            <a className="tab5" href={routeUrl(runsRoute)} aria-current={currentRoute.dest === 'runs' ? 'page' : undefined} onClick={event => follow(event, runsRoute)}>
+              <UiIcon name="run" size={18} /><span>{t('Runs')}</span>
+            </a>
           </div>
-          <button type="button" className="top-search" data-a="palette" aria-label={t('Search issues, workspaces, actions…')} onClick={() => setPaletteOpen(true)}>
-            <UiIcon name="search" size={14} /><span className="cut">{t('Search issues, workspaces, actions…')}</span><span className="kbd">Ctrl K</span>
-          </button>
-          <span className="grow" />
-          <a className="needs-btn" href={routeUrl(decisionsRoute)} aria-current={currentRoute.dest === 'decisions' ? 'page' : undefined} onClick={event => follow(event, decisionsRoute)}>
-            <UiIcon name="inbox" size={15} /><span>{t('Decision inbox')}</span>
-            <span className={attentionCount ? 'n' : 'n zero'} aria-live="polite" aria-label={t('{count} in Needs you').replace('{count}', String(attentionCount ?? 0))}>{attentionCount ?? 0}</span>
-          </a>
-          <button type="button" className="btn top-create" disabled={!workspaces.length || !online} title={`${t('New requirement')} (C)`} aria-label={t('New requirement')} onClick={openCreateRequirement}>
-            <UiIcon name="plus" size={15} /><span>{t('New requirement')}</span>
-          </button>
-          <span className="top-sep" />
-          <button type="button" className="btn ghost sm" onClick={() => setLocale(locale === 'zh-CN' ? 'en' : 'zh-CN')} aria-label={t('Switch language')}>{locale === 'zh-CN' ? 'EN' : '中文'}</button>
-          <button type="button" className="icon-btn" title={`${t('Shortcuts')} (?)`} aria-label={t('Shortcuts')} onClick={() => setShortcutsOpen(true)}><UiIcon name="kbd" /></button>
-        </header>
-        <div className={`shell${menuOpen ? ' menu' : ''}`}>
-          <aside className="rail">
-            <WorkspaceTree workspaces={workspaces} data={workspacesById} inbox={inbox.data} route={currentRoute}
-              selection={decisionSelection.current} drawerOpen={menuOpen} onNavigate={(route, keepDrawer) => navigate(route, false, keepDrawer)} />
-            <div className="rail-foot">
-              <a className="gear-link" href={routeUrl(settingsRoute)} aria-current={currentRoute.dest === 'settings' ? 'page' : undefined} onClick={event => follow(event, settingsRoute)}>
-                <UiIcon name="gear" size={15} /><span>{t('Settings')}</span>
-              </a>
-              {online ? <div className="conn"><span className="conn-dot" aria-hidden="true" /><span className="cut">{t('Local service connected')}</span></div>
-                : <div className="offline" role="alert"><UiIcon name="off" size={14} /><span>{t('Disconnected. Reconnecting…')}</span></div>}
+          <div className="foot5">
+            <a className="tab5" href={routeUrl(settingsRoute)} aria-current={currentRoute.dest === 'settings' ? 'page' : undefined} onClick={event => follow(event, settingsRoute)}>
+              <UiIcon name="gear" size={18} /><span>{t('Settings')}</span>
+            </a>
+            <div className="foot5-row">
+              <button type="button" className="btn ghost sm" onClick={() => setLocale(locale === 'zh-CN' ? 'en' : 'zh-CN')} aria-label={t('Switch language')}>{locale === 'zh-CN' ? 'EN' : '中文'}</button>
+              <button type="button" className="icon-btn" title={`${t('Shortcuts')} (?)`} aria-label={t('Shortcuts')} onClick={() => setShortcutsOpen(true)}><UiIcon name="kbd" /></button>
             </div>
-          </aside>
-          <div className="scrim" aria-hidden="true" onClick={() => { setMenuOpen(false); drawerTrigger.current?.focus(); }} />
-          <main id="main" className="main" tabIndex={-1}>
-            {fatal ? <p className="error main-alert" role="alert">{t(fatal)}</p> : null}
-            {currentRoute.dest === 'all' ? (
-              <AllWorkspacesView workspaces={workspaces} workspacesLoaded={workspacesLoaded} workspacesById={workspacesById}
-                gitBindings={gitBindings} inbox={inbox.data} onNavigate={navigate} onRegistered={registered} />
-            ) : currentRoute.dest === 'decisions' ? (
-              <DecisionPane feed={inbox} selection={decisionSelection} activeWorkspaceId={workspaceId} liveRunCount={liveRunCount}
-                workspaces={workspaces} workspacesById={workspacesById} attentionCount={attentionCount}
-                onMore={() => setInboxLimit(limit => limit + 100)} onNavigate={navigate} onOpenIssue={openIssue}
-                onOpenWork={() => navigate(workRoute)} onRetry={saved} />
-            ) : currentRoute.dest === 'settings' ? (
-              <SettingsView section={currentRoute.section} workspaceId={workspaceId} workspaces={workspaces} workspacesLoaded={workspacesLoaded} workspacesById={workspacesById}
-                gitBindings={gitBindings} runId={currentRoute.runId} online={online} attention={desktopAttention}
-                ownerClaimed={ownerClaimed} desktopSession={actor.channel === 'desktop'} onSaved={saved}
-                onRegistered={registered} onSelectIssue={openIssue} onNavigate={navigate} onLogout={() => void logout()} />
-            ) : currentRoute.dest === 'issue' && currentWorkspaceData && selectedPacket ? (
-              <IssuePanel key={selectedPacket.issue.id} packet={selectedPacket} workspace={currentWorkspaceData} entries={allEntries} online={online}
-                onDialog={openDialog} onRefresh={saved} onNavigate={navigate} />
-            ) : currentRoute.dest === 'workspace' && currentWorkspaceData ? (
-              <WorkView data={currentWorkspaceData} gitBindings={gitBindings} entries={allEntries} mode={currentRoute.mode} filter={workFilter}
-                onFilter={setWorkFilter} onMode={mode => navigate({ ...currentRoute, mode })} onNavigate={navigate}
-                onSelect={issueId => openIssue(currentRoute.workspaceId, issueId)} />
-            ) : (
-              <div className="scroll"><div className="center">
-                <Empty title={detailError || (!online ? t('Workspace unavailable') : currentRoute.dest === 'issue' ? t('Loading issue details…') : t('Loading workspace'))}>
-                  <a href="/" onClick={event => follow(event, { dest: 'all' })}>{t('All workspaces')}</a>
-                </Empty>
-              </div></div>
-            )}
-          </main>
-        </div>
+            {online ? <div className="conn"><span className="conn-dot" aria-hidden="true" /><span className="cut">{t('Local service connected')}</span></div>
+              : <div className="offline" role="alert"><UiIcon name="off" size={14} /><span>{t('Disconnected. Reconnecting…')}</span></div>}
+          </div>
+        </nav>
+        <div className="scrim" aria-hidden="true" onClick={() => { setMenuOpen(false); drawerTrigger.current?.focus(); }} />
+        <main id="main" className="main" tabIndex={-1}>
+          {fatal ? <p className="error main-alert" role="alert">{t(fatal)}</p> : null}
+          {currentRoute.dest === 'decisions' ? (
+            <DecisionPane feed={inbox} selection={decisionSelection} activeWorkspaceId={workspaceId} liveRunCount={liveRunCount}
+              workspaces={workspaces} workspacesById={workspacesById} attentionCount={attentionCount}
+              onMore={() => setInboxLimit(limit => limit + 100)} onNavigate={navigate} onOpenIssue={openIssue}
+              onOpenWork={() => navigate(workRoute)} onRetry={saved} />
+          ) : currentRoute.dest === 'settings' ? (
+            <SettingsView section={currentRoute.section} workspaceId={workspaceId} workspaces={workspaces} workspacesLoaded={workspacesLoaded} workspacesById={workspacesById}
+              gitBindings={gitBindings} online={online} attention={desktopAttention}
+              ownerClaimed={ownerClaimed} desktopSession={actor.channel === 'desktop'} onSaved={saved}
+              onRegistered={registered} onNavigate={navigate} onLogout={() => void logout()} />
+          ) : currentRoute.dest === 'runs' ? (
+            <RunsView workspaces={workspaces} workspacesLoaded={workspacesLoaded} workspacesById={workspacesById}
+              workspaceId={workspaceId} runId={currentRoute.runId} online={online} onSelectIssue={openIssue} />
+          ) : (
+            <PoolView workspaces={workspaces} workspacesLoaded={workspacesLoaded} workspacesById={workspacesById} data={currentWorkspaceData}
+              workspaceId={workspaceId} mode={mode} issueId={activeIssueId} gitBindings={gitBindings} inbox={inbox.global}
+              entries={allEntries} filter={workFilter} online={online} onCreate={openCreateRequirement} onRegistered={registered}
+              onFilter={setWorkFilter} onNavigate={navigate}
+              inspector={activeIssueId && (currentWorkspaceData && selectedPacket ? (
+                <IssuePanel key={selectedPacket.issue.id} packet={selectedPacket} workspace={currentWorkspaceData} entries={allEntries} online={online}
+                  onDialog={openDialog} onRefresh={saved} onNavigate={navigate} onClose={closeIssue} mode={mode} />
+              ) : <>
+                <header className="bar"><span className="grow" /><button type="button" className="icon-btn" aria-label={t('Close details')} onClick={closeIssue}><UiIcon name="x" size={16} /></button></header>
+                <div className="scroll"><div className="center"><Empty title={detailError || (!online ? t('Workspace unavailable') : t('Loading issue details…'))} /></div></div>
+              </>)} />
+          )}
+        </main>
       </div>
 
       {paletteOpen ? <CommandPalette items={paletteItems} onClose={() => setPaletteOpen(false)} /> : null}
@@ -797,7 +815,7 @@ export function App() {
           onSaved={saved}
           onCreated={(issue) => {
             if (!issue.parentId) {
-              navigate({ dest: 'issue', workspaceId: issue.workspaceId, issueId: issue.id });
+              openIssue(issue.workspaceId, issue.id);
             }
           }}
           onReload={(nextPacket) => {
