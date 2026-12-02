@@ -30,7 +30,6 @@ export type IssueDialog = {
   packet?: IssueData;
   refreshed?: boolean;
   parent?: Issue;
-  pickWorkspace?: boolean;
   defaultWorkspaceId?: string;
   action?: 'hold' | 'resume' | 'abandon' | 'reopen';
 };
@@ -87,15 +86,13 @@ export function IssueForm({
     </footer>
   );
   if (dialog.kind === 'create' && !dialog.parent) {
-    const defaultWorkspace = workspaces.find(item => item.id === dialog.defaultWorkspaceId) ?? workspace?.workspace ?? workspaces[0];
-    if (!defaultWorkspace) return null;
+    const selected = workspaces.find(item => item.id === dialog.defaultWorkspaceId);
+    if (!selected) return null;
     return (
-      <Modal title={t('New requirement')} subtitle={dialog.pickWorkspace ? undefined : defaultWorkspace.name} onClose={onClose}>
+      <Modal title={t('New requirement')} subtitle={selected.name} onClose={onClose}>
         <AsyncForm
           onDone={done}
           onSave={async (data) => {
-            const selected = dialog.pickWorkspace ? workspaces.find(item => item.id === data.get('workspaceId')) : defaultWorkspace;
-            if (!selected) throw new Error(t('Workspace unavailable'));
             const result = await mutation<{ issue: Issue }>('issue_create', {
               workspaceId: selected.id,
               ...formKey(data),
@@ -109,11 +106,6 @@ export function IssueForm({
           }}
         >
           <div className="form-body">
-            {dialog.pickWorkspace ? <Field label={t('Workspace')}>
-              <select name="workspaceId" defaultValue={defaultWorkspace.id} required>
-                {workspaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-              </select>
-            </Field> : null}
             <Field label={t('Title')}>
               <input
                 name="title"

@@ -1,7 +1,6 @@
 import type { Actor, Design, GitBinding, Harness, InboxKind, Issue, Run, Workspace } from '../src/contracts';
 import type { DisplayIssue, InboxEntry, IssueData, WorkspaceData } from './api';
 import type { InboxData } from './Decisions';
-import type { AppRoute } from './routes';
 import { listGroup } from './decision-model.ts';
 import { channelSentence, historySentence, resolvePartyNames, statusSentence } from './sentences.ts';
 import type { HistoryEventData, IssueStatusInput, PartyActor, PartyNames, Sentence } from './sentences.ts';
@@ -30,10 +29,6 @@ export interface IssueStep {
 
 export function isNeedsYou(entry: Pick<InboxEntry, 'kind' | 'blocking' | 'defect'>): boolean {
   return listGroup(entry) === 'needs-you';
-}
-
-export function isActionableEntry(entry: Pick<InboxEntry, 'kind' | 'blocking' | 'defect' | 'status'>): boolean {
-  return isNeedsYou(entry) || (entry.kind === 'CLOSURE_BLOCKED' && entry.status === 'READY_TO_COMPLETE');
 }
 
 export type ActiveRunLike = Pick<Run, 'id' | 'issueId' | 'kind' | 'state' | 'actorId' | 'harness' | 'createdAt'> & {
@@ -69,156 +64,6 @@ export function workspaceInitial(name: string): string {
 export function workspaceAttentionCount(id: string, inbox: InboxData | null): number {
   return inbox?.workspaces.find(workspace => workspace.workspaceId === id)?.attention ??
     inbox?.entries.filter(entry => entry.workspaceId === id && isNeedsYou(entry)).length ?? 0;
-}
-
-export function hasWorkspaceAttentionDot(id: string, data: WorkData | undefined, inbox: InboxData | null): boolean {
-  return workspaceAttentionCount(id, inbox) > 0 || Boolean(data?.activeRuns.some(run => run.state === 'UNCERTAIN'));
-}
-
-export function issueAttentionCounts(entries: readonly InboxEntry[]): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const entry of entries) {
-    if (entry.issueId && isNeedsYou(entry)) counts.set(entry.issueId, (counts.get(entry.issueId) ?? 0) + 1);
-  }
-  return counts;
-}
-
-export interface TreeNode {
-  tid: string;
-  parentTid: string | null;
-  depth: number;
-  guides: number[];
-  kind: 'root' | 'ws' | 'req' | 'task' | 'done-group';
-  foldKey: string | null;
-  expanded: boolean;
-  route: AppRoute | null;
-  label: string;
-  openReqCount: number | null;
-  doneReqCount: number | null;
-  attentionDot: boolean;
-  collapsedAttentionCount: number;
-  icon?: StatusIconKind;
-  progress?: RequirementProgress;
-  fraction?: number;
-}
-
-export function buildWorkspaceTree(workspaces: readonly Workspace[], workspacesById: ReadonlyMap<string, WorkData>,
-  inboxData: InboxData | null, folded: ReadonlySet<string>, labels: { allWorkspaces: string; done: string }): TreeNode[] {
-  const nodes: TreeNode[] = [];
-  const add = (node: Omit<TreeNode, 'openReqCount' | 'doneReqCount' | 'attentionDot' | 'collapsedAttentionCount'> &
-    Partial<Pick<TreeNode, 'openReqCount' | 'doneReqCount' | 'attentionDot' | 'collapsedAttentionCount'>>) => {
-    nodes.push({ openReqCount: null, doneReqCount: null, attentionDot: false, collapsedAttentionCount: 0, ...node });
-  };
-  const rootExpanded = !folded.has('root');
-  add({ kind: 'root', tid: 'all', parentTid: null, depth: 0, guides: [], foldKey: 'root', expanded: rootExpanded,
-    route: { dest: 'all' }, label: labels.allWorkspaces, collapsedAttentionCount: rootExpanded ? 0 : inboxData?.summary.attention ?? 0 });
-  if (!rootExpanded) return nodes;
-  const attention = issueAttentionCounts(inboxData?.entries ?? []);
-  for (const workspace of workspaces) {
-    const data = workspacesById.get(workspace.id);
-    const wsTid = `ws:${workspace.id}`;
-    const doneTid = `done:${workspace.id}`;
-    const expanded = !folded.has(wsTid);
-    const open: DisplayIssue[] = [];
-    const done: DisplayIssue[] = [];
-    const tasks = new Map<string, DisplayIssue[]>();
-    for (const issue of data?.issues ?? []) {
-      if (!issue.parentId) (isTerminal(issue) ? done : open).push(issue);
-      else {
-        const siblings = tasks.get(issue.parentId) ?? [];
-        siblings.push(issue);
-        tasks.set(issue.parentId, siblings);
-      }
-    }
-    add({ kind: 'ws', tid: wsTid, parentTid: 'all', depth: 1, guides: [], foldKey: wsTid, expanded,
-      route: { dest: 'workspace', workspaceId: workspace.id, mode: 'list' }, label: workspace.name,
-      openReqCount: data ? open.length : null, attentionDot: hasWorkspaceAttentionDot(workspace.id, data, inboxData),
-      collapsedAttentionCount: expanded ? 0 : workspaceAttentionCount(workspace.id, inboxData) });
-    if (!expanded) continue;
-    const designByIssue = new Map(data?.designs.map(design => [design.issueId, design.status]));
-    const count = (issue: DisplayIssue) => (attention.get(issue.id) ?? 0) +
-      (tasks.get(issue.id) ?? []).reduce((sum, child) => sum + (attention.get(child.id) ?? 0), 0);
-    const addRequirement = (issue: DisplayIssue, archived: boolean) => {
-      const children = orderedTasks(tasks.get(issue.id) ?? []);
-      const tid = `iss:${issue.id}`;
-      const depth = archived ? 3 : 2;
-      const guides = archived ? [1, 2] : [1];
-      const foldKey = children.length ? `req:${issue.id}` : null;
-      const open = foldKey !== null && !folded.has(foldKey);
-      const design = designByIssue.get(issue.id);
-      const status = design === 'IN_REVIEW' ? { kind: 'you' as const, progress: 0.9 }
-        : design === 'DRAFT' || design === 'CHANGES_REQUESTED' ? { kind: 'dev' as const, progress: 0.25 }
-        : issueIconKind(issue, activeRunForIssue(data?.activeRuns ?? [], issue.id));
-      add({ kind: 'req', tid, parentTid: archived ? doneTid : wsTid, depth, guides, foldKey, expanded: open,
-        route: { dest: 'issue', workspaceId: workspace.id, issueId: issue.id }, label: issue.titleSuffix, icon: status.kind,
-        fraction: status.progress, progress: requirementProgress(issue.id, children, []),
-        attentionDot: (!foldKey || open) && attention.has(issue.id), collapsedAttentionCount: foldKey && !open ? count(issue) : 0 });
-      if (!open) return;
-      for (const task of children) {
-        const status = issueIconKind(task, activeRunForIssue(data?.activeRuns ?? [], task.id));
-        add({ kind: 'task', tid: `iss:${task.id}`, parentTid: tid, depth: depth + 1, guides: [...guides, depth],
-          foldKey: null, expanded: false, route: { dest: 'issue', workspaceId: workspace.id, issueId: task.id }, label: task.titleSuffix,
-          icon: status.kind, fraction: status.progress, attentionDot: attention.has(task.id) });
-      }
-    };
-    for (const issue of open) addRequirement(issue, false);
-    if (done.length) {
-      const doneExpanded = !folded.has(doneTid);
-      add({ kind: 'done-group', tid: doneTid, parentTid: wsTid, depth: 2, guides: [1], foldKey: doneTid, expanded: doneExpanded,
-        route: null, label: labels.done, doneReqCount: done.length,
-        collapsedAttentionCount: doneExpanded ? 0 : done.reduce((sum, issue) => sum + count(issue), 0) });
-      if (doneExpanded) for (const issue of done) addRequirement(issue, true);
-    }
-  }
-  return nodes;
-}
-
-function treeAncestors(workspaceId: string, issueId: string | null, data: ReadonlyMap<string, WorkData>) {
-  const issues = data.get(workspaceId)?.issues ?? [];
-  const issue = issues.find(item => item.id === issueId);
-  const requirement = issue?.parentId ? issues.find(item => item.id === issue.parentId) : issue;
-  return { issue, requirement, archived: isTerminal(requirement) };
-}
-
-export function ensureVisibleInTree(folded: ReadonlySet<string>, route: AppRoute, data: ReadonlyMap<string, WorkData>): Set<string> {
-  const next = new Set(folded);
-  if (route.dest !== 'workspace' && route.dest !== 'issue') return next;
-  next.delete('root');
-  next.delete(`ws:${route.workspaceId}`);
-  if (route.dest === 'issue') {
-    const { issue, archived } = treeAncestors(route.workspaceId, route.issueId, data);
-    if (archived) next.delete(`done:${route.workspaceId}`);
-    if (issue?.parentId) next.delete(`req:${issue.parentId}`);
-  }
-  return next;
-}
-
-export function resolveVisibleTreeTid(nodes: readonly TreeNode[], route: AppRoute, data: ReadonlyMap<string, WorkData>,
-  selection?: Pick<InboxEntry, 'issueId' | 'workspaceId'> | null): string | null {
-  if (route.dest === 'all') return 'all';
-  if (route.dest === 'settings' || (route.dest === 'decisions' && !selection)) return null;
-  const workspaceId = route.dest === 'decisions' ? selection!.workspaceId : route.workspaceId;
-  const issueId = route.dest === 'decisions' ? selection!.issueId : route.dest === 'issue' ? route.issueId : null;
-  const { issue, archived } = treeAncestors(workspaceId, issueId, data);
-  const visible = new Set(nodes.map(node => node.tid));
-  return [issueId && `iss:${issueId}`, issue?.parentId && `iss:${issue.parentId}`, archived && `done:${workspaceId}`,
-    `ws:${workspaceId}`, 'all'].find((tid): tid is string => Boolean(tid && visible.has(tid))) ?? null;
-}
-
-export function treeKeyAction(nodes: readonly TreeNode[], index: number, key: string): { focus?: TreeNode; navigate?: AppRoute; toggle?: string } | null {
-  const node = nodes[index];
-  if (!node) return null;
-  if (key === 'ArrowUp' || key === 'ArrowDown') {
-    const focus = nodes[index + (key === 'ArrowUp' ? -1 : 1)];
-    return { focus, navigate: focus?.route ?? undefined };
-  }
-  if (key === 'ArrowRight') return node.foldKey && !node.expanded ? { toggle: node.foldKey }
-    : { focus: nodes[index + 1]?.parentTid === node.tid ? nodes[index + 1] : undefined };
-  if (key === 'ArrowLeft') return node.foldKey && node.expanded ? { toggle: node.foldKey }
-    : { focus: nodes.find(item => item.tid === node.parentTid) };
-  if (key === 'Home' || key === 'End') return { focus: key === 'Home' ? nodes[0] : nodes.at(-1) };
-  if (key === 'Enter' || key === ' ') return node.route ? { navigate: node.route } : { toggle: node.foldKey ?? undefined };
-  return null;
 }
 
 export function activeRunForIssue(runs: readonly ActiveRunLike[], issueId: string): ActiveRunLike | null {

@@ -2,16 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { DisplayIssue, InboxEntry, IssueData, WorkspaceData } from '../web/api.ts';
-import type { InboxData } from '../web/Decisions.tsx';
-import type { AppRoute } from '../web/routes.ts';
 import { translate } from '../web/locales.ts';
-import {
-  buildWorkspaceTree, ensureVisibleInTree, hasWorkspaceAttentionDot, issueActionsForPacket,
-  partitionDoneColumn, resolveVisibleTreeTid, treeKeyAction, whoActs
-} from '../web/work-model.ts';
+import { issueActionsForPacket, partitionDoneColumn, whoActs } from '../web/work-model.ts';
 
 const workspace = { id: 'one', name: 'First' } as WorkspaceData['workspace'];
-const other = { id: 'two', name: 'Second' } as WorkspaceData['workspace'];
 const makeIssue = (id: string, state: DisplayIssue['state'], parentId: string | null = null): DisplayIssue => ({
   id, state, parentId, titleSuffix: id, workspaceId: workspace.id, stage: null, savedState: null
 } as DisplayIssue);
@@ -34,14 +28,6 @@ const workspaceData = {
   workspace, issues: [root, doneChild, abandonedChild, child, closed, archivedChild, abandoned, leaf],
   activeRuns: [], designs: [], actors: [], profiles: []
 } as unknown as WorkspaceData;
-const snapshots = new Map([[workspace.id, workspaceData]]);
-const labels = { allWorkspaces: 'All workspaces', done: 'Done' };
-const entries = [makeEntry('DESIGN_REVIEW', root.id), makeEntry('AGENT_QUESTION', child.id),
-  makeEntry('DEFECT_TRIAGE', archivedChild.id), makeEntry('JOIN_REQUEST', '')];
-const inbox = { entries, summary: { attention: 4 }, workspaces: [] } as unknown as InboxData;
-const issueRoute = (issueId: string): AppRoute => ({ dest: 'issue', workspaceId: workspace.id, issueId });
-const folded = new Set(['done:one', 'done:two', 'req:closed']);
-const build = (keys = folded) => buildWorkspaceTree([workspace, other], snapshots, inbox, keys, labels);
 
 test('decision queue group headings use UI translations in both languages', () => {
   const decisions = readFileSync(new URL('../web/Decisions.tsx', import.meta.url), 'utf8');
@@ -57,72 +43,14 @@ test('workspace-backed Settings sections wait for inventory before showing empty
   const views = readFileSync(new URL('../web/WorkspaceViews.tsx', import.meta.url), 'utf8');
   const settings = views.slice(views.indexOf('export function SettingsView'));
   assert.match(app, /<SettingsView[^>]*workspacesLoaded=\{workspacesLoaded\}/);
-  assert.match(settings, /workspaceSection = \['workspace', 'checks', 'agents', 'runs'\]\.includes\(section\)/);
+  assert.match(settings, /workspaceSection = \['workspace', 'checks', 'agents'\]\.includes\(section\)/);
+  assert.doesNotMatch(settings, /section === 'runs'/);
   assert.match(settings, /emptyWorkspaces = workspacesLoaded && workspaces\.length === 0/);
   assert.match(settings, /workspaceSection && !workspacesLoaded \? <p role="status">\{t\('Loading workspace'\)\}/);
   assert.match(settings, /section === 'workspace' && emptyWorkspaces \? <WorkspaceRegistration/);
   assert.match(settings, /workspaceSection && section !== 'workspace' && emptyWorkspaces \? <p[^>]*>\{t\('Create a workspace first\.'\)\}/);
 });
 
-test('workspace tree separates archived requirements, retains terminal tasks and rolls up attention', () => {
-  const nodes = build();
-  assert.deepEqual(nodes.map(node => node.tid), [
-    'all', 'ws:one', 'iss:root', 'iss:work-child', 'iss:done-child', 'iss:abandoned-child', 'iss:leaf', 'done:one', 'ws:two'
-  ]);
-  const byTid = new Map(nodes.map(node => [node.tid, node]));
-  assert.equal(byTid.get('ws:one')?.openReqCount, 2);
-  assert.equal(byTid.get('ws:two')?.openReqCount, null);
-  assert.equal(byTid.get('done:one')?.doneReqCount, 2);
-  assert.equal(byTid.get('done:one')?.collapsedAttentionCount, 1);
-  assert.equal(byTid.get('iss:root')?.attentionDot, true);
-  assert.equal(byTid.get('iss:work-child')?.attentionDot, true);
-  assert.deepEqual(byTid.get('iss:work-child')?.guides, [1, 2]);
-  assert.equal(byTid.get('iss:leaf')?.foldKey, null);
-  assert.equal(byTid.get('iss:work-child')?.foldKey, null);
-  assert.equal(build(new Set([...folded, 'req:root'])).find(node => node.tid === 'iss:root')?.collapsedAttentionCount, 2);
-  assert.equal(build(new Set(['root']))[0]?.collapsedAttentionCount, 4);
-  assert.equal(build(new Set(['ws:one'])).find(node => node.tid === 'ws:one')?.collapsedAttentionCount, 4);
-  assert.equal(hasWorkspaceAttentionDot(workspace.id, undefined, inbox), true);
-  assert.equal(hasWorkspaceAttentionDot(other.id, { ...workspaceData, activeRuns: [makeRun(root.id, 'worker', 'UNCERTAIN')] }, null), true);
-  assert.equal(hasWorkspaceAttentionDot(other.id, workspaceData, inbox), false);
-  const source = readFileSync(new URL('../web/WorkspaceTree.tsx', import.meta.url), 'utf8');
-  assert.match(source, /observe\(`done:\$\{workspace.id\}`, true\)/);
-  assert.match(source, /issue.state !== 'IN_PROGRESS'/);
-  assert.match(source, /node.kind === 'req' \? <span className="tsp"/);
-  assert.match(source, /t-weak/);
-  assert.match(source, /aria-current=\{active \? 'page'/);
-});
-
-test('tree selection falls back to visible ancestors and direct links open the archive path', () => {
-  assert.equal(resolveVisibleTreeTid(build(), { dest: 'all' }, snapshots), 'all');
-  assert.equal(resolveVisibleTreeTid(build(), { dest: 'workspace', workspaceId: 'one', mode: 'board' }, snapshots), 'ws:one');
-  assert.equal(resolveVisibleTreeTid(build(), issueRoute(child.id), snapshots), 'iss:work-child');
-  const collapsed = build(new Set([...folded, 'req:root']));
-  const decisions: AppRoute = { dest: 'decisions', workspaceId: null, issueId: null, kind: null, entryId: null };
-  assert.equal(resolveVisibleTreeTid(collapsed, decisions, snapshots, entries[1]), 'iss:root');
-  assert.equal(resolveVisibleTreeTid(collapsed, decisions, snapshots, entries[2]), 'done:one');
-  assert.equal(resolveVisibleTreeTid(collapsed, decisions, snapshots, entries[3]), 'ws:one');
-  const visible = ensureVisibleInTree(new Set([...folded, 'root', 'ws:one']), issueRoute(archivedChild.id), snapshots);
-  const archivedNodes = build(visible);
-  assert.equal(resolveVisibleTreeTid(archivedNodes, issueRoute(archivedChild.id), snapshots), 'iss:archived-child');
-  assert.equal(archivedNodes.find(node => node.tid === 'iss:abandoned')?.parentTid, 'done:one');
-  assert.deepEqual(archivedNodes.find(node => node.tid === 'iss:archived-child')?.guides, [1, 2, 3]);
-});
-
-test('tree keyboard operations distinguish navigation, movement and folding', () => {
-  const nodes = build();
-  const at = (tid: string, key: string) => treeKeyAction(nodes, nodes.findIndex(node => node.tid === tid), key);
-  assert.equal(at('all', 'ArrowRight')?.focus?.tid, 'ws:one');
-  assert.equal(at('done:one', 'ArrowRight')?.toggle, 'done:one');
-  assert.equal(at('iss:root', 'ArrowLeft')?.toggle, 'req:root');
-  assert.equal(at('iss:work-child', 'ArrowLeft')?.focus?.tid, 'iss:root');
-  assert.deepEqual(at('iss:root', 'ArrowDown')?.navigate, issueRoute(child.id));
-  assert.equal(at('iss:work-child', 'ArrowUp')?.focus?.tid, 'iss:root');
-  assert.equal(at('iss:work-child', 'Home')?.focus?.tid, 'all');
-  assert.equal(at('iss:work-child', 'End')?.focus?.tid, 'ws:two');
-  assert.deepEqual(at('iss:work-child', 'Enter')?.navigate, issueRoute(child.id));
-  assert.equal(at('done:one', ' ')?.toggle, 'done:one');
-});
 
 function actions(issue: DisplayIssue, packet: Partial<IssueData> = {}, data: Partial<WorkspaceData> = {}, inboxEntries: InboxEntry[] = []) {
   return issueActionsForPacket({ issue, parent: null, runs: [], planning: null, readiness: { ready: false, blocking: [] }, ...packet } as IssueData,

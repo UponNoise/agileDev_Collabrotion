@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseLocation, resolveLegacyRedirect, routeUrl, SETTINGS_SECTIONS } from '../web/routes.ts';
+import { parseLocation, poolRoute, resolveLegacyRedirect, routeUrl, SETTINGS_SECTIONS } from '../web/routes.ts';
 import {
   boardColumns,
   enrichHistoryEvents,
@@ -52,26 +52,30 @@ function makeIssue(overrides: Partial<DisplayIssue>): DisplayIssue {
 
 test('canonical routes round-trip on the two served paths', () => {
   const examples = [
-    ['/', { dest: 'all' }],
-    ['/?workspace=ws-1', { dest: 'workspace', workspaceId: 'ws-1', mode: 'list' }],
-    ['/?workspace=ws-1&mode=board', { dest: 'workspace', workspaceId: 'ws-1', mode: 'board' }],
-    ['/w/ws-1/issues/iss-2', { dest: 'issue', workspaceId: 'ws-1', issueId: 'iss-2' }],
+    ['/', { dest: 'pool', workspaceId: null, mode: 'list' }],
+    ['/?workspace=ws-1', { dest: 'pool', workspaceId: 'ws-1', mode: 'list' }],
+    ['/?workspace=ws-1&mode=board', { dest: 'pool', workspaceId: 'ws-1', mode: 'board' }],
+    ['/w/ws-1/issues/iss-2', { dest: 'pool', workspaceId: 'ws-1', mode: 'list', issueId: 'iss-2' }],
     ['/?page=needs-you', { dest: 'decisions', workspaceId: null, entryId: null, issueId: null, kind: null }],
-    ['/?page=settings&section=agents', { dest: 'settings', workspaceId: null, section: 'agents', runId: null }],
-    ['/?page=settings&section=runs&workspace=ws-1&run=run-9', { dest: 'settings', workspaceId: 'ws-1', section: 'runs', runId: 'run-9' }]
+    ['/?page=settings&section=agents', { dest: 'settings', workspaceId: null, section: 'agents' }],
+    ['/?page=runs', { dest: 'runs', workspaceId: null, runId: null }],
+    ['/?page=runs&workspace=ws-1&run=run-9', { dest: 'runs', workspaceId: 'ws-1', runId: 'run-9' }]
   ] as const;
   for (const [url, route] of examples) {
     const { pathname, search } = new URL(url, 'http://localhost');
     assert.deepEqual(parseLocation(pathname, search), { route, legacy: null });
     assert.equal(routeUrl(route), url);
   }
-  assert.equal(SETTINGS_SECTIONS.length, 6);
+  const boardInspector = poolRoute('ws-1', 'board', 'iss-2');
+  assert.equal(routeUrl(boardInspector), '/w/ws-1/issues/iss-2');
+  assert.deepEqual(parseLocation(routeUrl(boardInspector), '', 'board').route, boardInspector);
+  assert.equal(SETTINGS_SECTIONS.length, 5);
   assert.deepEqual(parseLocation('/', '?page=settings&section=unknown').route, {
-    dest: 'settings', workspaceId: null, section: 'general', runId: null
+    dest: 'settings', workspaceId: null, section: 'general'
   });
 });
 
-test('old deep links redirect to the matching card, issue or settings run', () => {
+test('old deep links redirect to the matching card, pool or run', () => {
   const entries: Pick<InboxEntry, 'id' | 'workspaceId' | 'issueId' | 'kind' | 'target'>[] = [
     { id: 'e-rev', workspaceId: 'ws-1', issueId: 'iss-1', kind: 'DELIVERY_ACCEPTANCE', target: { issueVersion: 2, revisionHash: null } },
     { id: 'e-run', workspaceId: 'ws-1', issueId: 'iss-2', kind: 'RUN_RECONCILE', target: { issueVersion: 3, revisionHash: null, runId: 'run-lost' } }
@@ -89,8 +93,9 @@ test('old deep links redirect to the matching card, issue or settings run', () =
 
   const revNoCard = parseLocation('/w/ws-1/issues/iss-99', '?view=reviews');
   assert.deepEqual(resolveLegacyRedirect(revNoCard.legacy!, entries), {
-    dest: 'issue',
+    dest: 'pool',
     workspaceId: 'ws-1',
+    mode: 'list',
     issueId: 'iss-99'
   });
 
@@ -114,13 +119,14 @@ test('old deep links redirect to the matching card, issue or settings run', () =
 
   const runNormal = parseLocation('/', '?view=runs&workspace=ws-1&run=run-ok');
   assert.deepEqual(resolveLegacyRedirect(runNormal.legacy!, entries), {
-    dest: 'settings',
+    dest: 'runs',
     workspaceId: 'ws-1',
-    section: 'runs',
     runId: 'run-ok'
   });
 
   const legacyUrls = [
+    ['/?view=all', '/'],
+    ['/?page=all', '/'],
     ['/?view=work', '/'],
     ['/?view=work&workspace=ws-1', '/?workspace=ws-1'],
     ['/?view=backlog&workspace=ws-1', '/?workspace=ws-1'],
@@ -128,6 +134,8 @@ test('old deep links redirect to the matching card, issue or settings run', () =
     ['/?workspace=ws-1&view=decisions', '/?page=needs-you&workspace=ws-1'],
     ['/?view=decisions&workspace=ws-1&issue=iss-2&kind=RUN_RECONCILE', '/?page=needs-you&workspace=ws-1&issue=iss-2&kind=RUN_RECONCILE'],
     ['/?view=settings&section=agents', '/?page=settings&section=agents'],
+    ['/?page=settings&section=runs', '/?page=runs'],
+    ['/?page=settings&section=runs&workspace=ws-1&run=run-9', '/?page=runs&workspace=ws-1&run=run-9'],
     ['/w/ws-1/issues/iss-1?view=work', '/w/ws-1/issues/iss-1'],
     ['/w/ws-1/issues/iss-1?previous=backlog', '/w/ws-1/issues/iss-1']
   ];
@@ -290,7 +298,7 @@ test('toolbar separates lifecycle actions from the rare More menu', () => {
   assert.deepEqual(excluded.more.map(action => action.id), ['restore']);
 });
 
-test('removed legacy destinations and aging settings are absent from the T4 shell', () => {
+test('the round 5 sidebar replaces the top bar, tree and All workspaces page', () => {
   const app = readFileSync(new URL('../web/App.tsx', import.meta.url), 'utf8');
   const decisions = readFileSync(new URL('../web/Decisions.tsx', import.meta.url), 'utf8');
   const issuePanel = readFileSync(new URL('../web/IssuePanel.tsx', import.meta.url), 'utf8');
@@ -299,9 +307,11 @@ test('removed legacy destinations and aging settings are absent from the T4 shel
   assert.equal(decisions.includes('InboxSettingsForm'), false);
   assert.equal(decisions.includes('agingThresholdHours'), false);
   assert.equal(app.includes('Review queue'), false);
-  assert.doesNotMatch(app, /wsPop|rail-top|className=.nav.|renderWorkRail|renderSettingsRail/);
-  assert.doesNotMatch(views, /New requirement/);
-  assert.match(app, /className=.topbar./);
+  assert.doesNotMatch(app, /wsPop|rail-top|className=.topbar.|WorkspaceTree|AllWorkspacesView/);
+  assert.doesNotMatch(views, /AllWorkspacesView/);
+  assert.match(app, /className=.side5/);
+  assert.match(app, /className=.foot5/);
+  assert.match(views, /t\('New requirement'\)/);
   assert.match(decisions, /className=.dqueue./);
   assert.equal(app.includes('InboxSettingsForm'), false);
   assert.equal(views.includes('Workspace backlog'), false);
@@ -309,8 +319,8 @@ test('removed legacy destinations and aging settings are absent from the T4 shel
   assert.equal(issuePanel.includes('SCHEDULE_UNSET'), false);
 });
 
-test('every UI literal in the T4 shell files has a Chinese translation', () => {
-  const files = ['App', 'WorkspaceViews', 'IssuePanel', 'Preferences', 'DesktopAttention', 'Decisions', 'IssueForms', 'WorkspaceTree'];
+test('every UI literal in the round 5 shell files has a Chinese translation', () => {
+  const files = ['App', 'WorkspaceViews', 'IssuePanel', 'Preferences', 'DesktopAttention', 'Decisions', 'IssueForms'];
   const skip = new Set(['AgileDev', 'PM', 'English', '中文', 'Codex', 'DSH', 'Claude Code']);
   const missing: string[] = [];
   for (const file of files) {

@@ -1,28 +1,26 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import type { Actor, GitBinding, Run, Workspace } from '../src/contracts';
 import { ApiError, command, errorText, formKey, harnessName, lines, mutation, request } from './api';
 import type { DisplayIssue, InboxEntry, WakeSettingsData, WorkspaceData } from './api';
 import { AuditDetails, useCodeText, useSentence } from './CardKit';
-import { AsyncForm, Empty, Field, Modal } from './components';
-import { kindIcon, openDecisionCard } from './Decisions';
+import { AsyncForm, Field, Modal } from './components';
+import { openDecisionCard } from './Decisions';
 import type { InboxData } from './Decisions';
-import { formatAge, rowTitle } from './card-model';
 import { DesktopAttentionSettings, useDesktopAttention } from './DesktopAttention';
 import { Avatar, ProgressRing, StatusIcon, UiIcon, WorkspaceBadge } from './Icons';
 import { useDateText, usePreferences, useRoleWords, useText } from './Preferences';
 import type { Theme } from './Preferences';
-import { routeUrl, SETTINGS_SECTIONS } from './routes';
+import { poolRoute, routeUrl, SETTINGS_SECTIONS } from './routes';
 import type { AppRoute, SettingsSection, WorkMode } from './routes';
-import { kindSentence, runResultSentence } from './sentences';
+import { runResultSentence } from './sentences';
 import {
   activeRunForIssue,
   actorInitials,
   boardColumns,
-  decisionActionVerb,
   formatElapsed,
   inferAgentHarness,
   isActiveAgent,
-  isActionableEntry,
   isTerminal,
   ROLE_LABEL,
   isNeedsYou,
@@ -33,7 +31,6 @@ import {
   partitionDoneColumn,
   requirementProgress,
   whoActs,
-  hasWorkspaceAttentionDot,
   workspaceAttentionCount,
   workspaceRepoLabel
 } from './work-model';
@@ -51,68 +48,77 @@ function useTick(active: boolean) {
 
 export { whoActs };
 
-function RouteLink({ route, onNavigate, children, className }: {
-  route: AppRoute; onNavigate(route: AppRoute): void; children: React.ReactNode; className?: string;
-}) {
-  return <a className={className} href={routeUrl(route)} onClick={event => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    onNavigate(route);
-  }}>{children}</a>;
+function followLink(event: Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey' | 'preventDefault'>, select: () => void) {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  select();
 }
 
-export function AllWorkspacesView({ workspaces, workspacesLoaded, workspacesById, gitBindings, inbox, onNavigate, onRegistered }: {
-  workspaces: readonly Workspace[]; workspacesLoaded: boolean; workspacesById: ReadonlyMap<string, WorkData>;
-  gitBindings: ReadonlyMap<string, GitBinding>; inbox: InboxData | null;
-  onNavigate(route: AppRoute): void; onRegistered(workspace: Workspace): void;
+export function IssueTableRow({ className, onSelect, children, rowRef }: {
+  className?: string; onSelect(): void; children: ReactNode; rowRef?: React.Ref<HTMLTableRowElement>;
+}) {
+  return <tr ref={rowRef} className={className} onClick={event => {
+    if (!(event.target as Element).closest('a,button,input,select,textarea,label')) followLink(event, onSelect);
+  }}>{children}</tr>;
+}
+
+export function PoolView({ workspaces, workspacesLoaded, workspacesById, data, workspaceId, mode, issueId, gitBindings, inbox,
+  entries, filter, online, onCreate, onRegistered, onFilter, onNavigate, inspector }: {
+  workspaces: readonly Workspace[]; workspacesLoaded: boolean; workspacesById: ReadonlyMap<string, WorkData>; data: WorkData | null;
+  workspaceId: string | null; mode: WorkMode; issueId: string | null; gitBindings: ReadonlyMap<string, GitBinding>; inbox: InboxData | null;
+  entries: readonly InboxEntry[]; filter: string; online: boolean; onCreate(): void; onRegistered(workspace: Workspace): void;
+  onFilter(value: string): void; onNavigate(route: AppRoute): void; inspector: ReactNode;
 }) {
   const t = useText();
-  const render = useSentence();
-  const entries = inbox?.entries.filter(isActionableEntry) ?? [];
-  return <>
-    <header className="bar"><h1>{t('All workspaces')}</h1></header>
-    <div className="scroll"><div className="all-wrap">
-      {!workspacesLoaded ? <p role="status">{t('Loading workspace')}</p> : !workspaces.length ? <>
-        <h2>{t('Create your first workspace')}</h2><p className="dim">{t('Register a project directory to start planning requirements.')}</p>
-        <WorkspaceRegistration onRegistered={onRegistered} />
-      </> : <>
-        <section><h2>{t('Workspaces')}</h2>
-          <table className="ws-tbl"><thead><tr><th>{t('Workspace')}</th><th>{t('Open requirements')}</th><th>{t('Decision inbox')}</th><th>{t('Running now')}</th></tr></thead>
-            <tbody>{workspaces.map(workspace => {
-              const data = workspacesById.get(workspace.id);
-              const open = data?.issues.filter(issue => !issue.parentId && !isTerminal(issue)).length;
-              const count = workspaceAttentionCount(workspace.id, inbox);
-              const running = data?.activeRuns.filter(run => ['QUEUED', 'STARTING', 'RUNNING', 'STOPPING'].includes(run.state)).length;
-              const route: AppRoute = { dest: 'workspace', workspaceId: workspace.id, mode: 'list' };
-              const repo = workspaceRepoLabel(data?.workspace ?? workspace, gitBindings, t);
-              return <tr key={workspace.id}>
-                <td><RouteLink route={route} onNavigate={onNavigate} className="ws-name"><WorkspaceBadge name={workspace.name} attention={hasWorkspaceAttentionDot(workspace.id, data, inbox)} />
-                  <span><b>{workspace.name}</b><small className={repo.mono ? 'mono' : undefined}>{repo.text}</small></span></RouteLink></td>
-                <td>{open === undefined ? '—' : t('{count} open').replace('{count}', String(open))}</td>
-                <td>{count ? <span className="chip you">{t('{count} in Needs you').replace('{count}', String(count))}</span> : <span className="muted">{t('None')}</span>}</td>
-                <td>{running ? <span className="chip"><span className="live" aria-hidden="true" />{t('{count} running').replace('{count}', String(running))}</span>
-                  : <span className="muted">{running === undefined ? '—' : t('Idle')}</span>}</td>
-              </tr>;
-            })}</tbody>
-          </table>
-        </section>
-        <section><h2>{t('Decision inbox')}</h2>
-          {entries.length ? <table className="wait-tbl"><thead><tr><th>{t('Item')}</th><th>{t('Workspace')}</th><th>{t('Key')}</th><th>{t('Kind')}</th><th>{t('Waiting')}</th><th><span className="sr-only">{t('Issue actions')}</span></th></tr></thead>
-            <tbody>{entries.map(entry => {
-              const route: AppRoute = { dest: 'decisions', workspaceId: entry.workspaceId, entryId: entry.id, issueId: entry.issueId, kind: entry.kind };
-              const age = formatAge(entry.ageMs);
-              return <tr key={entry.id}>
-                <td><RouteLink route={route} onNavigate={onNavigate}><UiIcon name={kindIcon[entry.kind]} size={15} />{rowTitle(entry)}</RouteLink></td>
-                <td><span className="chip">{entry.workspaceName}</span></td><td className="mono muted">{entry.key || '—'}</td>
-                <td>{render(kindSentence(entry.kind))}</td><td>{entry.status === 'READY_TO_COMPLETE' ? t('Ready') : age ? t(age.key).replace('{count}', String(age.count ?? '')) : '—'}</td>
-                <td><RouteLink className="row-act" route={route} onNavigate={onNavigate}>{t(decisionActionVerb(entry.kind, entry.status))}<span aria-hidden="true"> →</span></RouteLink></td>
-              </tr>;
-            })}</tbody>
-          </table> : <p className="muted">{t('Nothing is in Needs you.')}</p>}
-        </section>
-      </>}
-    </div></div>
-  </>;
+  const selected = workspaces.find(workspace => workspace.id === workspaceId);
+  return <div className={`pool5${issueId ? ' with-insp' : ''}`}>
+    <div className="pool5-main scroll">
+      <header className="heading5">
+        <div><h1>{t('Requirements')}</h1><p>{t('Requirements and tasks by workspace. Open one to work on it at the right.')}</p></div>
+        <button type="button" className="primary5" disabled={!selected || !online} onClick={onCreate}>
+          <UiIcon name="plus" size={16} />{t('New requirement')}
+        </button>
+      </header>
+      {workspaces.length ? <div className="wtabs" role="tablist" aria-label={t('Workspaces')}>
+        {workspaces.map((workspace, index) => {
+          const snapshot = workspacesById.get(workspace.id);
+          const open = snapshot?.issues.filter(issue => !issue.parentId && !isTerminal(issue)).length;
+          const waiting = workspaceAttentionCount(workspace.id, inbox);
+          const route = poolRoute(workspace.id, mode);
+          const active = workspace.id === workspaceId;
+          return <a key={workspace.id} className="wtab" role="tab" id={`pool-workspace-${index}`} href={routeUrl(route)}
+            aria-selected={active} aria-controls="pool-workspace-panel" tabIndex={active || (!selected && index === 0) ? 0 : -1}
+            onClick={event => followLink(event, () => onNavigate(route))} onKeyDown={event => {
+              if (event.key === ' ') return followLink(event, () => onNavigate(route));
+              const size = workspaces.length;
+              const next = event.key === 'ArrowRight' ? (index + 1) % size : event.key === 'ArrowLeft' ? (index - 1 + size) % size
+                : event.key === 'Home' ? 0 : event.key === 'End' ? size - 1 : -1;
+              if (next < 0) return;
+              event.preventDefault();
+              onNavigate(poolRoute(workspaces[next]!.id, mode));
+              document.getElementById(`pool-workspace-${next}`)?.focus();
+            }}>
+            <WorkspaceBadge name={workspace.name} /><span className="cut">{workspace.name}</span>
+            <span className="wcnt" title={t('Open requirements')}>{open ?? '—'}</span>
+            {waiting ? <span className="wwait" title={t('{count} in Needs you').replace('{count}', String(waiting))}>{waiting}</span> : null}
+          </a>;
+        })}
+      </div> : null}
+      <div id="pool-workspace-panel" role={selected ? 'tabpanel' : undefined}
+        aria-labelledby={selected ? `pool-workspace-${workspaces.indexOf(selected)}` : undefined}>
+        {data ? <WorkView data={data} gitBindings={gitBindings} entries={entries} mode={mode} filter={filter} issueId={issueId}
+          onFilter={onFilter} onMode={next => onNavigate(poolRoute(data.workspace.id, next, issueId ?? undefined))}
+          onSelect={next => onNavigate(poolRoute(data.workspace.id, mode, next))} />
+          : workspacesLoaded && !workspaces.length ? <>
+            <h2>{t('Create your first workspace')}</h2><p className="dim">{t('Register a project directory to start planning requirements.')}</p>
+            <WorkspaceRegistration onRegistered={onRegistered} />
+          </> : <p role="status">{t(!online || (workspacesLoaded && !selected) ? 'Workspace unavailable' : 'Loading workspace')}</p>}
+      </div>
+    </div>
+    {issueId ? <aside className="insp5" aria-label={t('Issue details')}>
+      {inspector}
+    </aside> : null}
+  </div>;
 }
 
 export function withTriageCount(status: string, issue: DisplayIssue, entries: readonly InboxEntry[], t: (key: string) => string): string {
@@ -131,74 +137,81 @@ export function LiveChip({ startedAt, now }: { startedAt: string; now: number })
   );
 }
 
-export function TaskRow({
+function WorkRow({
   issue,
   workspace,
   entries,
   now,
-  onSelect
+  onSelect,
+  selected,
+  lead,
+  needsYou,
+  progress
 }: {
   issue: DisplayIssue;
   workspace: WorkData;
   entries: readonly InboxEntry[];
   now: number;
   onSelect(issueId: string): void;
+  selected: boolean;
+  lead: ReactNode;
+  needsYou: boolean;
+  progress?: ReturnType<typeof requirementProgress>;
 }) {
   const t = useText();
   const render = useSentence();
   const roleWords = useRoleWords();
   const run = activeRunForIssue(workspace.activeRuns, issue.id);
-  const needsYou = entries.some((entry) => entry.issueId === issue.id && isNeedsYou(entry));
   const icon = issueIconKind(issue, run);
   const statusText = withTriageCount(render(issueStatusForWorkspace(issue, workspace, entries, roleWords)), issue, entries, t);
   const actor = whoActs(issue, workspace.actors, t('You'), entries, t('PM'));
   const live = run && ['STARTING', 'RUNNING', 'STOPPING'].includes(run.state);
   return (
-    <a
-      className="row"
-      href={`/w/${encodeURIComponent(issue.workspaceId)}/issues/${encodeURIComponent(issue.id)}`}
-      onClick={(event) => {
-        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        onSelect(issue.id);
-      }}
-    >
-      <StatusIcon kind={icon.kind} progress={icon.progress} />
-      <span className="key mono">{issue.key}</span>
-      <span className="grow cut">{issue.titleSuffix}</span>
-      {needsYou ? <span className="chip you">{t('Decision inbox')}</span> : null}
-      {live ? <LiveChip startedAt={run.startedAt ?? run.createdAt} now={now} /> : null}
-      <span className="st">{statusText}</span>
-      <Avatar name={actor.name} initials={actor.isYou ? t('You').slice(0, 1) : actor.name ? actorInitials(actor.name) : undefined} isYou={actor.isYou} />
-    </a>
+    <IssueTableRow className={`${issue.parentId ? 'child' : 'requirement'}${selected ? ' selected' : ''}`} onSelect={() => onSelect(issue.id)}>
+      <td><div className="c-title">
+        {lead}
+        <a href={routeUrl(poolRoute(issue.workspaceId, 'list', issue.id))} title={issue.titleSuffix} aria-current={selected ? 'true' : undefined}
+          onClick={event => followLink(event, () => onSelect(issue.id))}>
+          {progress && issue.state !== 'DONE' ? <ProgressRing done={progress.done} total={progress.total} /> : <StatusIcon kind={icon.kind} progress={icon.progress} />}
+          <span className="key mono">{issue.key}</span><span className="cut">{issue.titleSuffix}</span>
+        </a>
+      </div></td>
+      <td><span className="pill5" title={statusText}>{statusText}</span>
+        {needsYou ? <span className="chip you">{t('Decision inbox')}</span> : null}
+        {live ? <LiveChip startedAt={run.startedAt ?? run.createdAt} now={now} /> : null}
+      </td>
+      <td><span className={`who5${actor.isYou ? ' you' : ''}`}>
+        <Avatar name={actor.name} initials={actor.isYou ? t('You').slice(0, 1) : actor.name ? actorInitials(actor.name) : undefined} isYou={actor.isYou} />
+        <span className="cut">{actor.name ?? t('Unassigned')}</span>
+      </span></td>
+    </IssueTableRow>
   );
 }
 
-export function WorkView({
+function WorkView({
   data,
   gitBindings,
   entries,
   mode,
   filter,
+  issueId,
   onFilter,
   onMode,
-  onSelect,
-  onNavigate
+  onSelect
 }: {
   data: WorkData;
   gitBindings: ReadonlyMap<string, GitBinding>;
   entries: readonly InboxEntry[];
   mode: WorkMode;
   filter: string;
+  issueId: string | null;
   onFilter(value: string): void;
   onMode(mode: WorkMode): void;
   onSelect(issueId: string): void;
-  onNavigate(route: AppRoute): void;
 }) {
   const t = useText();
   const repo = workspaceRepoLabel(data.workspace, gitBindings, t);
   const render = useSentence();
-  const roleWords = useRoleWords();
   const [toggled, setToggled] = useState<Set<string>>(() => new Set());
   const [showArchived, setShowArchived] = useState(false);
   const hasLiveRuns = data.activeRuns.some((run) => ['STARTING', 'RUNNING', 'STOPPING'].includes(run.state));
@@ -223,21 +236,19 @@ export function WorkView({
 
   return (
     <>
-      <header className="bar">
-        <div className="crumb"><RouteLink route={{ dest: 'all' }} onNavigate={onNavigate}>{t('All workspaces')}</RouteLink>
-          <UiIcon name="chev" size={12} /><b className="cut">{data.workspace.name}</b></div>
-        <span className={`repo-pill${repo.mono ? ' mono' : ''}`}><UiIcon name={repo.isGit ? 'git' : 'folder'} size={12} /><span className="cut">{repo.text}</span></span>
-        <span className="grow" />
-        <label className="search">
+      <div className="tools5">
+        <label className="search5">
           <UiIcon name="search" size={14} />
           <span className="sr-only">{t('Filter issues')}</span>
           <input
             value={filter}
-            placeholder={t('Filter issues')}
+            placeholder={t('Search title or key')}
             aria-label={t('Filter issues')}
             onChange={(event) => onFilter(event.target.value)}
           />
         </label>
+        <span className={`repo-pill${repo.mono ? ' mono' : ''}`}><UiIcon name={repo.isGit ? 'git' : 'folder'} size={12} /><span className="cut">{repo.text}</span></span>
+        <span className="grow" />
         <span className="seg" role="group" aria-label={t('View')}>
           <button type="button" aria-pressed={!board} onClick={() => onMode('list')}>
             <UiIcon name="list" size={14} />
@@ -248,8 +259,7 @@ export function WorkView({
             {t('Board')}
           </button>
         </span>
-      </header>
-      <div className="scroll">
+      </div>
         {board && boardData ? (
           <div className="board-wrap">
             <div className="board">
@@ -326,75 +336,31 @@ export function WorkView({
             </div>
           </div>
         ) : (
-          <div className="list">
-            {(() => {
-              const rendered = roots
-                .map((req) => {
-                  const children = orderedTasks(data.issues
-                    .filter((child) => child.parentId === req.id)
-                    .filter((child) => matchesFilter(child, filter, req.titleSuffix)));
-                  const selfMatch = matchesFilter(req, filter);
-                  if (filter.trim() && !selfMatch && !children.length) return null;
-                  const defaultClosed = isTerminal(req);
-                  const closed = !filter.trim() && (defaultClosed ? !toggled.has(req.id) : toggled.has(req.id));
-                  const prog = requirementProgress(req.id, data.issues, entries);
-                  const needsYou = entries.some(entry => (entry.issueId === req.id || (closed && byId.get(entry.issueId)?.parentId === req.id)) && isNeedsYou(entry));
-                  const statusText = withTriageCount(render(issueStatusForWorkspace(req, data, entries, roleWords)), req, entries, t);
-                  return (
-                    <div key={req.id}>
-                      <div className={`ghead ${closed ? 'closed' : ''}`}>
-                        <button
-                          type="button"
-                          className="tg"
-                          aria-expanded={!closed}
-                          aria-label={`${closed ? t('Expand') : t('Collapse')} ${req.titleSuffix}`}
-                          onClick={() => toggleGroup(req.id)}
-                        >
-                          <UiIcon name="chev" size={14} />
-                        </button>
-                        <a
-                          href={`/w/${encodeURIComponent(req.workspaceId)}/issues/${encodeURIComponent(req.id)}`}
-                          onClick={(event) => {
-                            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-                            event.preventDefault();
-                            onSelect(req.id);
-                          }}
-                        >
-                          {req.state === 'DONE' ? <StatusIcon kind="done" /> : <ProgressRing done={prog.done} total={prog.total} />}
-                          <span className="key mono">{req.key}</span>
-                          <span className="cut">{req.titleSuffix}</span>
-                        </a>
-                        {needsYou ? <span className="chip you">{t('Decision inbox')}</span> : null}
-                        <span className="gm">{statusText}</span>
-                      </div>
-                      {!closed
-                        ? children.map((child) => (
-                            <TaskRow
-                              key={child.id}
-                              issue={child}
-                              workspace={data}
-                              entries={entries}
-                              now={now}
-                              onSelect={onSelect}
-                            />
-                          ))
-                        : null}
-                    </div>
-                  );
-                })
-                .filter(Boolean);
-              if (rendered.length) return rendered;
-              return (
-                <div className="center">
-                  <Empty title={data.issues.length ? t('No matching issues') : t('No requirements yet')}>
-                    <p>{data.issues.length ? t('Try another filter.') : t('Create a requirement to get started.')}</p>
-                  </Empty>
-                </div>
-              );
-            })()}
-          </div>
+          <table className="itab">
+            <thead><tr><th scope="col">{t('Requirement')}</th><th scope="col">{t('Status')}</th><th scope="col">{t('Who acts')}</th></tr></thead>
+            <tbody>{(() => {
+              const rows = roots.map(req => {
+                const tasks = data.issues.filter(child => child.parentId === req.id);
+                const children = orderedTasks(tasks.filter(child => matchesFilter(child, filter, req.titleSuffix)));
+                if (filter.trim() && !matchesFilter(req, filter) && !children.length) return null;
+                const closed = !filter.trim() && (isTerminal(req) ? !toggled.has(req.id) : toggled.has(req.id));
+                const needsYou = entries.some(entry => (entry.issueId === req.id || (closed && byId.get(entry.issueId)?.parentId === req.id)) && isNeedsYou(entry));
+                const lead = tasks.length ? <button type="button" className="tg5" aria-expanded={!closed}
+                  aria-label={`${closed ? t('Expand') : t('Collapse')} ${req.titleSuffix}`} onClick={() => toggleGroup(req.id)}>
+                  <UiIcon name="chev" size={13} />
+                </button> : <span className="tg5" aria-hidden="true" />;
+                return <Fragment key={req.id}>
+                  <WorkRow issue={req} workspace={data} entries={entries} now={now} onSelect={onSelect}
+                    selected={issueId === req.id} lead={lead} needsYou={needsYou} progress={requirementProgress(req.id, data.issues, entries)} />
+                  {closed ? null : children.map(child => <WorkRow key={child.id} issue={child} workspace={data} entries={entries} now={now}
+                    selected={issueId === child.id} lead={<span className="tl5" aria-hidden="true" />}
+                    needsYou={entries.some(entry => entry.issueId === child.id && isNeedsYou(entry))} onSelect={onSelect} />)}
+                </Fragment>;
+              }).filter(Boolean);
+              return rows.length ? rows : <tr><td colSpan={3} className="muted">{t(data.issues.length ? 'No matching issues' : 'No requirements yet')}</td></tr>;
+            })()}</tbody>
+          </table>
         )}
-      </div>
     </>
   );
 }
@@ -438,8 +404,7 @@ const SECTION_TITLE: Record<SettingsSection, string> = {
   notify: 'Notifications',
   workspace: 'Workspace',
   agents: 'Agents',
-  checks: 'Test commands',
-  runs: 'Runs'
+  checks: 'Test commands'
 };
 
 function GeneralSettings({ onLogout, ownerClaimed, desktopSession, online }: {
@@ -947,186 +912,143 @@ const RUN_STATE_LABEL: Record<Run['state'], [string, string]> = {
   CANCELLED: ['Stopped', '']
 };
 
-function RunsSection({
-  data,
-  runId,
-  online,
-  onSelectIssue
-}: {
-  data: WorkspaceData;
-  runId: string | null;
-  online: boolean;
-  onSelectIssue(issueId: string): void;
+function runKindLabel(kind: Run['kind'], t: (key: string) => string) {
+  return kind === 'consult' ? t('Answering') : kind === 'qa' ? t('Independent QA') : t('Development');
+}
+
+export function RunsTable({ runs, workspaces, workspacesById, runId, targetRef, online, onSelectIssue, onStop }: {
+  runs: readonly Run[]; workspaces: readonly Workspace[]; workspacesById: ReadonlyMap<string, WorkData>;
+  runId: string | null; targetRef?: React.Ref<HTMLTableRowElement>; online: boolean;
+  onSelectIssue(workspaceId: string, issueId: string): void; onStop(run: Run): void;
 }) {
   const t = useText();
   const render = useSentence();
   const dateText = useDateText();
+  return <div className="runs-table"><table className="itab runs5">
+    <thead><tr>{['Run issue', 'Workspace', 'Run agent', 'Kind', 'Run started', 'Result'].map(label => <th key={label} scope="col">{t(label)}</th>)}</tr></thead>
+    <tbody>{runs.length ? runs.map(run => {
+      const data = workspacesById.get(run.workspaceId);
+      const issue = data?.issues.find(item => item.id === run.issueId);
+      const who = data?.actors.find(actor => actor.id === run.actorId)?.name ?? t('Agent');
+      const workspace = workspaces.find(item => item.id === run.workspaceId);
+      const [stateLabel, tone] = RUN_STATE_LABEL[run.state];
+      const live = ['QUEUED', 'STARTING', 'RUNNING', 'STOPPING'].includes(run.state);
+      const select = () => onSelectIssue(run.workspaceId, run.issueId);
+      const resultLine = run.errorCode ? render(runResultSentence(run.errorCode, { harness: harnessName(run.harness) })) : null;
+      const highlighted = run.id === runId;
+      return <IssueTableRow key={run.id} className={highlighted ? 'selected' : undefined} rowRef={highlighted ? targetRef : undefined} onSelect={select}>
+        <td><div className="c-title"><a href={routeUrl(poolRoute(run.workspaceId, 'list', run.issueId))} title={issue?.titleSuffix}
+          onClick={event => followLink(event, select)}>
+          {issue ? <><StatusIcon kind={issueIconKind(issue, run).kind} /><span className="key mono">{issue.key}</span></> : null}
+          <span className="cut">{issue?.titleSuffix ?? t('Open issue')}</span>
+        </a></div></td>
+        <td>{workspace?.name}</td>
+        <td><span className="who5" title={`${who} · ${harnessName(run.harness)}`}><Avatar name={who} /><span className="cut">{who}</span></span></td>
+        <td>{runKindLabel(run.kind, t)}</td>
+        <td>{dateText(run.startedAt ?? run.createdAt)}</td>
+        <td><div className="run-result">
+          <span className={`chip ${tone}`}>{live ? <span className="live" aria-hidden="true" /> : null}{t(stateLabel)}</span>
+          {live ? <button type="button" className="btn sm" disabled={!online} onClick={() => onStop(run)}>{t('Stop')}</button> : null}
+          {run.state === 'UNCERTAIN' ? <button type="button" className="btn sm primary" disabled={!online}
+            onClick={() => openDecisionCard(run.workspaceId, run.issueId, 'RUN_RECONCILE')}>{t('Check the run')}</button> : null}
+        </div>{resultLine ? <small className="muted">{resultLine}</small> : null}</td>
+      </IssueTableRow>;
+    }) : <tr><td colSpan={6} className="muted">{t('No runs recorded yet.')}</td></tr>}</tbody>
+  </table></div>;
+}
+
+const RUN_PAGE_SIZE = 20;
+
+export function RunsView({ workspaces, workspacesLoaded, workspacesById, workspaceId, runId, online, onSelectIssue }: {
+  workspaces: readonly Workspace[]; workspacesLoaded: boolean; workspacesById: ReadonlyMap<string, WorkData>;
+  workspaceId: string | null; runId: string | null; online: boolean; onSelectIssue(workspaceId: string, issueId: string): void;
+}) {
+  const t = useText();
+  const dateText = useDateText();
   const [offset, setOffset] = useState(0);
-  const [page, setPage] = useState<{ runs: Run[]; total: number; nextOffset: number | null } | null>(null);
+  const [page, setPage] = useState<{ runs: Run[]; total: number } | null>(null);
   const [targeted, setTargeted] = useState<Run | null>(null);
   const [error, setError] = useState('');
   const [stopping, setStopping] = useState<Run | null>(null);
-  const targetRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    setOffset(0);
-  }, [data.workspace.id]);
+  const targetRef = useRef<HTMLTableRowElement>(null);
 
   useEffect(() => {
     setTargeted(null);
-    if (!runId) return;
+    if (!runId || !workspaceId) return;
     let active = true;
-    command<{ run: Run }>('run_get', { workspaceId: data.workspace.id, runId })
-      .then((result) => {
-        if (active) setTargeted(result.run);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [data.workspace.id, runId]);
+    void command<{ run: Run }>('run_get', { workspaceId, runId })
+      .then(result => { if (active) setTargeted(result.run); }, () => {});
+    return () => { active = false; };
+  }, [workspaceId, runId]);
 
   useEffect(() => {
+    if (!workspacesLoaded) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     const load = async () => {
       try {
-        const result = await command<{ runs: Run[]; total: number; nextOffset: number | null }>('ui_runs', {
-          workspaceId: data.workspace.id,
-          offset
-        });
+        const pages = await Promise.all(workspaces.map(async workspace => {
+          const runs: Run[] = [];
+          let nextOffset: number | null = 0;
+          let total = 0;
+          while (active && nextOffset !== null && runs.length < offset + RUN_PAGE_SIZE) {
+            const result: { runs: Run[]; total: number; nextOffset: number | null } = await command('ui_runs', {
+              workspaceId: workspace.id, offset: nextOffset, limit: Math.min(100, offset + RUN_PAGE_SIZE - runs.length)
+            });
+            runs.push(...result.runs);
+            total = result.total;
+            nextOffset = result.nextOffset;
+          }
+          return { runs, total };
+        }));
         if (active) {
-          setPage(result);
+          const runs = pages.flatMap(result => result.runs).sort((first, second) =>
+            Date.parse(second.startedAt ?? second.createdAt) - Date.parse(first.startedAt ?? first.createdAt));
+          setPage({ runs: runs.slice(offset, offset + RUN_PAGE_SIZE), total: pages.reduce((sum, result) => sum + result.total, 0) });
           setError('');
         }
       } catch (failure) {
         if (active) setError(errorText(failure));
       } finally {
-        if (active) timer = setTimeout(load, 1500);
+        if (active && workspaces.length) timer = setTimeout(load, 1500);
       }
     };
     void load();
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [data.workspace.id, offset]);
+    return () => { active = false; clearTimeout(timer); };
+  }, [workspaces, workspacesLoaded, offset]);
 
+  const runs = page?.runs ?? [];
+  const displayed = targeted?.id === runId && !runs.some(run => run.id === runId) ? [targeted, ...runs] : runs;
+  const hasTarget = Boolean(runId && displayed.some(run => run.id === runId));
   useEffect(() => {
-    if (runId && targetRef.current) {
-      targetRef.current.scrollIntoView({ block: 'center' });
-    }
-  }, [runId, page, targeted]);
+    if (hasTarget) targetRef.current?.scrollIntoView({ block: 'center' });
+  }, [hasTarget, runId]);
 
-  const runs = useMemo(() => {
-    const list = page?.runs ?? [];
-    if (targeted && !list.some((item) => item.id === targeted.id)) return [targeted, ...list];
-    return list;
-  }, [page, targeted]);
-
-  const issueById = useMemo(() => new Map(data.issues.map((issue) => [issue.id, issue])), [data.issues]);
-  const actorById = useMemo(() => new Map(data.actors.map((actor) => [actor.id, actor.name])), [data.actors]);
-
-  const kindLabel = (kind: Run['kind']) =>
-    kind === 'consult' ? t('Answering') : kind === 'qa' ? t('Independent QA') : t('Development');
-
-  return (
-    <div className="slist">
-      {error ? (
-        <p className="error" role="alert">
-          {t(error)}
-        </p>
-      ) : null}
-      {runs.length ? (
-        runs.map((run) => {
-          const issue = issueById.get(run.issueId);
-          const who = actorById.get(run.actorId) ?? t('Agent');
-          const [stateLabel, tone] = RUN_STATE_LABEL[run.state];
-          const live = ['QUEUED', 'STARTING', 'RUNNING', 'STOPPING'].includes(run.state);
-          const resultLine = run.errorCode
-            ? render(runResultSentence(run.errorCode, { harness: harnessName(run.harness) }))
-            : null;
-          const highlighted = runId === run.id;
-          return (
-            <div
-              key={run.id}
-              ref={highlighted ? targetRef : undefined}
-              className={`srow ${highlighted ? 'srow-hi' : ''}`}
-            >
-              <div className="sl">
-                <b>
-                  <a
-                    className="lnk-plain"
-                    href={`/w/${encodeURIComponent(data.workspace.id)}/issues/${encodeURIComponent(run.issueId)}`}
-                    onClick={(event) => {
-                      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-                      event.preventDefault();
-                      onSelectIssue(run.issueId);
-                    }}
-                  >
-                    {issue ? issue.titleSuffix : t('Open issue')}
-                  </a>
-                </b>
-                <small>
-                  {who} · {harnessName(run.harness)} · {kindLabel(run.kind)} · {dateText(run.startedAt ?? run.createdAt)}
-                </small>
-                {resultLine ? <small>{resultLine}</small> : null}
-              </div>
-              <span className={`chip ${tone}`}>{t(stateLabel)}</span>
-              {live ? (
-                <button type="button" className="btn sm" disabled={!online} onClick={() => setStopping(run)}>
-                  {t('Stop')}
-                </button>
-              ) : null}
-              {run.state === 'UNCERTAIN' ? (
-                <button
-                  type="button"
-                  className="btn sm primary"
-                  disabled={!online}
-                  onClick={() => openDecisionCard(data.workspace.id, run.issueId, 'RUN_RECONCILE')}
-                >
-                  {t('Check the run')}
-                </button>
-              ) : null}
-            </div>
-          );
-        })
-      ) : (
-        <div className="srow">
-          <div className="sl">
-            <small>{t('No runs recorded yet.')}</small>
-          </div>
-        </div>
-      )}
-      {page && (offset > 0 || page.nextOffset !== null) ? (
-        <div className="srow">
-          <div className="sl" />
-          <div className="abar-row">
-            <button type="button" className="btn sm" disabled={!offset} onClick={() => setOffset(Math.max(0, offset - 20))}>
-              {t('Previous')}
-            </button>
-            <button type="button" className="btn sm" disabled={page.nextOffset === null} onClick={() => setOffset(page.nextOffset!)}>
-              {t('Next')}
-            </button>
-          </div>
-        </div>
-      ) : null}
-      {runs.length ? (
-        <AuditDetails
-          rows={runs.flatMap((run): [string, string | number | undefined][] => [
-            [`${kindLabel(run.kind)} (${dateText(run.createdAt)})`, run.id],
-            ...(run.pid ? [[t('Process ID'), run.pid] as [string, number]] : []),
-            ...(run.errorCode ? [[t('Error'), run.errorCode] as [string, string]] : [])
-          ])}
-        />
-      ) : null}
+  return <div className="scroll page5">
+    <header className="heading5"><div><h1>{t('Runs')}</h1>
+      <p>{t('Every development, test and question-answering run by an agent. Open a row to see its issue.')}</p></div></header>
+    {error ? <p className="error" role="alert">{t(error)}</p> : null}
+    {page || displayed.length ? <RunsTable runs={displayed} workspaces={workspaces} workspacesById={workspacesById}
+      runId={runId} targetRef={targetRef} online={online} onSelectIssue={onSelectIssue} onStop={setStopping} />
+      : !error ? <p role="status">{t('Loading…')}</p> : null}
+    {page && (offset > 0 || offset + RUN_PAGE_SIZE < page.total) ? <div className="srow"><div className="sl" />
+      <div className="abar-row">
+        <button type="button" className="btn sm" disabled={!offset} onClick={() => setOffset(Math.max(0, offset - RUN_PAGE_SIZE))}>{t('Previous')}</button>
+        <button type="button" className="btn sm" disabled={offset + RUN_PAGE_SIZE >= page.total} onClick={() => setOffset(offset + RUN_PAGE_SIZE)}>{t('Next')}</button>
+      </div>
+    </div> : null}
+    {displayed.length ? <AuditDetails rows={displayed.flatMap((run): [string, string | number | undefined][] => [
+      [`${runKindLabel(run.kind, t)} (${dateText(run.createdAt)})`, run.id],
+      ...(run.pid ? [[t('Process ID'), run.pid] as [string, number]] : []),
+      ...(run.errorCode ? [[t('Error'), run.errorCode] as [string, string]] : [])
+    ])} /> : null}
       {stopping ? (
         <Modal title={t('Stop run')} onClose={() => setStopping(null)}>
           <AsyncForm
             onDone={() => setStopping(null)}
             onSave={(form) =>
               mutation('run_interrupt', {
-                workspaceId: data.workspace.id,
+                workspaceId: stopping.workspaceId,
                 runId: stopping.id,
                 expectedVersion: stopping.version,
                 ...formKey(form),
@@ -1150,23 +1072,22 @@ function RunsSection({
           </AsyncForm>
         </Modal>
       ) : null}
-    </div>
-  );
+  </div>;
 }
 
-export function SettingsView({ section, workspaceId, workspaces, workspacesLoaded, workspacesById, gitBindings, runId, online,
-  attention, ownerClaimed, desktopSession, onSaved, onRegistered, onSelectIssue, onLogout, onNavigate }: {
+export function SettingsView({ section, workspaceId, workspaces, workspacesLoaded, workspacesById, gitBindings, online,
+  attention, ownerClaimed, desktopSession, onSaved, onRegistered, onLogout, onNavigate }: {
   section: SettingsSection; workspaceId: string | null; workspaces: readonly Workspace[]; workspacesLoaded: boolean;
-  workspacesById: ReadonlyMap<string, WorkData>; gitBindings: ReadonlyMap<string, GitBinding>; runId: string | null;
+  workspacesById: ReadonlyMap<string, WorkData>; gitBindings: ReadonlyMap<string, GitBinding>;
   online: boolean; attention: ReturnType<typeof useDesktopAttention>; ownerClaimed: boolean; desktopSession: boolean;
-  onSaved(): void; onRegistered(workspace: Workspace): void; onSelectIssue(workspaceId: string, issueId: string): void;
+  onSaved(): void; onRegistered(workspace: Workspace): void;
   onLogout(): void; onNavigate(route: AppRoute): void;
 }) {
   const t = useText();
   const [showAdd, setShowAdd] = useState(false);
   const tabs = useRef(new Map<SettingsSection, HTMLButtonElement>());
-  const select = (section: SettingsSection) => onNavigate({ dest: 'settings', workspaceId, section, runId: null });
-  const workspaceSection = ['workspace', 'checks', 'agents', 'runs'].includes(section);
+  const select = (section: SettingsSection) => onNavigate({ dest: 'settings', workspaceId, section });
+  const workspaceSection = ['workspace', 'checks', 'agents'].includes(section);
   const emptyWorkspaces = workspacesLoaded && workspaces.length === 0;
   return <>
     <header className="bar"><h1>{t('Settings')}</h1></header>
@@ -1198,8 +1119,7 @@ export function SettingsView({ section, workspaceId, workspaces, workspacesLoade
           if (!data) return <div className="ws-grp" key={workspace.id}><b>{workspace.name}</b> <span className="muted">{t('Loading workspace')}</span></div>;
           if (section === 'workspace') return <WorkspaceSection key={workspace.id} data={data} gitBindings={gitBindings} onSaved={onSaved} />;
           if (section === 'checks') return <ChecksSection key={workspace.id} data={data} gitBindings={gitBindings} online={online} onSaved={onSaved} />;
-          const content = section === 'agents' ? <AgentsSection data={data} online={online} onSaved={onSaved} />
-            : <RunsSection data={data} runId={workspaceId === workspace.id ? runId : null} online={online} onSelectIssue={issueId => onSelectIssue(workspace.id, issueId)} />;
+          const content = <AgentsSection data={data} online={online} onSaved={onSaved} />;
           return workspaces.length === 1 ? <div key={workspace.id}>{content}</div> : <div key={workspace.id} className="ws-grp">
             <div className="ws-grp-h"><WorkspaceBadge name={workspace.name} /><b>{workspace.name}</b></div>{content}
           </div>;
