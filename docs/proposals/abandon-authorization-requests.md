@@ -4,7 +4,7 @@ Status: requested by the owner on 2026-12-04 ("给主PM agent加上权限，在�
 
 ## Problem and audience
 
-Abandoning an issue needs a human or a human grant. Grants already exist: the owner can open an issue, choose More → Grant an agent and fill in the grantee, action, expiry and reason; the lead or PM then calls `issue_transition` with the `grantId`. An agent cannot ask for a grant, though. Revision R1 withdrew `approval_request`, so a PM that finds a duplicate can only send a message. The owner then abandons the issue or fills in the grant form, which is the same work. On 2026-12-04 five duplicates (ADC-0013 to ADC-0016, ADC-0018) were waiting on the owner for this reason.
+Abandoning an issue needs a human or a human grant. Grants already exist: the owner can open an issue, choose More → Grant an agent and fill in the grantee, action, expiry and reason; the lead or PM then calls `issue_transition` with the `grantId`. An agent cannot ask for a grant, though. Revision R1 withdrew `approval_request`, so a PM that finds a duplicate can only send a message. The owner then abandons the issue or fills in the grant form, which is the same work. On 2026-12-04 five duplicates (ADC-0013 to ADC-0016, ADC-0018) were waiting on the owner for this reason; the owner then abandoned them by hand.
 
 ## Goals
 
@@ -28,7 +28,7 @@ Abandoning an issue needs a human or a human grant. Grants already exist: the ow
    - the caller already holds an available abandon grant for the issue (`GRANT_AVAILABLE`).
 2. A pending request appears as a non-blocking `GRANT_REQUEST` card in Needs you, and the issue page's primary action opens it. The card shows the requester's name and role, the reason and the age. It also states the effect: approval lets that agent abandon the issue once within 24 hours. A request stops being pending, and its card disappears, when it expires, when its issue becomes terminal, when the issue's scope hash changes, or when its requester is disabled.
 3. `grant_request_decide` (human only) takes `workspaceId`, `issueId`, `expectedVersion`, `idempotencyKey`, `requestId`, `expectedRequestVersion`, `decision: "APPROVE" | "REFUSE"` and an optional `note`.
-   - `APPROVE` creates a grant exactly as `grant_create` does: the requester is the grantee, the action is abandon, the scope hash is the current one, `maxUses` is 1, the grant expires after 24 hours and its reason is the request's reason. It records `grant_create` and `grant_request_decide`.
+   - `APPROVE` creates a grant exactly as `grant_create` does: the requester is the grantee, the action is abandon, the scope hash is the current one, `maxUses` is 1, the grant expires after 24 hours and its reason is the request's reason. It records `grant_create` and `grant_request_decide` and leaves the issue version unchanged, unlike `grant_create` from the grant form.
    - `REFUSE` issues no grant and records `grant_request_decide`.
    - A request that is no longer pending is refused with `GRANT_REQUEST_EXPIRED`, `GRANT_REQUEST_STALE` or `INVALID_TRANSITION`.
 4. `grant_request_list` (human, lead and PM) lists the requests for one issue with status `PENDING`, `APPROVED` (with `grantId`), `REFUSED`, `EXPIRED` or `STALE`. Agents see only their own requests.
