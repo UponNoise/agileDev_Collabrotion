@@ -1236,7 +1236,7 @@ const cardPairs: [string, string][] = [
   ['Progress', '进度'],
   ['Develop', '开发'],
   ['Plan', '拆解'],
-  ['Tasks', '任务'],
+  ['Tasks', '子单'],
   ['Whole acceptance', '整体验收'],
   ['History', '历史'],
   ['Discussion', '讨论'],

@@ -66,7 +66,7 @@ export function PoolView({ workspaces, workspacesLoaded, workspacesById, data, w
   entries, filter, online, onCreate, onRegistered, onFilter, onNavigate, inspector }: {
   workspaces: readonly Workspace[]; workspacesLoaded: boolean; workspacesById: ReadonlyMap<string, WorkData>; data: WorkData | null;
   workspaceId: string | null; mode: WorkMode; column?: BoardColumnId; issueId: string | null; gitBindings: ReadonlyMap<string, GitBinding>; inbox: InboxData | null;
-  entries: readonly InboxEntry[]; filter: string; online: boolean; onCreate(): void; onRegistered(workspace: Workspace): void;
+  entries: readonly InboxEntry[]; filter: string; online: boolean; onCreate(): void; onRegistered(workspace: Workspace, binding?: GitBinding): void;
   onFilter(value: string): void; onNavigate(route: AppRoute): void; inspector: ReactNode;
 }) {
   const t = useText();
@@ -124,7 +124,7 @@ export function PoolView({ workspaces, workspacesLoaded, workspacesById, data, w
       {inspector}
     </aside> : null}
     {addWorkspaceOpen ? <AddWorkspaceModal onClose={() => setAddWorkspaceOpen(false)}
-      onRegistered={workspace => { setAddWorkspaceOpen(false); onRegistered(workspace); }} /> : null}
+      onRegistered={(workspace, binding) => { setAddWorkspaceOpen(false); onRegistered(workspace, binding); }} /> : null}
   </div>;
 }
 
@@ -390,7 +390,7 @@ function WorkspaceRegisterForm({
 }: {
   inModal?: boolean;
   onCancel?(): void;
-  onRegistered(workspace: Workspace): void;
+  onRegistered(workspace: Workspace, binding?: GitBinding): void;
 }) {
   const t = useText();
   const online = useContext(OnlineContext);
@@ -408,7 +408,7 @@ function WorkspaceRegisterForm({
     setBusy(true);
     setError('');
     try {
-      const result = await mutation<{ workspace: Workspace }>('workspace_register', {
+      const result = await mutation<{ workspace: Workspace; binding?: GitBinding }>('workspace_register', {
         idempotencyKey: key.current,
         root: root.trim(),
         name: name.trim(),
@@ -416,7 +416,7 @@ function WorkspaceRegisterForm({
         bindRemote: 'origin'
       });
       key.current = crypto.randomUUID();
-      onRegistered(result.workspace);
+      onRegistered(result.workspace, result.binding);
     } catch (failure) {
       const known = failure instanceof ApiError ? REGISTER_ERRORS[failure.code] : undefined;
       setError(t(known ?? errorText(failure)));
@@ -490,7 +490,7 @@ function WorkspaceRegisterForm({
   );
 }
 
-function AddWorkspaceModal({ onClose, onRegistered }: { onClose(): void; onRegistered(workspace: Workspace): void }) {
+function AddWorkspaceModal({ onClose, onRegistered }: { onClose(): void; onRegistered(workspace: Workspace, binding?: GitBinding): void }) {
   const t = useText();
   return (
     <Modal title={t('Add a workspace')} onClose={onClose}>
@@ -499,7 +499,7 @@ function AddWorkspaceModal({ onClose, onRegistered }: { onClose(): void; onRegis
   );
 }
 
-export function WorkspaceRegistration({ onRegistered }: { onRegistered(workspace: Workspace): void }) {
+export function WorkspaceRegistration({ onRegistered }: { onRegistered(workspace: Workspace, binding?: GitBinding): void }) {
   return <WorkspaceRegisterForm onRegistered={onRegistered} />;
 }
 
@@ -1184,7 +1184,7 @@ export function SettingsView({ section, workspaceId, workspaces, workspacesLoade
   section: SettingsSection; workspaceId: string | null; workspaces: readonly Workspace[]; workspacesLoaded: boolean;
   workspacesById: ReadonlyMap<string, WorkData>; gitBindings: ReadonlyMap<string, GitBinding>;
   online: boolean; attention: ReturnType<typeof useDesktopAttention>; ownerClaimed: boolean; desktopSession: boolean;
-  onSaved(): void; onRegistered(workspace: Workspace): void;
+  onSaved(): void; onRegistered(workspace: Workspace, binding?: GitBinding): void;
   onLogout(): void; onNavigate(route: AppRoute): void;
 }) {
   const t = useText();
@@ -1231,7 +1231,7 @@ export function SettingsView({ section, workspaceId, workspaces, workspacesLoade
         {section === 'workspace' && workspaces.length ? <>
           <div className="srow"><div className="sl"><b>{t('Other projects')}</b></div>
             <button type="button" className="btn" disabled={!online} aria-expanded={showAdd} onClick={() => setShowAdd(open => !open)}><UiIcon name="plus" size={14} />{t('Add a workspace')}</button></div>
-          {showAdd ? <div className="sform-box"><WorkspaceRegistration onRegistered={workspace => { setShowAdd(false); onRegistered(workspace); }} /></div> : null}
+          {showAdd ? <div className="sform-box"><WorkspaceRegistration onRegistered={(workspace, binding) => { setShowAdd(false); onRegistered(workspace, binding); }} /></div> : null}
         </> : null}
       </div>
     </div></div>
