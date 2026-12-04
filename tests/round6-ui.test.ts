@@ -116,12 +116,12 @@ test('BrandMark renders distinct gradient ids and add-workspace submits bindRemo
   assert.match(viewsSource, /boardData\.notOnBoard\.length/);
 });
 
-test('a workspace added with a repository shows its binding at once and subtasks read as 子单', () => {
+test('a workspace added with a repository shows its binding at once and subtasks read as 子需求', () => {
   const appSource = readFileSync(new URL('../web/App.tsx', import.meta.url), 'utf8');
   assert.match(appSource, /function registered\(workspace: Workspace, binding\?: GitBinding\) \{\s+if \(binding\) setGitBindings\(previous => new Map\(previous\)\.set\(binding\.id, binding\)\);/);
   const viewsSource = readFileSync(new URL('../web/WorkspaceViews.tsx', import.meta.url), 'utf8');
   assert.match(viewsSource, /onRegistered\(result\.workspace, result\.binding\);/);
-  assert.match(readFileSync(new URL('../web/locales.ts', import.meta.url), 'utf8'), /\['Tasks', '子单'\]/);
+  assert.match(readFileSync(new URL('../web/locales.ts', import.meta.url), 'utf8'), /\['Tasks', '子需求'\]/);
 });
 
 test('the desktop package carries the brand icon at the Windows shell sizes', () => {

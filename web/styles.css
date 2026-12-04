@@ -925,7 +925,7 @@ span.status.active { background: var(--t-review); color: var(--st-review); }
 
 .composer { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .composer textarea,
-.field input,
+.field > input,
 .field textarea,
 .field select,
 .abar textarea,
@@ -945,8 +945,39 @@ span.status.active { background: var(--t-review); color: var(--st-review); }
   outline: 0;
 }
 .composer textarea, .field textarea, .card-bar textarea { resize: vertical; }
-.composer textarea:focus, .field input:focus, .field textarea:focus, .field select:focus, .card-bar textarea:focus, .card-bar input:focus {
+.composer textarea:focus, .field > input:focus, .field .prefixed:focus-within, .field textarea:focus, .field select:focus, .card-bar textarea:focus, .card-bar input:focus {
   border-color: var(--accent);
+}
+.field .prefixed {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--fg);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.prefixed .prefix {
+  color: var(--fg-3);
+  padding-left: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 60%;
+  flex: none;
+}
+.prefixed input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  padding: 8px 11px 8px 0;
+  font-size: inherit;
+  line-height: inherit;
+  outline: 0;
 }
 select.sel {
   height: 30px;
@@ -1359,4 +1390,6 @@ select.sel {
 .csec-h { flex: none; }
 .csec-pv { flex: 1; min-width: 0; text-align: right; font-weight: 400; font-size: 12.5px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .csec[open] .csec-pv { display: none; }
+.csec-act { flex: none; margin-left: auto; }
 .csec-b { padding: 0 0 14px 21px; }
+.req-edit .bar-row { justify-content: flex-end; }

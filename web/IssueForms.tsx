@@ -125,11 +125,11 @@ export function IssueForm({
     );
   }
   if (!workspace) return null;
-  if (dialog.kind === 'create')
+  if (dialog.kind === 'create' && dialog.parent)
     return (
       <Modal
         title={t('New task')}
-        subtitle={dialog.parent?.title}
+        subtitle={dialog.parent.key}
         onClose={onClose}
       >
         <AsyncForm
@@ -138,9 +138,8 @@ export function IssueForm({
             mutation('issue_create', {
               workspaceId: workspace.workspace.id,
               ...formKey(data),
-              ...(dialog.parent
-                ? { parentId: dialog.parent.id, expectedParentVersion: dialog.parent.version }
-                : {}),
+              parentId: dialog.parent!.id,
+              expectedParentVersion: dialog.parent!.version,
               title: String(data.get('title')),
               description: String(data.get('description')),
               criteria: lines(data.get('criteria'))
@@ -148,19 +147,11 @@ export function IssueForm({
           }
         >
           <div className="form-body">
-            <p className="notice">
-              {t('New issues start as Not started. Assignment and dates are optional.')}
-            </p>
-            <Field
-              label={t('Title')}
-              hint={t('Use [Type] Area: action -> outcome. The parent prefix is added automatically.')}
-            >
-              <input
-                name="title"
-                maxLength={300}
-                required
-                placeholder={t('[Feature] Area: action -> outcome')}
-              />
+            <Field label={t('Title')}>
+              <span className="prefixed">
+                <span className="prefix" title={`${dialog.parent.title}——`}>{dialog.parent.title}——</span>
+                <input name="title" maxLength={300} required autoFocus placeholder={t('Task name')} />
+              </span>
             </Field>
             <Field label={t('Requirement description')}>
               <textarea name="description" rows={5} />
@@ -172,7 +163,7 @@ export function IssueForm({
               <textarea name="criteria" rows={3} />
             </Field>
           </div>
-          {footer(t('Create task'))}
+          {footer('Add')}
         </AsyncForm>
       </Modal>
     );
