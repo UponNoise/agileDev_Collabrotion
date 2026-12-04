@@ -39,8 +39,8 @@ import {
   listGroup
 } from '../web/decision-model.ts';
 import type { ContentKeyInput, DecisionEntryView } from '../web/decision-model.ts';
-import { joinAuditRows, joinCardState, matchOpenEntry } from '../web/card-model.ts';
-import { historyAuditRow } from '../web/work-model.ts';
+import { grantRequestCardState, joinAuditRows, joinCardState, matchOpenEntry } from '../web/card-model.ts';
+import { decisionActionVerb, historyAuditRow } from '../web/work-model.ts';
 
 test('join card identity and request version survive a changed feed row', () => {
   const base = { id: 'first', workspaceId: 'a', issueId: '', kind: 'JOIN_REQUEST' as const, target: { requestId: 'request', requestVersion: 1 } };
@@ -52,6 +52,20 @@ test('join card identity and request version survive a changed feed row', () => 
   assert.equal(joinCardState(entry).issueVersion, 2);
   assert.deepEqual(joinAuditRows(entry, 'Fixture time'), [['Request ID', 'request'], ['Request version', 2], ['Expires at', 'Fixture time']]);
   assert.equal(listGroup({ kind: 'JOIN_REQUEST', blocking: false }), 'needs-you');
+});
+
+test('grant request cards stay in Needs you and follow the same request across feed updates', () => {
+  const base = { id: 'first', workspaceId: 'a', issueId: 'issue', kind: 'GRANT_REQUEST' as const,
+    target: { issueVersion: 3, revisionHash: 'scope', requestId: 'request', requestVersion: 1 } };
+  const update = { ...base, id: 'updated', target: { ...base.target, issueVersion: 4, requestVersion: 2 } };
+  assert.equal(listGroup({ kind: base.kind, blocking: false }), 'needs-you');
+  assert.equal(matchOpenEntry([update], base), update);
+  assert.equal(matchOpenEntry([{ ...update, target: { ...update.target, requestId: 'different' } }], base), null);
+  assert.notEqual(contentKey(base), contentKey(update));
+  assert.equal(grantRequestCardState(update).issueVersion, 4);
+  assert.equal(decisionActionVerb(base.kind), 'Review the request');
+  assert.equal(translate('zh-CN', '{name} asks to abandon {key}'), '{name} 申请放弃 {key}');
+  assert.equal(translate('zh-CN', 'If you allow it, {name} can abandon this issue once within 24 hours.'), '同意后，{name} 可在 24 小时内放弃此事项一次。');
 });
 
 test('audit channel labels and disabled role names are localized', () => {

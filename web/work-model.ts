@@ -602,6 +602,8 @@ export function decisionActionVerb(kind: InboxKind, status?: InboxEntry['status'
       return 'Answer';
     case 'JOIN_REQUEST':
       return 'Review the join request';
+    case 'GRANT_REQUEST':
+      return 'Review the request';
   }
 }
 

@@ -1,4 +1,6 @@
 import { Actor, Design, DomainError, InboxKind, Issue, Run, Workspace, inboxKinds, type AcknowledgedMinor, type AgentRole, type JoinHarness } from './contracts.js';
+import type { GrantRequest } from './contracts.js';
+import { grantRequestStatus } from './grant-requests.js';
 import { scopeState, taskScopeHash } from './scope.js';
 import { canonical, hash, Store } from './store.js';
 import { IssueMessages } from './messages.js';
@@ -22,11 +24,13 @@ export interface InboxPolicy {
   delivery(issue: Issue): { digest: string | null; accepted: boolean; blockers: string[]; unacknowledgedMinors?: AcknowledgedMinor[] };
   unmanaged(issue: Issue): boolean;
   confirmable(issue: Issue): boolean;
+  grantScope(issue: Issue): string;
 }
 export interface InboxEntry {
   id: string; kind: InboxKind; workspaceId: string; workspaceName: string; issueId: string; key: string; title: string; url: string;
   target: { issueVersion: number; revisionHash: string | null; designId?: string; designHash?: string; candidateId?: string | null; digest?: string | null; runId?: string; runVersion?: number; fence?: number; parentId?: string; parentVersion?: number; decisionId?: string | null; messageId?: string; defectId?: string; defectVersion?: number; requestId?: string; requestVersion?: number };
   join?: { requestId: string; name: string; role: AgentRole; harness: JoinHarness; requestedAt: string; expiresAt: string; existing: Pick<Actor, 'id' | 'name' | 'role'>[] };
+  grantRequest?: { requestId: string; action: 'abandon'; requesterId: string; requesterName: string; requesterRole: AgentRole; reason: string; requestedAt: string; expiresAt: string };
   question?: { body: string; senderId: string; senderName: string };
   defect?: { key: string; proposedSeverity: DefectSeverity; reporterId: string | null; reporterName: string | null; summary: string; confirmable: boolean };
   pendingBy: ActorIdentity | null;
@@ -274,6 +278,19 @@ function collect(store: Store, workspace: Workspace, policy: InboxPolicy, now: n
       const entry = append(issue, 'AGENT_QUESTION', { issueVersion: issue.version, revisionHash: null, messageId: question.id }, history().epoch(audit), false, 'message_send');
       entry.question = { body: question.body, senderId: sender.id, senderName: sender.name };
     }
+    for (const request of store.list<GrantRequest>('grant_request', workspace.id)) {
+      const issue = byId.get(request.issueId);
+      if (!issue) continue;
+      const requester = maybe<Actor>(store, 'actor', request.requesterId);
+      if (grantRequestStatus(request, issue, policy.grantScope(issue), requester, now) !== 'PENDING') continue;
+      const target = { issueVersion: issue.version, revisionHash: request.scopeHash, requestId: request.id, requestVersion: request.version };
+      const audit = history().for(issue.id).find(event => event.operation === 'grant_request' && event.data?.requestId === request.id);
+      const entry = append(issue, 'GRANT_REQUEST', target, history().epoch(audit), false, 'grant_request_decide');
+      entry.grantRequest = {
+        requestId: request.id, action: request.action, requesterId: request.requesterId, requesterName: requester!.name,
+        requesterRole: requester!.role as AgentRole, reason: request.reason, requestedAt: request.createdAt, expiresAt: request.expiresAt
+      };
+    }
     const proposals = store.db.prepare(`
       SELECT data FROM records
       WHERE kind = 'defect' AND workspace_id = ? AND json_extract(data, '$.state') = 'PROPOSED'
@@ -311,7 +328,7 @@ export function inboxList(store: Store, actor: Actor, query: InboxQuery, policy:
   const counts = (entries: InboxEntry[]) => ({
     total: entries.length,
     blocking: entries.filter(entry => entry.blocking).length,
-    attention: entries.filter(entry => entry.blocking || entry.kind === 'AGENT_QUESTION' || entry.kind === 'JOIN_REQUEST' || entry.defect?.confirmable === true).length,
+    attention: entries.filter(entry => entry.blocking || entry.kind === 'AGENT_QUESTION' || entry.kind === 'JOIN_REQUEST' || entry.kind === 'GRANT_REQUEST' || entry.defect?.confirmable === true).length,
     byKind: Object.fromEntries(inboxKinds.map(kind => [kind, entries.filter(entry => entry.kind === kind).length]))
   });
   const filtered = all.filter(entry => query.kind === undefined || entry.kind === query.kind).sort((a, b) => Number(b.blocking) - Number(a.blocking) || Number(a.pendingSince !== null) - Number(b.pendingSince !== null) || (a.pendingSince !== null && b.pendingSince !== null ? Date.parse(a.pendingSince) - Date.parse(b.pendingSince) : 0) || a.workspaceId.localeCompare(b.workspaceId) || a.id.localeCompare(b.id));

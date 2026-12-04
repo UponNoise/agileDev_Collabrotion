@@ -16,7 +16,7 @@ export const harnesses = ['codex', 'claude-code', 'dsh', 'agy'] as const;
 export type Harness = typeof harnesses[number];
 export const states = ['NOT_STARTED', 'IN_PROGRESS', 'LEAD_REVIEW', 'LEAD_REJECTED', 'QA_TEST', 'QA_REJECTED', 'USER_ACCEPTANCE', 'USER_REJECTED', 'ON_HOLD', 'ABANDONED', 'DONE'] as const;
 export type State = typeof states[number];
-export const inboxKinds = ['DESIGN_REVIEW', 'DELIVERY_ACCEPTANCE', 'SCOPE_DECISION', 'RUN_RECONCILE', 'CLOSURE_BLOCKED', 'AGENT_QUESTION', 'DEFECT_TRIAGE', 'JOIN_REQUEST'] as const;
+export const inboxKinds = ['DESIGN_REVIEW', 'DELIVERY_ACCEPTANCE', 'SCOPE_DECISION', 'RUN_RECONCILE', 'CLOSURE_BLOCKED', 'AGENT_QUESTION', 'DEFECT_TRIAGE', 'JOIN_REQUEST', 'GRANT_REQUEST'] as const;
 export type InboxKind = typeof inboxKinds[number];
 export interface Actor { id: string; role: Role; name: string; workspaceIds: string[]; sessionId: string; principalId?: string; runId?: string; channel?: Channel; harness?: JoinHarness; joinedVia?: 'owner' | 'join_request'; joinedAt?: string; disabledAt?: string }
 export interface Workspace { id: string; name: string; root: string; prefix: string; sequence: number; commonDir: string | null; gitBindingId?: string }
@@ -26,8 +26,14 @@ export interface GitSubmission { id: string; workspaceId: string; issueId: strin
 export interface GitAttempt { id: string; submissionId: string; workspaceId: string; issueId: string; attempt: number; entryIndex: number; treeComparison: boolean; evidenceRole: 'snapshot' | 'reference'; startedAt: string; finishedAt?: string; state: 'VERIFYING' | 'VERIFIED' | 'UNAVAILABLE' | 'FAILED' | 'STALE'; apiVersion: string; repository: string; sha: string; errorCode?: string; rootTreeSha?: string; treeSha?: string; expectedTreeSha?: string }
 export interface Design { id: string; issueId: string; content: string; criteria: string[]; status: 'DRAFT' | 'IN_REVIEW' | 'APPROVED' | 'CHANGES_REQUESTED'; hash: string; requirementDescription?: string }
 export const grantActions = ['hold', 'resume', 'abandon', 'reopen', 'complete'] as const;
+export const grantRequestActions = ['abandon'] as const;
 export interface AcknowledgedMinor { id: string; version: number }
 export interface Grant { id: string; workspaceId: string; issueId: string; grantorId: string; granteeId: string; action: typeof grantActions[number]; scopeRevision: number; designId: string | null; scopeHash: string; candidateId?: string; digest?: string; riskHash?: string; acknowledgedMinors?: AcknowledgedMinor[]; expiresAt: string; maxUses: number; uses: number; version: number; reason: string; createdAt: string; revokedAt?: string; revokedBy?: string; revocationReason?: string }
+export interface GrantRequest {
+  id: string; workspaceId: string; issueId: string; requesterId: string; action: typeof grantRequestActions[number];
+  reason: string; scopeHash: string; state: 'PENDING' | 'APPROVED' | 'REFUSED'; version: number;
+  createdAt: string; expiresAt: string; decidedAt?: string; decidedBy?: string; note?: string; grantId?: string;
+}
 export interface Plan { id: string; workspaceId: string; issueId: string; designId: string | null; mode: 'DRAFT' | 'READY'; actorId: string; reason: string; createdAt: string; scopeHash: string; hash: string; integrationCriteria: string[]; overlapReasons: Record<string,string>; tasks: { issueId: string; scopeRevision: number; title: string; description: string; criteria: string[]; dependencies: string[] }[] }
 export interface ScopeBinding { issueId: string; parentId: string; version: number; scopeRevision: number; title: string; description: string; criteria: string[]; hash: string }
 export interface ScopeDecision { id: string; workspaceId: string; issueId: string; childId: string; designId: string; designHash: string; action: 'EXCLUDE' | 'REPLACE' | 'RESTORE'; actorId: string; reason: string; createdAt: string; previousDecisionId: string | null; target: ScopeBinding; replacements: ScopeBinding[]; hash: string }
@@ -149,6 +155,9 @@ export const schemas = {
   grant_create: z.object({ ...change, granteeId: id, action: z.enum(grantActions), scopeHash: id, expiresAt: z.iso.datetime(), maxUses: z.number().int().min(1).max(10).default(1), reason: text, candidateId: id.optional(), digest: id.optional(), riskHash }).strict(),
   grant_revoke: z.object({ ...change, grantId: id, expectedGrantVersion: z.number().int().positive(), reason: text }).strict(),
   grant_list: z.object({ ...target, limit: z.number().int().min(1).max(100).default(20), offset: z.number().int().nonnegative().default(0) }).strict(),
+  grant_request: z.object({ ...change, action: z.enum(grantRequestActions), reason: z.string().min(1).max(2000) }).strict(),
+  grant_request_decide: z.object({ ...change, requestId: id, expectedRequestVersion: z.number().int().positive(), decision: z.enum(['APPROVE', 'REFUSE']), note: z.string().min(1).max(2000).optional() }).strict(),
+  grant_request_list: z.object({ ...target, limit: z.number().int().min(1).max(100).default(20), offset: z.number().int().nonnegative().default(0) }).strict(),
   dependency_add: z.object({ ...change, dependsOn: id }).strict(),
   dependency_set: z.object({ ...change, dependsOn: z.array(id).max(100) }).strict(),
   work_claim: z.object({ ...change, designId: id, scopeRevision: z.number().int().positive() }).strict(),
