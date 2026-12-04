@@ -51,7 +51,7 @@ Priority `M` means mandatory for the P5 MVP; `L` means later. Acceptance IDs ref
 | FR05 | M | PM decomposes requirements, maps every approved criterion to one or more tasks or explicit integration checks, and manages dependencies | AC07, AC08 |
 | FR06 | M | Enforce the naming convention and preserve parent-title lineage when titles change | AC09 |
 | FR07 | M | Enforce the states, two lead-review stages, QA gate, rejection routes, hold/abandon rules, and user acceptance defined in the workflow | AC10–AC13 |
-| FR08 | M | Human-authorized lead/PM lifecycle actions use scoped, revocable grants; a grant cannot bypass closure evidence | AC14 |
+| FR08 | M | Human-authorized lead/PM lifecycle actions use scoped, revocable grants; a grant cannot bypass closure evidence. A lead/PM may request an abandon grant, which only the owner can approve | AC14, AC59 |
 | FR09 | M | Claim work atomically, isolate concurrent workers, preserve ownership, and reject stale updates | AC15, AC16 |
 | FR10 | M | Dispatch approved assignments through verified harness adapters, record real run IDs, and expose honest queued/running/uncertain outcomes | AC17, AC18 |
 | FR11 | M | QA runs independently from the implementer and produces criterion-level results and reproducible defects | AC11, AC19 |

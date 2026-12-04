@@ -103,7 +103,7 @@ Human acceptance is an immutable decision record. If the human accepts while Git
 
 Human manual entry does not bypass the independent QA or evidence requirements. A person may deliberately assume the QA role, with a separate reviewer record; the result must be labeled human QA rather than attributed to an agent.
 
-Roles are resolved from a server-issued credential/actor binding. Supplying `role: "user"` or a different actor ID in tool arguments never elevates a caller. The MCP agent surface exposes request-for-approval, not human decision or grant creation.
+Roles are resolved from a server-issued credential/actor binding. Supplying `role: "user"` or a different actor ID in tool arguments never elevates a caller. The MCP agent surface exposes request-for-approval, not human decision or grant creation. Since 2026-12-04 a lead or PM can request an abandon grant with `grant_request`. The owner approves or refuses it in Needs you, and an approval issues a single-use grant valid for 24 hours ([proposal](proposals/abandon-authorization-requests.md), AC59).
 
 A lead reviewer cannot approve implementation produced by that same execution identity. If the product lead also implements a task, assign a different lead-review execution identity for that task. This is separate from the additional worker/QA independence rule.
 
