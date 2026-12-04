@@ -9,6 +9,7 @@ import { AuditDetails, Markdown, useCodeText, useSentence, useSeverityText } fro
 import { Avatar, ProgressRing, StatusIcon, UiIcon } from './Icons';
 import type { IssueDialog } from './IssueForms';
 import { useDateText, useRoleWords, useText } from './Preferences';
+import { RequirementContent, RequirementEditButton } from './RequirementContent';
 import { poolRoute, routeUrl } from './routes';
 import type { AppRoute, WorkMode } from './routes';
 import { wakeReasonSentence } from './sentences';
@@ -52,6 +53,7 @@ function CollapsibleSection({
   title,
   preview,
   extra,
+  action,
   open,
   onToggle,
   children
@@ -59,6 +61,7 @@ function CollapsibleSection({
   title: string;
   preview: string;
   extra?: ReactNode;
+  action?: ReactNode;
   open: boolean;
   onToggle(open: boolean): void;
   children: ReactNode;
@@ -77,6 +80,7 @@ function CollapsibleSection({
         <span className="csec-h">{title}</span>
         {extra}
         {preview ? <span className="csec-pv">{preview}</span> : null}
+        {action ? <span className="csec-act">{action}</span> : null}
       </summary>
       <div className="csec-b">{children}</div>
     </details>
@@ -233,6 +237,7 @@ export function IssuePanel({
   const [noteSending, setNoteSending] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     setTab('overview');
@@ -240,6 +245,7 @@ export function IssuePanel({
     setNoteText('');
     setNoteError(null);
     setActionError(null);
+    setEditing(false);
   }, [issue.id]);
 
   // Keep full history merged so newest-first order is accurate
@@ -692,16 +698,29 @@ export function IssuePanel({
             {tab === 'overview' ? (
               <div className="ov" role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
                 <CollapsibleSection
-                  title={issue.parentId ? t('Description') : t('Requirement')}
+                  title={t('Requirement content')}
                   preview={previewSnippet(issue.description)}
+                  action={
+                    !editing && actions.work.some((action) => action.id === 'scope') ? (
+                      <RequirementEditButton
+                        online={online}
+                        onEdit={() => {
+                          setEditing(true);
+                          toggleSection('req', true);
+                        }}
+                      />
+                    ) : undefined
+                  }
                   open={isSectionOpen('req')}
                   onToggle={(next) => toggleSection('req', next)}
                 >
-                  {issue.description ? (
-                    <Markdown source={issue.description} />
-                  ) : (
-                    <p className="muted">{t('No description yet.')}</p>
-                  )}
+                  <RequirementContent
+                    issue={issue}
+                    editing={editing}
+                    online={online}
+                    onEditingChange={setEditing}
+                    onSaved={onRefresh}
+                  />
                 </CollapsibleSection>
 
                 {packet.lastRejection ? (
@@ -744,6 +763,22 @@ export function IssuePanel({
                   <CollapsibleSection
                     title={t('Tasks')}
                     preview={childTasks.length === 1 ? t('1 task') : childTasks.length ? t('{count} tasks').replace('{count}', String(childTasks.length)) : ''}
+                    action={
+                      actions.work.some((action) => action.id === 'create_task') ? (
+                        <button
+                          type="button"
+                          className="btn ghost sm"
+                          disabled={!online}
+                          onClick={(event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            onDialog({ kind: 'create', parent: issue });
+                          }}
+                        >
+                          {t('New task')}
+                        </button>
+                      ) : undefined
+                    }
                     open={isSectionOpen('tasks')}
                     onToggle={(next) => toggleSection('tasks', next)}
                   >

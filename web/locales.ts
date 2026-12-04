@@ -5,7 +5,7 @@ const pairs: [string, string][] = [
   ['Main navigation', '主导航'],
   ['Workspaces', '工作区'],
   ['Open requirements', '未完成需求'],
-  ['Requirements and tasks by workspace. Open one to work on it at the right.', '按工作区查看需求和子单，点开一条在右侧处理。'],
+  ['Requirements and tasks by workspace. Open one to work on it at the right.', '按工作区查看需求和子需求，点开一条在右侧处理。'],
   ['Every development, test and question-answering run by an agent. Open a row to see its issue.', '智能体的每一次开发、测试和回答提问。点开一行查看对应事项。'],
   ['Run issue', '事项'],
   ['Run agent', '执行者'],
@@ -20,7 +20,7 @@ const pairs: [string, string][] = [
   ['Switch language', '切换语言'],
   ['Local service connected', '本地服务已连接'],
   ['File delivery', '文件交付'],
-  ['Filter issues', '筛选需求或子单'],
+  ['Filter issues', '筛选需求或子需求'],
   ['Requirement', '需求'],
   ['Issue actions', '事项操作'],
   ['Assign', '指派'],
@@ -29,17 +29,17 @@ const pairs: [string, string][] = [
   ['Check the run', '确认已停止'],
   ['See the report', '处理问题报告'],
   ['Answer', '回答提问'],
-  ['Task', '子单'],
+  ['Task', '子需求'],
   ['Who acts', '当前处理'],
   ['Not planned', '未拆解'],
   ['1 report to review', '1 个问题待确认'],
   ['{count} reports to review', '{count} 个问题待确认'],
-  ['No tasks yet. Plan tasks after design approval or add a new task directly.', '还没有子单。批准设计后可拆解或直接新建子单。'],
+  ['No tasks yet. Plan tasks after design approval or add a new task directly.', '还没有子需求。批准设计后可拆解，或直接添加子需求。'],
   ['Only commands registered per workspace below count as independent QA evidence.', '只有各工作区在此登记的命令能作为独立测试的证据。'],
   ['Go to Requirements / Needs you / Workspace / Settings', '去需求池 / 待我决策 / 当前工作区 / 设置'],
-  ['Pausing this requirement also pauses new task dispatches under it.', '挂起需求后会同时暂停其下子单的新派发。'],
-  ['Once abandoned, this task cannot be dispatched and enters Needs you to exclude or replace its scope.', '放弃后不可派发，需在「待我决策」中决定排除或由其他子单替换。'],
-  ['Reopening a task under a completed requirement also reopens the requirement and invalidates its acceptance.', '重新打开已完成需求下的子单会同时重开所属需求，使其整体验收失效。'],
+  ['Pausing this requirement also pauses new task dispatches under it.', '挂起需求后会同时暂停其下子需求的新派发。'],
+  ['Once abandoned, this task cannot be dispatched and enters Needs you to exclude or replace its scope.', '放弃后不可派发，需在「待我决策」中决定排除或由其他子需求替换。'],
+  ['Reopening a task under a completed requirement also reopens the requirement and invalidates its acceptance.', '重新打开已完成需求下的子需求会同时重开所属需求，使其整体验收失效。'],
   ['Hold issue', '挂起事项'],
   ['Resume issue', '恢复事项'],
   ['Abandon issue', '放弃事项'],
@@ -210,16 +210,18 @@ const pairs: [string, string][] = [
     '配对码五分钟后失效，请妥善保管，不要放入网址。'
   ],
   ['New issue', '新建需求'],
-  ['New task', '新建子单'],
+  ['New task', '添加子需求'],
   ['Title', '标题'],
-  ['Requirement description', '需求描述'],
-  ['Acceptance criteria', '验收标准'],
+  ['Task name', '子需求名称'],
+  ['Requirement description', '需求内容'],
+  ['Requirement content', '需求内容'],
   [
-    'New issues start as Not started. Assignment and dates are optional.',
-    '新需求默认“未开始”，可稍后分配负责人和安排日期。'
+    'The content changed while you were editing. Copy your text, cancel, and open the editor again.',
+    '需求内容在你编辑时被改过。请先复制你的修改，取消后重新打开编辑器。'
   ],
+  ['Acceptance criteria', '验收标准'],
   ['Create issue', '创建需求'],
-  ['Create task', '创建子单'],
+  ['Add', '添加'],
   ['Cancel', '取消'],
   ['Save', '保存'],
   ['Saving…', '正在保存…'],
@@ -437,13 +439,9 @@ const pairs: [string, string][] = [
   ['One criterion ID per line.', '每行一个验收标准 ID。'],
   [
     'One criterion ID per line. Tasks reference the parent design criteria.',
-    '每行一个验收标准 ID，子单应引用父单设计中的标准。'
+    '每行一个验收标准 ID，子需求应引用父需求设计中的标准。'
   ],
   ['What should this requirement achieve?', '这项需求应实现什么目标？'],
-  [
-    'Use [Type] Area: action -> outcome. The parent prefix is added automatically.',
-    '采用 [Type] Area: action -> outcome 格式，系统自动添加父单标题前缀。'
-  ],
   ['Edit design', '编辑设计'],
   ['Edit plan', '编辑计划'],
   ['Edit scope', '编辑范围'],
@@ -522,30 +520,30 @@ const pairs: [string, string][] = [
   ['Requirement plan', '需求拆分计划'],
   ['Requirement decomposition', '需求拆分'],
   ['Review decomposition', '查看拆分计划'],
-  ['Task ownership and dependencies', '子单范围与依赖'],
+  ['Task ownership and dependencies', '子需求范围与依赖'],
   [
     'Save an incomplete draft or activate complete coverage of the approved design. These actions do not start model runs. Create tasks in the workspace first; all existing tasks stay in the plan.',
-    '可保存未完成的草稿，或启用完整覆盖已批准设计的计划。这些操作不会启动模型。请先在工作区创建子单，现有子单都必须保留在计划中。'
+    '可保存未完成的草稿，或启用完整覆盖已批准设计的计划。这些操作不会启动模型。请先在工作区创建子需求，现有子需求都必须保留在计划中。'
   ],
   ['Save draft', '保存草稿'],
   ['Activate plan', '启用计划'],
-  ['Add at least one task before activating the decomposition.', '启用拆分计划前，至少添加一个子单。'],
-  ['Mapped parent criteria', '关联父单验收标准'],
+  ['Add at least one task before activating the decomposition.', '启用拆分计划前，至少添加一个子需求。'],
+  ['Mapped parent criteria', '关联父需求验收标准'],
   [
     'One parent criterion ID per line. Active and completed scope is read-only.',
-    '每行一个父单验收标准 ID；正在执行或已完成的范围只读。'
+    '每行一个父需求验收标准 ID；正在执行或已完成的范围只读。'
   ],
-  ['One approved parent criterion ID per line.', '每行一个已批准的父单验收标准 ID。'],
+  ['One approved parent criterion ID per line.', '每行一个已批准的父需求验收标准 ID。'],
   [
     'Select tasks that must finish first. Use Ctrl or Command to select multiple.',
     '选择必须先完成的任务，按住 Ctrl 或 Command 可多选。'
   ],
   ['Explicit integration coverage', '明确的集成验收覆盖'],
   ['Integration-only criteria and intentional overlap', '集成专属标准与有意重叠的范围'],
-  ['Current task owners:', '当前负责子单：'],
+  ['Current task owners:', '当前负责子需求：'],
   [
     'Required if more than one task or integration check owns this criterion.',
-    '同一标准由多个子单或集成检查负责时必填。'
+    '同一标准由多个子需求或集成检查负责时必填。'
   ],
   ['Planning reason', '计划原因'],
   ['Previous plan revisions (', '历史计划版本（'],
@@ -556,9 +554,9 @@ const pairs: [string, string][] = [
   ],
   [
     'Task counts describe delivery status. Parent integration and user acceptance remain separate gates.',
-    '子单计数仅反映交付状态，父单集成与用户验收仍是独立关口。'
+    '子需求计数仅反映交付状态，父需求集成与用户验收仍是独立关口。'
   ],
-  ['in-scope tasks implemented ·', '项范围内子单已实现 ·'],
+  ['in-scope tasks implemented ·', '项范围内子需求已实现 ·'],
   ['excluded ·', '项已排除 ·'],
   ['unresolved abandoned', '项放弃待处理'],
   ['unresolved abandoned ·', '项放弃待处理 ·'],
@@ -576,7 +574,7 @@ const pairs: [string, string][] = [
   ['Recorded grants', '已记录授权'],
   [
     'Authorize one agent and one action on this exact issue. A parent hold also pauses descendant work; direct child actions require separate grants. Scope changes invalidate unused authority.',
-    '仅授权指定 Agent 对当前需求执行一种操作。挂起父单会暂停下属工作，直接操作子单需要独立授权。范围变更会使未用授权失效。'
+    '仅授权指定 Agent 对当前需求执行一种操作。挂起父需求会暂停下属工作，直接操作子需求需要独立授权。范围变更会使未用授权失效。'
   ],
   ['Delegate to', '授权给'],
   ['Select a lead or PM', '选择主 Agent 或项目管理 Agent'],
@@ -589,7 +587,7 @@ const pairs: [string, string][] = [
   ['Maximum uses', '最多使用次数'],
   ['Authorization reason', '授权原因'],
   ['Authorized scope', '授权范围'],
-  ['Issue / child scope hash', '需求及子单范围哈希'],
+  ['Issue / child scope hash', '需求及子需求范围哈希'],
   ['uses', '次使用'],
   ['Expires', '过期时间'],
   ['Revoke authorization', '撤销授权'],
@@ -616,17 +614,17 @@ const pairs: [string, string][] = [
   ['Independent QA', '独立 QA'],
   ['Final lead', '最终主 Agent 验收'],
   ['Worker handoff', '执行交接'],
-  ['Accepted child manifest (', '已验收子单清单（'],
+  ['Accepted child manifest (', '已验收子需求清单（'],
   ['children)', '项）'],
   ['Plan scope hash', '计划范围哈希'],
   ['Integration hash', '集成哈希'],
-  ['Open accepted child', '打开已验收子单'],
+  ['Open accepted child', '打开已验收子需求'],
   ['Candidate', '候选交付'],
-  ['Verified child commit', '已核验的子单提交'],
-  ['Excluded abandoned task', '已排除的放弃子单'],
+  ['Verified child commit', '已核验的子需求提交'],
+  ['Excluded abandoned task', '已排除的放弃子需求'],
   ['Human decision', '用户决定'],
   ['Decision hash', '决定哈希'],
-  ['Replacement tasks', '替代子单'],
+  ['Replacement tasks', '替代子需求'],
   ['Full manifest (', '完整清单（'],
   ['files)', '个文件）'],
   ['Final commit', '最终提交'],
@@ -650,39 +648,39 @@ const pairs: [string, string][] = [
   ['Review delivery scope', '确认交付范围'],
   ['Approved parent requirement', '已批准的父需求'],
   ['Required criteria', '必须覆盖的标准'],
-  ['Task under review', '待确认的子单'],
+  ['Task under review', '待确认的子需求'],
   ['Owned criteria:', '负责的验收标准：'],
   ['Design content', '设计内容'],
   [
     'Only you can confirm this scope decision. Excluded tasks remain abandoned. Every approved criterion still requires delivery evidence. The parent must receive a current plan and repeat integration review.',
-    '只有用户可以确认范围决定。排除的子单仍标记为已放弃，每个已批准标准仍须有交付依据。父单需要更新计划并重新进行集成验收。'
+    '只有用户可以确认范围决定。排除的子需求仍标记为已放弃，每个已批准标准仍须有交付依据。父需求需要更新计划并重新进行集成验收。'
   ],
   ['Previous human scope decision', '上次用户范围决定'],
   ['Action', '操作'],
   ['Human', '用户'],
   ['Decision', '决定'],
   ['Scope decision', '范围决定'],
-  ['Exclude this abandoned task', '排除这个已放弃的子单'],
-  ['Replace with named sibling tasks', '指定同级子单进行替代'],
-  ['Restore this task to delivery scope', '将此子单恢复到交付范围'],
+  ['Exclude this abandoned task', '排除这个已放弃的子需求'],
+  ['Replace with named sibling tasks', '指定同级子需求进行替代'],
+  ['Restore this task to delivery scope', '将此子需求恢复到交付范围'],
   [
     'No included sibling tasks are available. Create replacement tasks first.',
-    '没有可用的范围内同级子单，请先创建替代子单。'
+    '没有可用的范围内同级子需求，请先创建替代子需求。'
   ],
-  ['Reopen the abandoned task', '重新打开已放弃子单'],
-  ['Reopen the closed parent', '重新打开已关闭父单'],
+  ['Reopen the abandoned task', '重新打开已放弃子需求'],
+  ['Reopen the closed parent', '重新打开已关闭父需求'],
   [
     'Clears its current candidate and reviews. Historical evidence remains available.',
     '清除当前候选交付和验收记录，保留历史依据。'
   ],
   [
     'The current parent delivery acceptance will be invalidated. Integration and human acceptance must run again.',
-    '当前父单交付验收将失效，需要重新完成集成和用户验收。'
+    '当前父需求交付验收将失效，需要重新完成集成和用户验收。'
   ],
   ['Confirm scope decision', '确认范围决定'],
   [
     'Approve the current parent design before confirming scope changes.',
-    '确认范围变更前，请先批准父单当前设计。'
+    '确认范围变更前，请先批准父需求当前设计。'
   ],
   [
     '. Restore scope or review a new replacement against the current design.',
@@ -692,8 +690,8 @@ const pairs: [string, string][] = [
   ['· Human decision recorded', '· 已记录用户决定'],
   ['Excluded from delivery', '已排除交付'],
   ['Scope decision stale', '范围决定已失效'],
-  ['Loading the current parent and task scope…', '正在读取当前父单和子单范围…'],
-  ['Loading the current plan and task versions…', '正在读取当前计划和子单版本…'],
+  ['Loading the current parent and task scope…', '正在读取当前父需求和子需求范围…'],
+  ['Loading the current plan and task versions…', '正在读取当前计划和子需求版本…'],
   ['Captured checks', '已执行的检查'],
   ['No captured checks yet.', '暂无执行检查。'],
   ['Evidence records', '依据记录'],
@@ -707,7 +705,7 @@ const pairs: [string, string][] = [
   ['Exit', '退出码'],
   ['Check ·', '检查 ·'],
   ['Verified:', '核验时间：'],
-  ['Parent:', '父单：'],
+  ['Parent:', '父需求：'],
   ['· event', '· 事件'],
   ['Not recorded', '未记录'],
   ['None recorded', '暂无记录'],
@@ -776,7 +774,7 @@ const pairs: [string, string][] = [
   ['Accept this snapshot and close when all guards pass', '接受当前快照，满足全部条件后关单'],
   [
     'Excluded without a named replacement; approved criteria remain required',
-    '未指定替代子单，已批准的验收标准仍须覆盖'
+    '未指定替代子需求，已批准的验收标准仍须覆盖'
   ],
   ['No design yet', '尚无设计'],
   [
@@ -797,7 +795,7 @@ const pairs: [string, string][] = [
   ['Confirm decision', '确认决定'],
   ['Queue verification', '加入核验队列'],
   ['No description yet.', '暂无描述。'],
-  ['Draft scope is empty. Use Edit scope on the task.', '草稿范围为空，请在子单中编辑范围。'],
+  ['Draft scope is empty. Use Edit scope on the task.', '草稿范围为空，请在子需求中编辑范围。'],
   ['Draft scope is empty.', '草稿范围为空。']
 ];
 export const sentencePairs: [string, string][] = [
@@ -883,10 +881,10 @@ export const sentencePairs: [string, string][] = [
   ['{lead} is writing the design', '{lead} 正在写设计'],
   ['The design awaits your approval', '设计等你批准'],
   ['Waiting for {lead} to revise the design', '等 {lead} 按你的意见改设计'],
-  ['Design approved; {pm} plans the tasks next', '设计已批准，等 {pm} 拆解任务'],
+  ['Design approved; {pm} plans the tasks next', '设计已批准，等 {pm} 拆解子需求'],
   ['{sender} is waiting for your answer', '{sender} 在等你回答'],
-  ['{done} of {total} tasks done', '{done}/{total} 个任务完成'],
-  ['{done} of {total} tasks done, {n} waiting for you', '{done}/{total} 个任务完成，{n} 件事等你'],
+  ['{done} of {total} tasks done', '{done}/{total} 个子需求完成'],
+  ['{done} of {total} tasks done, {n} waiting for you', '{done}/{total} 个子需求完成，{n} 件事等你'],
   ['Ready; waiting for {pm} to dispatch', '可以开始，等 {pm} 派发'],
   ['Dispatched; waiting for a free slot', '已派发，等空闲名额'],
   ['{dev} is developing', '{dev} 正在开发'],
@@ -922,9 +920,9 @@ export const sentencePairs: [string, string][] = [
   ['Waiting for {pm} to assign a developer', '等 {pm} 指派开发'],
   ['The description or criteria are incomplete; {pm} adds them', '说明或标准不完整，等 {pm} 补上'],
   ['Some criteria are not mapped; {pm} maps them', '有标准没有对上，等 {pm} 处理'],
-  ['Some criteria overlap; {pm} explains why', '有标准重复分给了任务，等 {pm} 说明'],
-  ['Waiting for {pm} to plan the tasks', '等 {pm} 拆解任务'],
-  ['The design or tasks changed; {pm} updates the plan', '设计或任务变了，等 {pm} 更新拆解'],
+  ['Some criteria overlap; {pm} explains why', '有标准重复分给了子需求，等 {pm} 说明'],
+  ['Waiting for {pm} to plan the tasks', '等 {pm} 拆解子需求'],
+  ['The design or tasks changed; {pm} updates the plan', '设计或子需求变了，等 {pm} 更新拆解'],
   ['Waiting for tasks it depends on', '等前置任务完成'],
   ['Some tasks are not done', '还有任务没完成'],
   ['The developer stopped responding; {pm} checks the run', '开发超时没有回应，等 {pm} 检查'],
@@ -991,6 +989,7 @@ export const sentencePairs: [string, string][] = [
   ['Not woken: an earlier run is not confirmed stopped', '没有唤起：上一次运行还没确认停止'],
   ['A consult can answer only its own question, once', '咨询只能回答原来的问题，而且只能答一次'],
   ['This was based on an older version; reload it', '这次提交基于旧版本，请重新载入'],
+  ['This issue is closed; reopen it to edit', '这条需求已经关闭，重新打开后才能编辑'],
   ['The problems changed; review them again', '问题清单已经变化，请重新查看'],
   ['The scope changed; review it again', '范围已经变化，请重新查看'],
   ['The delivery observation changed; review it again', '交付观察记录已经变化，请重新查看'],
@@ -1250,7 +1249,7 @@ const cardPairs: [string, string][] = [
   ['Progress', '进度'],
   ['Develop', '开发'],
   ['Plan', '拆解'],
-  ['Tasks', '子单'],
+  ['Tasks', '子需求'],
   ['Whole acceptance', '整体验收'],
   ['History', '历史'],
   ['Discussion', '讨论'],
@@ -1342,8 +1341,8 @@ const cardPairs: [string, string][] = [
   ['Name', '名称'],
   ['Key prefix', '单号前缀'],
   ['Project folder (Git repository)', '项目目录（Git 仓库）'],
-  ['1 task', '1 个子单'],
-  ['{count} tasks', '{count} 个子单'],
+  ['1 task', '1 个子需求'],
+  ['{count} tasks', '{count} 个子需求'],
   ['1 criterion', '1 条标准'],
   ['{count} criteria', '{count} 条标准'],
   ['1 problem', '1 个问题'],

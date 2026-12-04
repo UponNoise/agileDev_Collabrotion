@@ -130,6 +130,7 @@ const errorKeys: Record<string, string> = {
   NOT_READY: 'Not ready: {blockers}',
   INVALID_TRANSITION: 'It has already changed',
   RUN_EXISTS: 'A run has not ended; try again later',
+  ISSUE_CLOSED: 'This issue is closed; reopen it to edit',
   ROLE_DENIED: 'You cannot do this',
   SCOPE_DENIED: 'You cannot do this',
   HUMAN_CREDENTIAL_DENIED: 'You cannot do this',

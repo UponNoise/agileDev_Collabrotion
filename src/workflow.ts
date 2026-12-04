@@ -625,7 +625,8 @@ export class Workflow {
       task.description ??= ''; task.criteria ??= []; task.dependencies ??= [];
       if (refs.has(task.ref)) throw new DomainError('PLAN_DUPLICATE_TASK','Task references must be unique');
       if (new Set(task.criteria).size !== task.criteria.length) throw new DomainError('PLAN_DUPLICATE_CRITERION','List each criterion once per task');
-      if (!/^\[(Feature|Fix|Refactor|Test|Docs|Research)\] [^:]+: .+ -> .+$/.test(task.title)) throw new DomainError('TITLE_FORMAT','Use [Type] Area: action -> outcome for every task');
+      const existingChild = task.issueId ? previous.find(i => i.id === task.issueId) : undefined;
+      if (!(existingChild && task.title === existingChild.title) && !/^\[(Feature|Fix|Refactor|Test|Docs|Research)\] [^:]+: .+ -> .+$/.test(task.title)) throw new DomainError('TITLE_FORMAT','Use [Type] Area: action -> outcome for every task');
       if ((task.assigneeId === undefined) !== (task.harness === undefined) || (task.assigneeId === null) !== (task.harness === null)) throw new DomainError('ASSIGNMENT_INVALID','Provide a matching worker/harness pair or two nulls');
       if (task.issueId) {
         const child = previous.find(i => i.id === task.issueId);
@@ -976,7 +977,7 @@ export class Workflow {
         if (['DONE', 'ABANDONED'].includes(parent.state)) throw new DomainError('PARENT_CLOSED', 'Reopen the parent before adding scope');
         this.assertParentMutable(parent);
         if (planChildren(s,parent).length >= 100) throw new DomainError('PLAN_SIZE_LIMIT','A requirement supports at most 100 tasks');
-        if (!/^\[(Feature|Fix|Refactor|Test|Docs|Research)\] [^:]+: .+ -> .+$/.test(a.title)) throw new DomainError('TITLE_FORMAT', 'Use [Type] Area: action -> outcome for the child suffix');
+        if (actor.role !== 'human' && !/^\[(Feature|Fix|Refactor|Test|Docs|Research)\] [^:]+: .+ -> .+$/.test(a.title)) throw new DomainError('TITLE_FORMAT', 'Use [Type] Area: action -> outcome for the child suffix');
         const wasActive = parent.state !== 'NOT_STARTED';
         this.invalidate(parent); parent.aggregate = true; if (wasActive && parent.state !== 'ON_HOLD') parent.state = 'IN_PROGRESS';
         this.save(actor, 'scope_child_added', parent);
@@ -1188,7 +1189,7 @@ export class Workflow {
     if (op === 'issue_update') {
       requireRole(actor, 'human', 'lead', 'pm');
       if (['DONE', 'ABANDONED'].includes(i.state)) throw new DomainError('ISSUE_CLOSED', 'Reopen before editing');
-      if (a.title !== undefined && i.parentId && !/^\[(Feature|Fix|Refactor|Test|Docs|Research)\] [^:]+: .+ -> .+$/.test(a.title)) throw new DomainError('TITLE_FORMAT', 'Invalid task suffix');
+      if (actor.role !== 'human' && a.title !== undefined && i.parentId && !/^\[(Feature|Fix|Refactor|Test|Docs|Research)\] [^:]+: .+ -> .+$/.test(a.title)) throw new DomainError('TITLE_FORMAT', 'Invalid task suffix');
       if (a.criteria !== undefined && (!i.parentId || new Set(a.criteria).size !== a.criteria.length)) throw new DomainError('PARENT_DESIGN_REQUIRED','Edit parent criteria through a design revision; task mappings must be unique');
       const start = a.plannedStart === undefined ? i.plannedStart : a.plannedStart; const end = a.dueDate === undefined ? i.dueDate : a.dueDate;
       if (start && end && start > end) throw new DomainError('SCHEDULE_INVALID','The due date cannot precede the planned start');
