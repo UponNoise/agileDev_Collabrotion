@@ -121,6 +121,10 @@ const blockerKeys: Record<string, string> = {
 
 const errorKeys: Record<string, string> = {
   JOIN_REQUEST_EXPIRED: 'The request has expired; the agent must apply again',
+  GRANT_REQUEST_PENDING: 'A request is already waiting for the owner',
+  GRANT_AVAILABLE: 'The agent already holds a usable grant',
+  GRANT_REQUEST_EXPIRED: 'The request has expired; the agent must ask again',
+  GRANT_REQUEST_STALE: 'The issue changed after the request; the agent must ask again',
   ACTOR_DISABLED: 'This agent was disabled',
   HUMAN_SESSION_REQUIRED: 'Human decisions are made in the desktop app',
   NOT_READY: 'Not ready: {blockers}',
@@ -260,6 +264,9 @@ const historyKeys = {
   leftNote: 'left a note',
   woke: 'woke {harness}',
   granted: 'granted {name}',
+  askedToAbandon: 'asked to abandon',
+  allowedAbandonRequest: 'allowed the abandon request',
+  refusedAbandonRequest: 'refused the abandon request',
   revoked: 'revoked the grant',
   used: 'used the grant'
 } as const;
@@ -279,7 +286,8 @@ const kindKeys: Record<InboxKind, string> = {
   CLOSURE_BLOCKED: 'Waiting to close',
   DEFECT_TRIAGE: 'Problem report',
   AGENT_QUESTION: 'Agent question',
-  JOIN_REQUEST: 'Join request'
+  JOIN_REQUEST: 'Join request',
+  GRANT_REQUEST: 'Authorization request'
 };
 
 const channelKeys: Record<string, string> = {
@@ -348,6 +356,15 @@ const joinSentences = [
   "The developer was disabled; {pm} assigns another",
   "Human decisions are made in the desktop app",
   "Review the join request",
+];
+
+const grantRequestSentences = [
+  '{name} asks to abandon {key}',
+  'If you allow it, {name} can abandon this issue once within 24 hours.',
+  'Allowed. {name} can abandon it once within the next 24 hours.',
+  'Requested by',
+  'Requested action',
+  'Review the request',
 ];
 
 const rejectionKeys: Record<string, string> = {
@@ -480,6 +497,7 @@ export function allSentenceKeys(): string[] {
       ...Object.values(kindKeys),
       ...Object.values(channelKeys),
       ...joinSentences,
+      ...grantRequestSentences,
       'Agent', 'Not recorded',
       ...Object.values(rejectionKeys),
       UNKNOWN_CODE_KEY
@@ -635,6 +653,12 @@ export function historySentence(operation: string, data: HistoryEventData = {}):
       return simple(historyKeys.woke, typeof data.harness === 'string' ? { harness: data.harness } : {});
     case 'grant_create':
       return named(historyKeys.granted);
+    case 'grant_request':
+      return simple(historyKeys.askedToAbandon);
+    case 'grant_request_decide':
+      if (data.decision === 'APPROVE') return simple(historyKeys.allowedAbandonRequest);
+      if (data.decision === 'REFUSE') return simple(historyKeys.refusedAbandonRequest);
+      return simple(operation);
     case 'grant_revoke':
       return simple(historyKeys.revoked);
     case 'grant_used':

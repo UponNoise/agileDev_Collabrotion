@@ -220,7 +220,7 @@ export function matchOpenEntry<T extends OpenEntryRef>(entries: readonly T[], op
   return entries.find((entry) => {
     if (entry.workspaceId !== open.workspaceId || entry.issueId !== open.issueId || entry.kind !== open.kind) return false;
     if (open.kind === 'DEFECT_TRIAGE') return !!open.target.defectId && entry.target.defectId === open.target.defectId;
-    if (open.kind === 'JOIN_REQUEST') return !!open.target.requestId && entry.target.requestId === open.target.requestId;
+    if (open.kind === 'JOIN_REQUEST' || open.kind === 'GRANT_REQUEST') return !!open.target.requestId && entry.target.requestId === open.target.requestId;
     if (open.kind === 'AGENT_QUESTION') return !!open.target.messageId && entry.target.messageId === open.target.messageId;
     if (open.kind === 'RUN_RECONCILE') return (entry.target.runId ?? null) === (open.target.runId ?? null);
     return true;
@@ -235,6 +235,11 @@ export function joinCardState(entry: Pick<InboxEntry, 'id' | 'target'>) {
   const { requestId, requestVersion } = entry.target;
   return cardShown({ kind: 'JOIN_REQUEST', entryId: entry.id, issueVersion: requestVersion!, riskHash: null,
     target: { requestId, requestVersion } });
+}
+
+export function grantRequestCardState(entry: Pick<InboxEntry, 'id' | 'target'>) {
+  const { issueVersion, requestId, requestVersion } = entry.target;
+  return cardShown({ kind: 'GRANT_REQUEST', entryId: entry.id, issueVersion, riskHash: null, target: { requestId, requestVersion } });
 }
 
 export function joinAuditRows(entry: Pick<InboxEntry, 'target'>, expiresAt: string): [string, string | number | undefined][] {

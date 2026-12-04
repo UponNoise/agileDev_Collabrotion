@@ -50,6 +50,7 @@ const entries = {
   scope_decide: humans,
   grant_create: humans,
   grant_revoke: humans,
+  grant_request_decide: humans,
   work_reconcile: humans,
   run_reconcile: humans,
   check_profile_create: humans,
@@ -63,6 +64,8 @@ const entries = {
   scope_get: planners,
   issue_assign: planners,
   grant_list: planners,
+  grant_request: ['lead', 'pm'],
+  grant_request_list: planners,
   dependency_add: planners,
   dependency_set: planners,
   issue_transition: planners,
@@ -110,6 +113,8 @@ const purposes: Record<string, string> = {
   design_set: 'Create a new design revision; invalidates affected approvals. Cannot approve a design.',
   design_submit: 'Request human review of the exact current design revision.',
   grant_list: 'List this agent\'s human-issued grants for the exact issue, including scope, expiry, uses and current status. This cannot issue or revoke authority.',
+  grant_request: 'Ask the owner to authorize abandoning this exact issue and give your reason. The owner answers in the desktop app. An approval issues you a single-use abandon grant valid for 24 hours, which issue_get then offers in nextActions. A request is not authority: the issue does not change until you use the grant.',
+  grant_request_list: 'List your grant requests for the exact issue with status PENDING, APPROVED (with grantId), REFUSED, EXPIRED or STALE.',
   issue_transition: 'Perform a guarded lifecycle action. Lead/PM must supply a current human grantId for this exact issue and action; authority does not extend to children.',
   work_dispatch: 'Queue a ready assignment for the selected harness. Queued is not running or completed.',
   work_claim: 'Acknowledge exact approved scope and claim only this coordinator-reserved STARTING implementation run. Requires a run-scoped actor and prepared isolated directory; a logical worker must ask PM to dispatch.',
@@ -168,7 +173,7 @@ const consultOperations = new Set<Operation>([
 ]);
 export const permitsConsultOperation = (operation: Operation) => consultOperations.has(operation);
 export const advertisedOperations = (Object.keys(entries) as Operation[]).filter(operation => entries[operation].some(role => role !== 'human'));
-const readOperations = new Set<Operation>('workspace_list agent_list connection_list issue_get design_get issue_list run_get run_list gap_list event_list check_profile_list qa_check_get evidence_get grant_list plan_get integration_get artifact_read scope_get iteration_list iteration_get defect_list defect_get message_list message_wait'.split(' ') as Operation[]);
+const readOperations = new Set<Operation>('workspace_list agent_list connection_list issue_get design_get issue_list run_get run_list gap_list event_list check_profile_list qa_check_get evidence_get grant_list grant_request_list plan_get integration_get artifact_read scope_get iteration_list iteration_get defect_list defect_get message_list message_wait'.split(' ') as Operation[]);
 export const isReadOperation = (operation: Operation) => readOperations.has(operation);
 export function toolDescription(operation: Operation) {
   const purpose = purposes[operation] ?? extraPurposes[operation];

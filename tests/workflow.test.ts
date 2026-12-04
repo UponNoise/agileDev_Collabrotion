@@ -19,7 +19,7 @@ function setup() {
   const human = store.bootstrap();
   let clock = Date.now();
   const workflow = new Workflow(store, () => clock);
-  const call = (actor: Actor, op: string, input: object = {}) => (op === 'work_claim' ? workflow.claimReservedWork.bind(workflow,actor) : executeFixture.bind(null,workflow,actor,op))( { ...(['workspace_list', 'issue_get', 'issue_list', 'run_get', 'run_list', 'gap_list', 'event_list', 'grant_list'].includes(op) ? {} : { idempotencyKey: randomUUID() }), ...input }) as any;
+  const call = (actor: Actor, op: string, input: object = {}) => (op === 'work_claim' ? workflow.claimReservedWork.bind(workflow,actor) : executeFixture.bind(null,workflow,actor,op))( { ...(['workspace_list', 'issue_get', 'issue_list', 'run_get', 'run_list', 'gap_list', 'event_list', 'grant_list', 'grant_request_list', 'inbox_list'].includes(op) ? {} : { idempotencyKey: randomUUID() }), ...input }) as any;
   const workspace = call(human.actor, 'workspace_register', { root, name: 'Test workspace', prefix: 'TEST' }).workspace;
   const enroll = (role: string) => call(human.actor, 'actor_enroll', { workspaceId: workspace.id, role, name: `${role} test` });
   const lead = enroll('lead'); const pm = enroll('pm'); const worker = enroll('worker'); const qa = enroll('qa');
@@ -42,7 +42,7 @@ function setup() {
     const result = change(binding.actor,'work_claim',i.id,{ designId: current(parent.id).designId,scopeRevision: current(i.id).scopeRevision }); binding.activate(); return result;
   };
   const execution = (id: string) => executions.get(id)!;
-  return { root, store, human, lead, pm, worker, qa, run, call, parent, current, change, approve, task, assign, claim,execution,advance: () => { clock += 300001; } };
+  return { root, store, human, lead, pm, worker, qa, run, call, parent, current, change, approve, task, assign, claim,execution,advance: () => { clock += 300001; },advanceBy: (ms: number) => { clock += ms; } };
 }
 function rejects(code: string) { return (error: unknown) => error instanceof DomainError && error.code === code; }
 
@@ -71,6 +71,162 @@ test('human grants constrain actor, issue, action and use count with exactly-onc
   assert.throws(() => f.change(f.pm.actor,'issue_transition',task.id,{ action: 'hold',grantId: grant.id,reason: 'Exhausted authorization' }),rejects('GRANT_EXHAUSTED'));
   const used = f.run(f.human.actor,'event_list').events.filter((event: any) => event.operation === 'grant_used');
   assert.equal(used.length,1); assert.equal(used[0].actorId,f.pm.actor.id);
+});
+
+const abandonRequest = { action: 'abandon', reason: 'This task duplicates work covered elsewhere' };
+
+test('a PM can request and use the owner’s single-use abandon authorization', () => {
+  const f = setup(); const task = f.task();
+  const owner = f.human.actor; const pm = f.pm.actor;
+  const before = f.current(task.id);
+  const scopeHash = f.run(owner,'issue_get',{ issueId: task.id }).authorizationScopeHash;
+  const { issue, request } = f.change(pm,'grant_request',task.id,abandonRequest);
+  assert.equal(issue.version,before.version);
+  assert.deepEqual(f.current(task.id),before);
+  assert.equal(request.status,'PENDING');
+  assert.equal(request.scopeHash,scopeHash);
+  assert.equal(Date.parse(request.expiresAt) - Date.parse(request.createdAt),7 * 24 * 3600_000);
+  const inbox = () => f.run(owner,'inbox_list',{ kind: 'GRANT_REQUEST' });
+  const pending = inbox();
+  assert.equal(pending.total,1);
+  assert.equal(pending.summary.attention,1);
+  assert.equal(pending.summary.byKind.GRANT_REQUEST,1);
+  const [entry] = pending.entries;
+  assert.equal(entry.kind,'GRANT_REQUEST');
+  assert.equal(entry.issueId,task.id);
+  assert.equal(entry.blocking,false);
+  assert.equal(entry.nextAction,'grant_request_decide');
+  assert.equal(entry.ageProvenance,'AUDIT_EVENT');
+  assert.deepEqual(entry.target,{ issueVersion: before.version,revisionHash: scopeHash,requestId: request.id,requestVersion: 1 });
+  assert.deepEqual(entry.grantRequest,{
+    requestId: request.id,action: 'abandon',requesterId: pm.id,requesterName: pm.name,requesterRole: 'pm',
+    reason: abandonRequest.reason,requestedAt: request.createdAt,expiresAt: request.expiresAt
+  });
+
+  f.advanceBy(3600_000);
+  const { request: approved, grant } = f.change(owner,'grant_request_decide',task.id,{
+    requestId: request.id,expectedRequestVersion: request.version,decision: 'APPROVE'
+  });
+  assert.deepEqual(f.current(task.id),before);
+  assert.equal(grant.granteeId,pm.id);
+  assert.equal(grant.grantorId,owner.id);
+  assert.equal(grant.action,'abandon');
+  assert.equal(grant.reason,abandonRequest.reason);
+  assert.equal(grant.maxUses,1);
+  assert.equal(grant.scopeHash,scopeHash);
+  assert.equal(Date.parse(grant.expiresAt) - Date.parse(approved.decidedAt),24 * 3600_000);
+  assert.equal(f.run(pm,'grant_list',{ issueId: task.id }).grants[0].status,'AVAILABLE');
+  assert.equal(inbox().total,0);
+  const brief = f.run(pm,'issue_get',{ issueId: task.id });
+  const offer = brief.nextActions.find((item: any) => item.operation === 'issue_transition' && item.args.action === 'abandon');
+  assert.equal(offer.args.grantId,grant.id);
+  assert.equal(f.run(pm,offer.operation,{ ...offer.args,reason: abandonRequest.reason }).issue.state,'ABANDONED');
+  const events = f.run(owner,'event_list').events;
+  const abandoned = events.find((event: any) => event.operation === 'issue_transition' && event.targetId === task.id);
+  assert.equal(abandoned.data.grantId,grant.id);
+  assert.equal(abandoned.data.grantorId,owner.id);
+  const created = events.find((event: any) => event.operation === 'grant_create' && event.targetId === task.id);
+  assert.equal(created.data.requestId,request.id);
+  const [listed] = f.run(pm,'grant_request_list',{ issueId: task.id }).requests;
+  assert.equal(listed.status,'APPROVED');
+  assert.equal(listed.grantId,grant.id);
+});
+
+test('refusing a lead’s abandon request records the decision without creating a grant', () => {
+  const f = setup(); const task = f.task();
+  const lead = f.lead.actor;
+  const { request } = f.change(lead,'grant_request',task.id,abandonRequest);
+  const refused = f.change(f.human.actor,'grant_request_decide',task.id,{
+    requestId: request.id,expectedRequestVersion: request.version,decision: 'REFUSE',note: 'Keep this task for review'
+  });
+  assert.equal(refused.request.status,'REFUSED');
+  assert.equal(refused.request.note,'Keep this task for review');
+  assert.equal(f.run(lead,'grant_request_list',{ issueId: task.id }).requests[0].status,'REFUSED');
+  assert.equal(f.run(lead,'grant_list',{ issueId: task.id }).total,0);
+  assert.equal(f.run(f.human.actor,'inbox_list',{ kind: 'GRANT_REQUEST' }).total,0);
+  assert.ok(!f.run(lead,'issue_get',{ issueId: task.id }).nextActions.some((item: any) => item.operation === 'issue_transition' && item.args.action === 'abandon'));
+});
+
+test('abandon requests enforce actor, child, lifecycle and existing authorization guards', () => {
+  const f = setup(); const task = f.task();
+  const pm = f.pm.actor;
+  const ask = (actor: Actor, issueId = task.id) => f.change(actor,'grant_request',issueId,abandonRequest);
+  const { request } = ask(pm);
+  assert.throws(() => ask(pm),rejects('GRANT_REQUEST_PENDING'));
+  f.change(f.human.actor,'grant_request_decide',task.id,{
+    requestId: request.id,expectedRequestVersion: request.version,decision: 'APPROVE'
+  });
+  assert.throws(() => ask(pm),rejects('GRANT_AVAILABLE'));
+  assert.throws(() => ask(pm,f.parent.id),rejects('CHILD_DISPOSITION_REQUIRED'));
+  for (const { actor } of [f.worker, f.qa, f.human]) assert.throws(() => ask(actor),rejects('ROLE_DENIED'));
+
+  const managedTask = f.task();
+  f.approve();
+  f.assign(managedTask);
+  f.claim(managedTask);
+  assert.throws(() => ask(f.execution(managedTask.id).actor,managedTask.id),rejects('ROLE_DENIED'));
+  f.change(f.human.actor,'issue_transition',task.id,{ action: 'abandon',reason: 'Owner abandons this fixture task' });
+  assert.throws(() => ask(pm),rejects('INVALID_TRANSITION'));
+});
+
+test('scope changes, expiration and disabled requesters remove pending abandon cards', () => {
+  const f = setup(); const task = f.task();
+  const owner = f.human.actor; const pm = f.pm.actor;
+  const ask = () => f.change(pm,'grant_request',task.id,abandonRequest).request;
+  const decide = (request: { id: string; version: number }) => f.change(owner,'grant_request_decide',task.id,{
+    requestId: request.id,expectedRequestVersion: request.version,decision: 'APPROVE'
+  });
+  const status = () => f.run(owner,'grant_request_list',{ issueId: task.id }).requests[0].status;
+  const pending = () => f.run(owner,'inbox_list',{ kind: 'GRANT_REQUEST' }).total;
+
+  const stale = ask();
+  f.change(pm,'issue_update',task.id,{ description: 'Update the exact scope after the request' });
+  assert.equal(status(),'STALE');
+  assert.equal(pending(),0);
+  assert.throws(() => decide(stale),rejects('GRANT_REQUEST_STALE'));
+
+  const expired = ask();
+  f.advanceBy(7 * 24 * 3600_000);
+  assert.equal(status(),'EXPIRED');
+  assert.equal(pending(),0);
+  assert.throws(() => decide(expired),rejects('GRANT_REQUEST_EXPIRED'));
+
+  const disabled = ask();
+  f.run(owner,'agent_disable',{ actorId: pm.id });
+  assert.equal(status(),'STALE');
+  assert.equal(pending(),0);
+  assert.throws(() => decide(disabled),rejects('GRANT_REQUEST_STALE'));
+});
+
+test('abandon request decisions require the owner and exact request version and replay once', () => {
+  const f = setup(); const task = f.task();
+  const owner = f.human.actor; const pm = f.pm.actor;
+  const { request } = f.change(pm,'grant_request',task.id,abandonRequest);
+  const input = { requestId: request.id,expectedRequestVersion: request.version,decision: 'APPROVE',idempotencyKey: randomUUID() };
+  assert.throws(() => f.change(f.lead.actor,'grant_request_decide',task.id,input),rejects('ROLE_DENIED'));
+  assert.throws(() => f.change(owner,'grant_request_decide',task.id,{ ...input,expectedRequestVersion: 2 }),
+    (error: unknown) => error instanceof DomainError && error.code === 'VERSION_CONFLICT' && (error.details as any).currentVersion === 1);
+  const approved = f.change(owner,'grant_request_decide',task.id,input);
+  assert.deepEqual(f.change(owner,'grant_request_decide',task.id,input),{ ...JSON.parse(JSON.stringify(approved)),replayed: true });
+  assert.equal(f.run(pm,'grant_list',{ issueId: task.id }).total,1);
+  assert.throws(() => f.change(owner,'grant_request_decide',task.id,{
+    ...input,expectedRequestVersion: approved.request.version,idempotencyKey: randomUUID()
+  }),rejects('INVALID_TRANSITION'));
+});
+
+test('abandon request lists are issue-scoped and visible to the owner and each requester', () => {
+  const f = setup(); const task = f.task();
+  const pm = f.change(f.pm.actor,'grant_request',task.id,abandonRequest).request;
+  const lead = f.change(f.lead.actor,'grant_request',task.id,abandonRequest).request;
+  const list = (actor: Actor, page: object = {}) => f.run(actor,'grant_request_list',{ issueId: task.id,...page });
+  const owner = list(f.human.actor,{ limit: 1 });
+  assert.equal(owner.total,2);
+  assert.equal(owner.nextOffset,1);
+  assert.deepEqual(owner.requests.map((request: any) => request.id),[lead.id]);
+  assert.deepEqual(list(f.human.actor,{ limit: 1,offset: 1 }).requests.map((request: any) => request.id),[pm.id]);
+  assert.deepEqual(list(f.pm.actor).requests.map((request: any) => request.id),[pm.id]);
+  assert.deepEqual(list(f.lead.actor).requests.map((request: any) => request.id),[lead.id]);
+  assert.throws(() => list(f.worker.actor),rejects('ROLE_DENIED'));
 });
 
 test('failed delegated actions roll back grant use and revocation persists across service access', () => {

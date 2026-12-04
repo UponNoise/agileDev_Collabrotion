@@ -8,6 +8,7 @@ import type { CardProps } from './CardKit';
 import { DefectCard, QuestionCard } from './DefectCard';
 import { DeliveryCard } from './DeliveryCard';
 import { JoinCard } from './JoinCard';
+import { GrantRequestCard } from './GrantRequestCard';
 import { DesignCard } from './DesignCard';
 import { groupEntries } from './decision-model';
 import type { ListGroup } from './decision-model';
@@ -86,6 +87,7 @@ function Card(props: CardProps) {
     case 'DEFECT_TRIAGE': return <DefectCard {...props} />;
     case 'AGENT_QUESTION': return <QuestionCard {...props} />;
     case 'JOIN_REQUEST': return <JoinCard {...props} />;
+    case 'GRANT_REQUEST': return <GrantRequestCard {...props} />;
   }
 }
 
@@ -99,7 +101,8 @@ export const kindIcon: Record<InboxKind, UiIconName> = {
   CLOSURE_BLOCKED: 'lock',
   DEFECT_TRIAGE: 'bug',
   AGENT_QUESTION: 'chat',
-  JOIN_REQUEST: 'agent'
+  JOIN_REQUEST: 'agent',
+  GRANT_REQUEST: 'archive'
 };
 
 export interface DecisionTarget {

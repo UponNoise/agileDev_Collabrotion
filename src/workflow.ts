@@ -24,8 +24,10 @@ import { blockerDetail, briefDefect, briefIssue, briefRun, briefText, isPlanning
 
 import { decideJoinRequest } from './join.js';
 import { disableAgent, isDisabled, listAgents, requestRunStop } from './identities.js';
+import type { GrantRequest } from './contracts.js';
+import { grantRequestLifetimeMs, grantRequestStatus, requestedGrantLifetimeMs } from './grant-requests.js';
 
-const readOps = new Set<string>([...iterationReadOperations,'workspace_list', 'agent_list', 'connection_list', 'issue_get', 'design_get', 'issue_list', 'run_get', 'run_list', 'gap_list', 'event_list','check_profile_list','qa_check_get','evidence_get','ui_workspace','ui_issue','ui_runs','grant_list','plan_get','integration_get','artifact_read','scope_get','inbox_list','inbox_settings_get','wake_settings_get','defect_list','defect_get','message_list','message_wait']);
+const readOps = new Set<string>([...iterationReadOperations,'workspace_list', 'agent_list', 'connection_list', 'issue_get', 'design_get', 'issue_list', 'run_get', 'run_list', 'gap_list', 'event_list','check_profile_list','qa_check_get','evidence_get','ui_workspace','ui_issue','ui_runs','grant_list','grant_request_list','plan_get','integration_get','artifact_read','scope_get','inbox_list','inbox_settings_get','wake_settings_get','defect_list','defect_get','message_list','message_wait']);
 function requireRole(actor: Actor, ...allowed: Actor['role'][]) {
   if (!allowed.includes(actor.role)) throw new DomainError('ROLE_DENIED', `Operation requires ${allowed.join(' or ')} authority`, 403);
 }
@@ -120,6 +122,13 @@ export class Workflow {
       const issue = s.issue(actor,a.workspaceId,a.issueId);
       const grants = s.list<Grant>('grant',a.workspaceId).filter(g => g.issueId === issue.id && (actor.role === 'human' || g.granteeId === actor.id)).reverse();
       return { grants: grants.slice(a.offset,a.offset+a.limit).map(g => ({ ...g,status: this.grantStatus(g,issue) })),total: grants.length,nextOffset: a.offset+a.limit < grants.length ? a.offset+a.limit : null };
+    }
+    if (op === 'grant_request_list') {
+      requireRole(actor,'human','lead','pm');
+      const issue = s.issue(actor,a.workspaceId,a.issueId);
+      const requests = s.list<GrantRequest>('grant_request',a.workspaceId).filter(request =>
+        request.issueId === issue.id && (actor.role === 'human' || request.requesterId === actor.id)).reverse();
+      return { requests: requests.slice(a.offset,a.offset+a.limit).map(request => ({ ...request,status: this.grantRequestStatus(request,issue) })),total: requests.length,nextOffset: a.offset+a.limit < requests.length ? a.offset+a.limit : null };
     }
     if (op === 'scope_get') {
       requireRole(actor,'human','lead','pm');
@@ -403,6 +412,11 @@ export class Workflow {
       if (issue.state !== 'DONE' && !activeRun) offer('work_reconcile', { fence, candidateId: candidate?.id ?? null });
       return actions;
     }
+    if ((actor.role === 'lead' || actor.role === 'pm') && !actor.runId && issue.state !== 'DONE' && issue.state !== 'ABANDONED') {
+      const grant = this.store.list<Grant>('grant', workspaceId).find(item => item.issueId === issueId &&
+        item.granteeId === actor.id && item.action === 'abandon' && this.grantStatus(item, issue) === 'AVAILABLE');
+      if (grant) offer('issue_transition', { action: 'abandon', grantId: grant.id });
+    }
     if (issue.state === 'DONE' || issue.state === 'ABANDONED' || issue.state === 'ON_HOLD') return actions;
 
     if (!activeRun && !issue.parentId && design?.status !== 'APPROVED') {
@@ -477,7 +491,8 @@ export class Workflow {
         catch (error) { return { digest: null,accepted: false,blockers: [error instanceof DomainError ? error.code : 'EVIDENCE_STALE'] }; }
       },
       unmanaged: issue => this.unmanagedWork(issue),
-      confirmable: issue => this.defects().confirmationObservation(issue) !== null
+      confirmable: issue => this.defects().confirmationObservation(issue) !== null,
+      grantScope: issue => this.grantScope(issue)
     };
   }
   readiness(i: Issue, admission = true) {
@@ -710,6 +725,20 @@ export class Workflow {
     if (root.state !== 'ON_HOLD' && (closed || root.state !== 'ABANDONED')) root.state = 'IN_PROGRESS';
     this.save(actor,'scope_amended',root,{ childId: child.id,decisionId: decision.id,action: decision.action,reopened: closed,reason: decision.reason });
     return { ...result,decision,parent: this.display(root),coverage: planCoverage(s,root) };
+  }
+  private grantRequestStatus(request: GrantRequest, issue: Issue) {
+    let requester: Actor | null = null;
+    try { requester = this.store.get<Actor>('actor', request.requesterId); }
+    catch (error) { if (!(error instanceof DomainError) || error.code !== 'NOT_FOUND') throw error; }
+    return grantRequestStatus(request, issue, this.grantScope(issue), requester, this.now());
+  }
+  private createGrant(actor: Actor, i: Issue, args: Pick<Grant, 'granteeId' | 'action' | 'candidateId' | 'digest' | 'riskHash' | 'acknowledgedMinors' | 'expiresAt' | 'maxUses' | 'reason'>, extra: { requestId?: string } = {}) {
+    const grant: Grant = {
+      id: randomUUID(),workspaceId: i.workspaceId,issueId: i.id,grantorId: actor.id,scopeRevision: i.scopeRevision,
+      designId: this.design(i)?.id ?? null,scopeHash: this.grantScope(i),...args,uses: 0,version: 1,createdAt: new Date(this.now()).toISOString()
+    };
+    this.store.put('grant',grant,i.workspaceId);
+    return { ...this.save(actor,'grant_create',i,{ grantId: grant.id,granteeId: grant.granteeId,action: grant.action,reason: grant.reason,...extra },extra.requestId === undefined),grant };
   }
   private grantStatus(grant: Grant, issue: Issue) {
     if (grant.revokedAt !== undefined) return 'REVOKED';
@@ -980,6 +1009,51 @@ export class Workflow {
       this.childScopeChanged(actor,i);
       return result;
     }
+    if (op === 'grant_request') {
+      requireRole(actor,'lead','pm');
+      if (actor.runId) throw new DomainError('ROLE_DENIED','Managed runs cannot request grants',403);
+      if (i.state === 'DONE' || i.state === 'ABANDONED') throw new DomainError('INVALID_TRANSITION','Issue is already terminal');
+      if (s.list<Issue>('issue', w.id).some(child => child.parentId === i.id && !['DONE', 'ABANDONED'].includes(child.state))) throw new DomainError('CHILD_DISPOSITION_REQUIRED', 'Resolve active children explicitly before abandoning the parent');
+      if (s.list<GrantRequest>('grant_request',w.id).some(request => request.issueId === i.id && request.requesterId === actor.id &&
+        request.action === a.action && this.grantRequestStatus(request,i) === 'PENDING')) throw new DomainError('GRANT_REQUEST_PENDING','A request is already waiting for the owner');
+      if (s.list<Grant>('grant',w.id).some(grant => grant.issueId === i.id && grant.granteeId === actor.id &&
+        grant.action === a.action && this.grantStatus(grant,i) === 'AVAILABLE')) throw new DomainError('GRANT_AVAILABLE','The agent already holds a usable grant');
+      const now = this.now();
+      const request: GrantRequest = {
+        id: randomUUID(),workspaceId: w.id,issueId: i.id,requesterId: actor.id,action: a.action,reason: a.reason,
+        scopeHash: this.grantScope(i),state: 'PENDING',version: 1,createdAt: new Date(now).toISOString(),
+        expiresAt: new Date(now + grantRequestLifetimeMs).toISOString()
+      };
+      s.put('grant_request',request,w.id);
+      return { ...this.save(actor,op,i,{ requestId: request.id,action: request.action,reason: request.reason },false),request: { ...request,status: 'PENDING' } };
+    }
+    if (op === 'grant_request_decide') {
+      requireRole(actor,'human');
+      const request = s.get<GrantRequest>('grant_request',a.requestId);
+      if (request.workspaceId !== w.id || request.issueId !== i.id) throw new DomainError('NOT_FOUND','Grant request not found',404);
+      if (request.version !== a.expectedRequestVersion) throw new DomainError('VERSION_CONFLICT','Grant request changed; reload before deciding',409,{ currentVersion: request.version });
+      const status = this.grantRequestStatus(request,i);
+      if (status === 'EXPIRED') throw new DomainError('GRANT_REQUEST_EXPIRED','The request has expired; the agent must ask again');
+      if (status === 'STALE') throw new DomainError('GRANT_REQUEST_STALE','The issue changed after the request; the agent must ask again');
+      if (status !== 'PENDING') throw new DomainError('INVALID_TRANSITION','Grant request is no longer pending');
+      const now = this.now();
+      request.state = a.decision === 'APPROVE' ? 'APPROVED' : 'REFUSED';
+      request.decidedAt = new Date(now).toISOString();
+      request.decidedBy = actor.id;
+      if (a.note !== undefined) request.note = a.note;
+      request.version++;
+      let grant: Grant | undefined;
+      if (request.state === 'APPROVED') {
+        ({ grant } = this.createGrant(actor,i,{
+          granteeId: request.requesterId,action: request.action,expiresAt: new Date(now + requestedGrantLifetimeMs).toISOString(),
+          maxUses: 1,reason: request.reason
+        },{ requestId: request.id }));
+        request.grantId = grant.id;
+      }
+      s.put('grant_request',request,w.id);
+      const event = { requestId: request.id,decision: a.decision,...(grant ? { grantId: grant.id } : {}),...(a.note === undefined ? {} : { note: a.note }) };
+      return { ...this.save(actor,op,i,event,false),request: { ...request,status: request.state },...(grant ? { grant } : {}) };
+    }
     if (op === 'grant_create') {
       requireRole(actor,'human');
       const grantee = s.get<Actor>('actor',a.granteeId);
@@ -993,9 +1067,10 @@ export class Workflow {
         if (i.state !== 'USER_ACCEPTANCE' || a.candidateId !== i.candidate?.id || a.digest !== acceptanceDigest(s,i)) throw new DomainError('APPROVAL_STALE','Completion authority must bind the current reviewed delivery');
         riskBinding = this.bindDecisionRisks(i, a.riskHash, true);
       } else if (a.candidateId !== undefined || a.digest !== undefined || a.riskHash !== undefined) throw new DomainError('INVALID_INPUT','Delivery bindings apply only to completion grants',400);
-      const grant: Grant = { id: randomUUID(),workspaceId: w.id,issueId: i.id,grantorId: actor.id,granteeId: grantee.id,action: a.action,scopeRevision: i.scopeRevision,designId: this.design(i)?.id ?? null,scopeHash: this.grantScope(i),candidateId: a.candidateId,digest: a.digest,...riskBinding,expiresAt: a.expiresAt,maxUses: a.maxUses,uses: 0,version: 1,reason: a.reason,createdAt: new Date(this.now()).toISOString() };
-      s.put('grant',grant,w.id);
-      return { ...this.save(actor,op,i,{ grantId: grant.id,granteeId: grant.granteeId,action: grant.action,reason: a.reason }),grant };
+      return this.createGrant(actor,i,{
+        granteeId: grantee.id,action: a.action,candidateId: a.candidateId,digest: a.digest,...riskBinding,
+        expiresAt: a.expiresAt,maxUses: a.maxUses,reason: a.reason
+      });
     }
     if (op === 'grant_revoke') {
       requireRole(actor,'human');
