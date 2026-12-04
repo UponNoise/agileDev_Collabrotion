@@ -58,6 +58,7 @@ export function GrantRequestCard({ entry, gone, hasNext, onNext }: CardProps) {
     >
       <Section title={t('Reason')}><Markdown source={reason} /></Section>
       <dl className="metadata join-metadata">
+        <div className="audit-row"><dt>{t('Requirement')}</dt><dd>{current.title}</dd></div>
         <div className="audit-row"><dt>{t('Requested by')}</dt><dd>{requesterName} · {t(ROLE_LABEL[requesterRole])}</dd></div>
         <div className="audit-row"><dt>{t('Requested action')}</dt><dd>{t('Abandon')}</dd></div>
       </dl>
