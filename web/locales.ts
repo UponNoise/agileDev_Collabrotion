@@ -215,6 +215,10 @@ const pairs: [string, string][] = [
   ['Task name', '子需求名称'],
   ['Requirement description', '需求内容'],
   ['Requirement content', '需求内容'],
+  [
+    'The content changed while you were editing. Copy your text, cancel, and open the editor again.',
+    '需求内容在你编辑时被改过。请先复制你的修改，取消后重新打开编辑器。'
+  ],
   ['Acceptance criteria', '验收标准'],
   ['Create issue', '创建需求'],
   ['Add', '添加'],

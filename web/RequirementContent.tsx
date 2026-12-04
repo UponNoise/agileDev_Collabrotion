@@ -38,6 +38,7 @@ export function RequirementContent({
 }) {
   const t = useText();
   const codeText = useCodeText();
+  const [base, setBase] = useState(issue.description);
   const [draft, setDraft] = useState(issue.description);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,6 +48,7 @@ export function RequirementContent({
   useEffect(() => {
     const prev = sessionRef.current;
     if (editing && (!prev.editing || prev.issueId !== issue.id)) {
+      setBase(issue.description);
       setDraft(issue.description);
       setSaving(false);
       setError(null);
@@ -59,10 +61,14 @@ export function RequirementContent({
     return issue.description ? <Markdown source={issue.description} /> : <p className="muted">{t('No description yet.')}</p>;
   }
 
-  const canSave = !saving && online && draft !== issue.description;
+  const canSave = !saving && online && draft !== base;
 
   const save = async () => {
     if (!canSave) return;
+    if (issue.description !== base) {
+      setError(t('The content changed while you were editing. Copy your text, cancel, and open the editor again.'));
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -87,7 +93,7 @@ export function RequirementContent({
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      if (!saving && draft === issue.description) {
+      if (!saving && draft === base) {
         onEditingChange(false);
       }
     }

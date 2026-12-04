@@ -751,3 +751,125 @@ test('nextActions offers assignment, planning and QA configuration exactly when 
   assert.equal(hasAction(f.run(f.pm.actor, 'issue_get', { issueId: qaTask.id }), 'qa_configure'), false);
   assert.throws(() => f.change(f.pm.actor, 'qa_configure', qaTask.id, { actorId: f.qa.actor.id, harness: 'codex', checkProfileIds: [profile.id] }), rejects('INVALID_TRANSITION'));
 });
+
+test('the owner names sub-requirements freely while agents keep the task title format and plans can preserve owner titles', () => {
+  const f = setup();
+  const created = f.run(f.human.actor, 'issue_create', {
+    parentId: f.parent.id,
+    expectedParentVersion: f.current(f.parent.id).version,
+    title: '导出按钮',
+    description: 'Add export button',
+    criteria: ['AC-1']
+  });
+  const child = created.issue as Issue;
+  assert.equal(f.current(child.id).title, '导出按钮');
+
+  f.change(f.human.actor, 'issue_update', child.id, { title: '导出按钮（CSV）' });
+  assert.equal(f.current(child.id).title, '导出按钮（CSV）');
+
+  assert.throws(
+    () =>
+      f.run(f.pm.actor, 'issue_create', {
+        parentId: f.parent.id,
+        expectedParentVersion: f.current(f.parent.id).version,
+        title: '导出按钮',
+        description: 'PM attempt',
+        criteria: ['AC-1']
+      }),
+    rejects('TITLE_FORMAT')
+  );
+  assert.throws(
+    () =>
+      f.run(f.lead.actor, 'issue_create', {
+        parentId: f.parent.id,
+        expectedParentVersion: f.current(f.parent.id).version,
+        title: '导出按钮',
+        description: 'Lead attempt',
+        criteria: ['AC-1']
+      }),
+    rejects('TITLE_FORMAT')
+  );
+  assert.throws(
+    () => f.change(f.pm.actor, 'issue_update', child.id, { title: '别的名字' }),
+    rejects('TITLE_FORMAT')
+  );
+
+  f.approve();
+  const root = f.current(f.parent.id);
+  const ownedChild = f.current(child.id);
+  const makePlan = (currentRoot: Issue, tasks: Record<string, unknown>[]) => ({
+    issueId: currentRoot.id,
+    expectedVersion: currentRoot.version,
+    expectedPlanId: currentRoot.planId ?? null,
+    designId: currentRoot.designId,
+    mode: 'READY',
+    tasks,
+    integrationCriteria: [],
+    overlapReasons: {},
+    reason: 'Keep owner-named sub-requirement title'
+  });
+
+  f.run(
+    f.pm.actor,
+    'plan_apply',
+    makePlan(root, [
+      {
+        ref: 'task0',
+        issueId: ownedChild.id,
+        expectedVersion: ownedChild.version,
+        title: ownedChild.title,
+        description: ownedChild.description,
+        criteria: ownedChild.criteria,
+        dependencies: []
+      }
+    ])
+  );
+
+  const afterPlan = f.current(f.parent.id);
+  const afterChild = f.current(child.id);
+  assert.throws(
+    () =>
+      f.run(
+        f.pm.actor,
+        'plan_apply',
+        makePlan(afterPlan, [
+          {
+            ref: 'task0',
+            issueId: afterChild.id,
+            expectedVersion: afterChild.version,
+            title: '别的名字',
+            description: afterChild.description,
+            criteria: afterChild.criteria,
+            dependencies: []
+          }
+        ])
+      ),
+    rejects('TITLE_FORMAT')
+  );
+
+  assert.throws(
+    () =>
+      f.run(
+        f.pm.actor,
+        'plan_apply',
+        makePlan(afterPlan, [
+          {
+            ref: 'task0',
+            issueId: afterChild.id,
+            expectedVersion: afterChild.version,
+            title: afterChild.title,
+            description: afterChild.description,
+            criteria: afterChild.criteria,
+            dependencies: []
+          },
+          {
+            ref: 'task1',
+            title: '新子需求',
+            description: 'New task without format',
+            criteria: []
+          }
+        ])
+      ),
+    rejects('TITLE_FORMAT')
+  );
+});

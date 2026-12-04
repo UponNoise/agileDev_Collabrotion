@@ -73,7 +73,11 @@ test('locales use 子需求 and 父需求 instead of 子单 or 父单', () => {
     ['Some criteria overlap; {pm} explains why', '有标准重复分给了子需求，等 {pm} 说明'],
     ['Waiting for {pm} to plan the tasks', '等 {pm} 拆解子需求'],
     ['The design or tasks changed; {pm} updates the plan', '设计或子需求变了，等 {pm} 更新拆解'],
-    ['Add', '添加']
+    ['Add', '添加'],
+    [
+      'The content changed while you were editing. Copy your text, cancel, and open the editor again.',
+      '需求内容在你编辑时被改过。请先复制你的修改，取消后重新打开编辑器。'
+    ]
   ];
   for (const [key, chinese] of expected) {
     assert.equal(translate('zh-CN', key), chinese, key);
@@ -107,7 +111,10 @@ test('add sub-requirement dialog renders parent prefix and suffix input without 
     })
   );
 
-  assert.match(html, /<span class="prefix" title="导航改版——">导航改版——<\/span>/);
+  assert.match(
+    html,
+    /<span class="prefix" title="导航改版——"><span class="prefix-title">导航改版<\/span><span class="prefix-sep">——<\/span><\/span>/
+  );
   assert.match(html, /<input[^>]*name="title"/);
   assert.doesNotMatch(html, /\[Feature\] Area: action -&gt; outcome|\[Feature\] Area: action -> outcome/);
   assert.doesNotMatch(html, /New issues start as Not started|新需求默认“未开始”/);
@@ -149,4 +156,7 @@ test('RequirementContent renders view and edit modes and RequirementEditButton r
     })
   );
   assert.match(editButtonHtml, />编辑<\/button>/);
+
+  const requirementContentSource = readFileSync(new URL('../web/RequirementContent.tsx', import.meta.url), 'utf8');
+  assert.match(requirementContentSource, /if \(issue\.description !== base\)[\s\S]*?await mutation\('issue_update'/);
 });

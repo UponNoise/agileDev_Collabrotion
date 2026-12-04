@@ -149,7 +149,10 @@ export function IssueForm({
           <div className="form-body">
             <Field label={t('Title')}>
               <span className="prefixed">
-                <span className="prefix" title={`${dialog.parent.title}——`}>{dialog.parent.title}——</span>
+                <span className="prefix" title={`${dialog.parent.title}——`}>
+                  <span className="prefix-title">{dialog.parent.title}</span>
+                  <span className="prefix-sep">——</span>
+                </span>
                 <input name="title" maxLength={300} required autoFocus placeholder={t('Task name')} />
               </span>
             </Field>

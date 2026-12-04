@@ -960,12 +960,20 @@ span.status.active { background: var(--t-review); color: var(--st-review); }
   line-height: 1.55;
 }
 .prefixed .prefix {
+  display: flex;
+  min-width: 0;
+  max-width: 60%;
+  flex: none;
   color: var(--fg-3);
   padding-left: 11px;
   white-space: nowrap;
+}
+.prefixed .prefix-title {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 60%;
+}
+.prefixed .prefix-sep {
   flex: none;
 }
 .prefixed input {
