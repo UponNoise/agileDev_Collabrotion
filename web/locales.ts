@@ -989,6 +989,7 @@ export const sentencePairs: [string, string][] = [
   ['Not woken: an earlier run is not confirmed stopped', '没有唤起：上一次运行还没确认停止'],
   ['A consult can answer only its own question, once', '咨询只能回答原来的问题，而且只能答一次'],
   ['This was based on an older version; reload it', '这次提交基于旧版本，请重新载入'],
+  ['This issue is closed; reopen it to edit', '这条需求已经关闭，重新打开后才能编辑'],
   ['The problems changed; review them again', '问题清单已经变化，请重新查看'],
   ['The scope changed; review it again', '范围已经变化，请重新查看'],
   ['The delivery observation changed; review it again', '交付观察记录已经变化，请重新查看'],
