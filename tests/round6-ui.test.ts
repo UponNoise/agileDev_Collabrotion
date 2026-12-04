@@ -111,7 +111,35 @@ test('BrandMark renders distinct gradient ids and add-workspace submits bindRemo
   assert.match(readFileSync(new URL('../src/http.ts', import.meta.url), 'utf8'), /path === '\/favicon\.svg'/);
 
   const viewsSource = readFileSync(new URL('../web/WorkspaceViews.tsx', import.meta.url), 'utf8');
-  assert.match(viewsSource, /mutation<\{ workspace: Workspace \}>\('workspace_register',[\s\S]*?bindRemote:\s*'origin'/);
+  assert.match(viewsSource, /mutation<\{ workspace: Workspace; binding\?: GitBinding \}>\('workspace_register',[\s\S]*?bindRemote:\s*'origin'/);
   assert.match(viewsSource, /className="btn sm addws5"/);
   assert.match(viewsSource, /boardData\.notOnBoard\.length/);
+});
+
+test('a workspace added with a repository shows its binding at once and subtasks read as 子单', () => {
+  const appSource = readFileSync(new URL('../web/App.tsx', import.meta.url), 'utf8');
+  assert.match(appSource, /function registered\(workspace: Workspace, binding\?: GitBinding\) \{\s+if \(binding\) setGitBindings\(previous => new Map\(previous\)\.set\(binding\.id, binding\)\);/);
+  const viewsSource = readFileSync(new URL('../web/WorkspaceViews.tsx', import.meta.url), 'utf8');
+  assert.match(viewsSource, /onRegistered\(result\.workspace, result\.binding\);/);
+  assert.match(readFileSync(new URL('../web/locales.ts', import.meta.url), 'utf8'), /\['Tasks', '子单'\]/);
+});
+
+test('the desktop package carries the brand icon at the Windows shell sizes', () => {
+  const script = readFileSync(new URL('../scripts/package-desktop.mjs', import.meta.url), 'utf8');
+  assert.match(script, /const icon = join\(root, 'assets', 'agiledev\.ico'\);/);
+  assert.match(script, /packager\(\{[^}]*\bicon,/);
+  const ico = readFileSync(new URL('../assets/agiledev.ico', import.meta.url));
+  assert.deepEqual([ico.readUInt16LE(0), ico.readUInt16LE(2)], [0, 1]);
+  const entries = Array.from({ length: ico.readUInt16LE(4) }, (_, index) => {
+    const at = 6 + index * 16;
+    return { size: ico[at] || 256, bits: ico.readUInt16LE(at + 6), length: ico.readUInt32LE(at + 8), offset: ico.readUInt32LE(at + 12) };
+  });
+  for (const size of [16, 24, 32, 48, 256]) assert.ok(entries.some(entry => entry.size === size), `${size}px image missing`);
+  for (const { size, bits, length, offset } of entries) {
+    assert.equal(bits, 32);
+    assert.ok(offset + length <= ico.length);
+    const image = ico.subarray(offset, offset + length);
+    if (size === 256) assert.deepEqual([image.toString('latin1', 1, 4), image.readUInt32BE(16), image.readUInt32BE(20)], ['PNG', 256, 256]);
+    else assert.deepEqual([image.readInt32LE(4), image.readInt32LE(8), image.readUInt16LE(14)], [size, size * 2, 32]);
+  }
 });

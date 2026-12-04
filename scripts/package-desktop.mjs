@@ -1,7 +1,7 @@
 import { packager } from '@electron/packager';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +21,8 @@ function cleanSourceCommit() {
 }
 const sourceCommit = cleanSourceCommit();
 const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+const icon = join(root, 'assets', 'agiledev.ico');
+if (!existsSync(icon)) throw new Error('assets/agiledev.ico is missing; run node scripts/brand-icon.mjs.');
 const stage = mkdtempSync(join(tmpdir(), 'agiledev-package-'));
 const app = join(stage, 'app');
 const service = join(stage, 'service');
@@ -63,7 +65,7 @@ execFileSync(runtime, ['--input-type=module', '-e', "import Database from 'bette
 writeFileSync(join(service, 'runtime.json'), JSON.stringify({ node: process.version, archive: archiveName, sha256: expected, platform: process.platform, arch: process.arch }, null, 2));
 mkdirSync(join(root, 'release'), { recursive: true });
 const output = mkdtempSync(join(root, 'release', 'build-'));
-const paths = await packager({ dir: app, name: 'AgileDev Collaboration', executableName: 'AgileDev', appVersion: manifest.version, electronVersion: manifest.devDependencies.electron, platform: 'win32', arch: 'x64', asar: true, extraResource: service, out: output, overwrite: false });
+const paths = await packager({ dir: app, name: 'AgileDev Collaboration', executableName: 'AgileDev', appVersion: manifest.version, icon, electronVersion: manifest.devDependencies.electron, platform: 'win32', arch: 'x64', asar: true, extraResource: service, out: output, overwrite: false });
 writeFileSync(join(root, 'release', 'latest.json'), JSON.stringify({
   directory: paths[0], node: actualVersion, electron: manifest.devDependencies.electron,
   appArchiveSha256: createHash('sha256').update(readFileSync(join(paths[0], 'resources', 'app.asar'))).digest('hex'),

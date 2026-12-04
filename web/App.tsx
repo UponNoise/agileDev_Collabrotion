@@ -677,7 +677,8 @@ export function App() {
     }
   }
 
-  function registered(workspace: Workspace) {
+  function registered(workspace: Workspace, binding?: GitBinding) {
+    if (binding) setGitBindings(previous => new Map(previous).set(binding.id, binding));
     saved();
     navigate(poolRoute(workspace.id));
     setWorkFilter('');
