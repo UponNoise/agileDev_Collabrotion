@@ -1,6 +1,6 @@
 # Harness integration and automated cross-harness flow
 
-Status: **proposed on 2026-12-07; not accepted.** The owner set the order on 2026-12-07:
+Status: **accepted by the owner on 2026-12-07 with every proposed default (D25–D31); not implemented.** The owner set the order on 2026-12-07:
 
 1. Every harness can be started by the hub through its CLI, in every role, without windows.
 2. Work moves across harnesses automatically.
@@ -204,12 +204,12 @@ Not affected: human gates (AC14, AC26, AC27, AC39, AC42), QA independence (AC11)
 
 | Task | Content | Worker | Depends on |
 | --- | --- | --- | --- |
-| T1 | `work_check_run` and the worker prompt (3.4) | Codex sol | none |
-| T2 | Automation settings and seats, verification records, `verify-harness` (3.1, 3.3) | Codex sol | T1 merged (shared files) |
-| T3 | `lead` and `pm` run kinds with launch arguments for all four harnesses (3.2) | Codex sol | T2 |
-| T4 | Flow driver, automation actor, step keys, limits, pause cards, history (3.5) | Codex sol | T3 |
-| T5 | Settings → Automation panel: switch, seats offering only verified pairs, limits; history labels; zh and en | Codex sol from an exact spec; Neon reviews the look | T2 |
-| T6 | Verification runs for every harness and role, Antigravity re-verified on 1.5.16, then the AC64 flow | Owner starts the paid runs; DSH QA records results | T1–T5 |
-| T7 | Later: `agiledev connect` (3.6) and the resume spike (D30) | Not planned yet | T6 |
+| T1 (B30) | `work_check_run` and the worker prompt (3.4) | Codex sol | none |
+| T2 (B31) | Automation settings and seats, verification records, `verify-harness` (3.1, 3.3) | Codex sol | T1 merged (shared files) |
+| T3 (B32) | `lead` and `pm` run kinds with launch arguments for all four harnesses (3.2) | Codex sol | T2 |
+| T4 (B33) | Flow driver, automation actor, step keys, limits, pause cards, history (3.5) | Codex sol | T3 |
+| T5 (B34) | Settings → Automation panel: switch, seats offering only verified pairs, limits; history labels; zh and en | Codex sol from an exact spec; Neon reviews the look | T2 |
+| T6 (B35) | Verification runs for every harness and role, Antigravity re-verified on 1.5.16, then the AC64 flow | Owner starts the paid runs; DSH QA records results | T1–T5 |
+| T7 (B36) | Later: `agiledev connect` (3.6) and the resume spike (D30) | Not planned yet | T6 |
 
 T1 to T4 touch the same service files, so they run one at a time in isolated worktrees. T5 can run beside T3 and T4 once T2 has merged. Each task is reviewed by the lead and tested by independent QA. T6 starts paid model runs, so it waits for the owner's go-ahead.

@@ -75,6 +75,8 @@ Priority `M` means mandatory for the P5 MVP; `L` means later. Acceptance IDs ref
 | FR29 | M | Present each human decision on one card with the content it needs, in plain language, with exact identifiers under audit details; require a reason only for negative decisions; bind exact revisions, digests and the visible risk set, and present any change again | AC42, AC14, AC39 |
 | FR30 | M | Advertise tools by role, describe every operation and property, return briefs with remedies and exact next-action arguments, and make designs, decision reasons and prior rejections readable to the agents that need them | AC43, AC28 |
 | FR31 | M | Let agents exchange issue-scoped messages and, where the owner allows it, start bounded consult sessions in another harness; messages carry no authority, are visible per message, and never cross the worker–QA independence wall | AC44, AC11, AC14 |
+| FR32 | M | Start every agent role (PM, lead, worker, QA, consult) as a headless managed run, without windows, on each harness that passed verification for that role on this computer, and report every other pair as not verified | AC61, AC62, AC63, AC66 |
+| FR33 | M | Let the owner enable per-workspace automation with seats and limits; the service then starts the next non-human step after each transition, stops at every human gate and limit, and never falls back to another harness | AC64, AC65, AC12, AC17, AC25, AC44 |
 
 ## 5. User journeys
 
@@ -144,6 +146,8 @@ Accepted scope revision R1, 2026-11-09: the user accepted [revision R1](proposal
 
 Accepted scope revision R2, 2026-11-14: the user accepted [revision R2](proposals/r2-surfaces-coordination-scope.md) with every proposed default. FR29–FR31 become mandatory, FR15, FR27 and FR28 are narrowed as shown above, and NF01 and NF06 are amended. Human decisions are presented on one card in plain language, agent tools are scoped and described by role, and agents may exchange issue-scoped messages and start bounded consult sessions in another harness where the owner allows it. An independent specification review asked for five clarifications, answered in R2 §13 without changing the accepted defaults. R2 relaxes no gate: human decisions stay human-only and exactly bound, independent QA is unchanged, and agent messages carry no authority. Nothing in R2 is implemented yet, and this revision approves no requirement or delivery managed by the product.
 
+Accepted scope revision HA, 2026-12-07: the owner accepted [the harness automation revision](proposals/harness-automation.md) with every proposed default (D25–D31). FR32 and FR33 become mandatory, AC61–AC66 are added, and AC12, AC17, AC25 and AC44 are amended. Lead and PM work become managed runs on any verified harness, workers run human-approved checks through the service, and per-workspace automation starts the next non-human step. Automation itself only dispatches. Every gate is still decided by the role that owns it or by the owner, so the R1 rule that automation never advances a gate holds. The owner ordered this revision before R3 (two operating modes) and before the release. Nothing in it is implemented yet, and it approves no requirement or delivery managed by the product.
+
 The MVP includes real dispatch and independent QA, not only a board. Desktop packaging, common MCP access, and browser fallback must be proven in P1/P5. Optional native harness packages and embedded surfaces require their own evidence before being claimed as supported.
 
 The MVP does not include replacing coding harnesses, arbitrary shell execution from ticket text, cloud tenant operation, billing, SSO, organization management, full Scrum compliance, chat/email integrations, autonomous release deployment, or automatic Git merges. Git integration records and verifies evidence; merge/release authorization remains with the user's development workflow.
@@ -192,6 +196,13 @@ Revision R2 decisions, accepted by the user on 2026-11-14 with every proposed de
 | D22 | Keep the defect register slice if its review passes; a person rejects with one reason; defer versioned defect sets, explicit per-defect QA verification and MINOR waivers until after P5 | Narrows FR28; supersedes D15 for the MVP; D16 stays |
 | D23 | Narrow P5 acceptance to 1280×720, 1,000 issues and 10,000 events, the portable package, and artifact or single-repository closure without reparenting | Amends NF01, NF06, AC27, AC37, AC38 |
 | D24 | One status page, one generated agent reference, dated evidence archived unchanged | Documentation only |
+| D25 | Automation is set per workspace and stays off until the owner turns it on | Adds FR33 |
+| D26 | Initial seats: PM and lead on Claude Code, worker on Codex (gpt-6.2-sol), QA on DSH; Antigravity joins after it passes verification | Default for FR33 |
+| D27 | At most two automatic rework rounds per issue and 30 automatic runs per workspace per day; the existing run time and concurrency limits stay | Amends AC12, AC25 |
+| D28 | The service dispatches assigned ready work, and rework after a lead or QA rejection, recorded as automation the owner enabled; steps that need judgment go to seat runs | Amends AC17 |
+| D29 | Workers run builds and tests through human-approved check profiles that the service runs; the results are advisory and never count as QA evidence | Adds AC66 |
+| D30 | Automation starts fresh runs with the rejection context; resuming a harness session stays a later spike | Keeps the D19 spike |
+| D31 | Only role and harness pairs with a current verification on this computer may fill a seat | Adds FR32, AC61 |
 
 ## 10. Definition of ready and done
 
