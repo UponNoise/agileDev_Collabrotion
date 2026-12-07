@@ -118,6 +118,15 @@ Owner direction, 2026-12-07: after this inventory comes R3, multi-harness automa
 
 A proposal with its acceptance impact comes before any behavior change. It touches at least AC04, AC12, AC14, AC17, AC19, AC29, AC39, AC41, AC42, AC44 and AC50.
 
+Later on 2026-12-07 the owner set the order:
+
+1. Harness integration: the hub can start every harness through its CLI, without windows, in every role.
+2. Automated flow across harnesses.
+3. R3's two modes.
+4. The release.
+
+The harness automation proposal ([PR #52](https://github.com/UponNoise/agileDev_Collabrotion/pull/52)) covers items 1 and 2.
+
 The owner approved the [B27/B28 design](proposals/r2-human-surface-design.md) in the hub on 2026-11-22. It is split into ADC-0002 (T1, service), ADC-0003 (T2, web model), ADC-0004 (T3, decisions) and ADC-0005 (T4, workspace). Dispatch, reviews and QA run through the hub:
 
 | Task | State on 2026-12-07 | Evidence |
@@ -495,7 +504,7 @@ Outstanding required work for P5:
 5. Run the end-to-end release scenario (B18) on a disposable repository. Every harness takes part in a worker-to-QA handoff, and the run includes the injected failures and the restore. Record each result in the format of acceptance §3.
 6. Finish the documentation baseline (B29): this page states the current status once, and a generated agent reference follows.
 
-The R3 proposal (owner direction, 2026-12-07) will state which of these items and criteria it changes.
+The harness automation proposal, and later the R3 proposal, state which of these items and criteria they change.
 
 The list of 2026-11-28 follows for its history:
 
