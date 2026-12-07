@@ -137,7 +137,7 @@ Rules:
 ### 3.4 Service-run checks for workers
 
 - A new worker operation `work_check_run { profileId }` runs a human-approved check profile in the run's execution root. It uses the check executor that QA uses, the same time limits and the same output truncation, and returns pass or fail with the output.
-- It accepts only profiles configured for the issue and only while the worker holds the lease.
+- It accepts any human-approved profile of the issue's workspace, and only while the worker holds the lease. Refined on 2026-12-07 while designing B30: an issue's QA profiles usually run QA-written scripts that exist only in the QA copy, so workers use workspace profiles such as a type check or the test suite.
 - It skips the snapshot and test-file hash checks, because no sealed snapshot exists during implementation.
 - Its results are advisory. They never count as QA evidence and never satisfy a criterion.
 - The worker prompt names the profiles.
@@ -189,7 +189,7 @@ New criteria:
 | AC63 | The owner approves a requirement's design with a PM seat | A PM run applies a decomposition, configures QA for each child with approved profiles and dispatches the ready children to seats. It cannot approve designs, accept deliveries or triage defects |
 | AC64 | With automation on and seats on at least three different harnesses, one requirement goes from approved design to `USER_ACCEPTANCE` | No agent or owner acts between those points. The path includes one lead rejection and one QA rejection with automatic rework. History shows each step's trigger, seat, harness and model. The owner then accepts |
 | AC65 | Interrupt the flow in each way: the rework limit is reached, the daily limit is reached, a run becomes uncertain, the seat's harness becomes unavailable, a seat run makes no progress, the owner turns automation off, and the issue goes on hold | Automation stops at that point with the reason and one Needs you card. It never starts the same step twice and never falls back to another harness |
-| AC66 | A Claude Code worker and a DSH worker each run an approved check profile through `work_check_run` | Both get real results. Profiles outside the issue are refused. ADC-0022 and ADC-0023 are closed with this evidence |
+| AC66 | A Claude Code worker and a DSH worker each run an approved check profile through `work_check_run`; each also asks for a profile of another workspace | Both get real results from a workspace profile, and the other workspace's profile is refused. The results never count as QA evidence. ADC-0022 and ADC-0023 are closed with this evidence |
 
 Amended criteria:
 
