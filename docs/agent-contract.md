@@ -203,7 +203,7 @@ Handoff must state implemented behavior, criteria covered, evidence references, 
 
 For Antigravity managed MCP isolation, see ADC-0011.
 
-The matrix below records the original plugin-first proposal. The user's 2026-11-09 accepted delivery amendment replaces mandatory native plugin packages and embedded harness views with a primary desktop application plus verified MCP access from all three harnesses and browser fallback. Native plugins/views are optional shortcuts. Other required capability rows remain mandatory and require current evidence.
+The matrix below records the original plugin-first proposal. The user's 2026-11-09 accepted delivery amendment replaces mandatory native plugin packages and embedded harness views with a primary desktop application plus verified MCP access from all three harnesses and browser fallback. Native plugins/views are optional shortcuts. Other required capability rows remain mandatory and require current evidence. On 2026-12-07 the owner went further (D34–D36, [harness automation](proposals/harness-automation.md) 3.8, for review): no harness gets an AgileDev plugin, skill, sub-agent, hook or role rule, each harness has one `agiledev` MCP entry, the service serves every contract, and the service starts every role.
 
 | Capability | Codex local | Claude Code | DSH | Antigravity (`agy`) |
 | --- | --- | --- | --- | --- |
@@ -212,7 +212,7 @@ The matrix below records the original plugin-first proposal. The user's 2026-11-
 | Same workspace visible from another entry | Required | Required | Required | unconfirmed until verify-agy |
 | Scoped worker/QA identity | Required | Required | Required | unconfirmed until verify-agy |
 | Owner's other MCP servers excluded from managed runs | `--ignore-user-config`, with `windows.sandbox="elevated"` on Windows | `--strict-mcp-config` | Disable top-level client rows identified by `--dump-config` | Private `agy-home` (`USERPROFILE`/`HOME`) + fail-closed `<cwd>/.agents/mcp_config.json` check; loaded servers unconfirmed until verify-agy |
-| Native plugin package and installation | Required | Required | Required | Out of scope (ADC-0011) |
+| Native plugin package and installation | Not used (D34): one `agiledev` MCP entry | Not used (D34): one `agiledev` MCP entry | Not used (D34): one `agiledev` MCP entry | Not used (D34): one `agiledev` MCP entry |
 | Browser dashboard and approval link | Required | Required | Required | Required |
 | Embedded overview/review view | P1 surface probe; P5 result required | P1 surface probe; browser baseline | P1 surface probe; P5 result required | Out of scope (ADC-0011) |
 | Native or managed dispatch/start/observe/interrupt | Required | Required | Required | Gated by `HARNESS_NOT_VERIFIED`; unconfirmed until verify-agy |
@@ -230,17 +230,21 @@ The AC29/AC38 host drill must use the same owner service from both launch contex
 
 ## 8. Host integration plans
 
-**Codex:** package shared workflow skills and MCP configuration using the currently documented supported manifest. Use a local stdio proxy or HTTP endpoint into the same daemon. For managed execution, use the documented App Server lifecycle and generated version-pinned schemas. Treat under-development plugin installation APIs and surface-specific hooks as optional, not foundations of workflow integrity.
+Amended by D34–D36 (2026-12-07, for review): every host connects through one `agiledev` MCP entry and carries no AgileDev plugin, skill, bundle, sub-agent, hook or role instruction. Where the text below differs, D34–D36 govern.
 
-**Claude Code:** package a thin Claude plugin with skills/role instructions and MCP wiring. Prefer verified native child execution or the official Agent SDK. Test worktree base selection and scope inheritance rather than assuming the parent's current HEAD is used. Do not alter global permission modes to make the adapter pass.
+**Codex:** connect through one `agiledev` MCP entry, a local stdio process into the same daemon. For managed execution, use the documented App Server lifecycle and generated version-pinned schemas. Treat under-development plugin installation APIs and surface-specific hooks as optional, not foundations of workflow integrity.
 
-**DSH:** ship an npm-style bundle with a `dsh.bundle` patch and a verified engine/dependency range. Reuse its MCP client for the common tools; use documented client module/slot APIs for the visual entry. Use the delegation seam or SDK for execution with explicit cwd and recorded provider behavior. Do not edit DSH internal persisted sessions or assume external children are continuable.
+**Claude Code:** connect through one `agiledev` MCP entry. Managed runs use `--strict-mcp-config` with a per-run entry. Test worktree base selection and scope inheritance rather than assuming the parent's current HEAD is used. Do not alter global permission modes to make the adapter pass.
 
-**Skill packaging:** create the actual skills in their implementation phase using the skill-creation workflow. Keep role instructions as guidance around the tool contract. Each target's manifest/config is generated from a versioned adapter definition and validated by the relevant host tooling where available; do not copy credentials between hosts.
+**DSH:** connect through one `agiledev` MCP client entry in a profile patch; no bundle and no visual entry. Use the SDK for managed execution with explicit cwd and recorded provider behavior. Do not edit DSH internal persisted sessions or assume external children are continuable.
+
+**Antigravity:** connect through one `agiledev` entry in its MCP configuration. Managed runs use a private home (ADC-0011).
+
+**Contracts:** role playbooks, tool contracts and usage come from the service: MCP instructions, `guide_get` and managed-run prompts (D35). Hosts carry none of them. Each host's entry is generated by `agiledev connection` or written by `agiledev connect`. Do not copy credentials between hosts.
 
 ## 9. Operating modes and degradation
 
-In native mode, the current lead/PM uses the host's verified delegation bridge and registers real children in the service. In managed mode, the service launches scoped harness runs through adapters. Both modes must satisfy ownership, independent QA, human gates, and audit requirements.
+Every role runs in managed mode: the service launches scoped harness runs through adapters (D36). Native mode, where a lead or PM delegates through the host's own sub-agents, is not used. Managed runs must satisfy ownership, independent QA, human gates and audit requirements.
 
 If a host cannot safely propagate credentials or manage subagents, it may use the common issue tools in a disclosed tool-only mode. That is useful interim access, but does not satisfy P5 automatic multi-agent acceptance. Explicit user-approved scope changes are required before downgrading a mandatory target.
 

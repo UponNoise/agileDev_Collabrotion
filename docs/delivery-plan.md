@@ -90,8 +90,9 @@ These are **planned records**, not GitHub issues and not approved/in-progress as
 | B33 | Harness automation——[Feature] Flow: the service starts the next non-human step -> work moves across harnesses until a human gate | Runner worker | B32 | AC64/65/12/17/25/44 |
 | B34 | Harness automation——[Feature] Settings: automation switch, seats and limits -> one owner panel offering verified pairs only | Frontend worker | B31 | AC61/64 |
 | B35 | Harness automation——[Test] Verification: every harness and role, Antigravity on 1.5.16, then the automated flow -> recorded evidence | Owner and QA | B30–B34 | AC61–AC66 |
-| B36 | Harness automation——[Spike] Interactive sessions: self-connect and session resume -> a recorded decision | Integration worker | B35 | AC29/50 |
+| B36 | Harness automation——[Spike] Sessions: resume a harness session -> a recorded decision | Integration worker | B35 | D30 |
 | B37 | Harness automation——[Feature] Acceptance: workspace acceptance folder and agent-prepared checks -> the owner never types a command or a criterion ID | Service and frontend worker | B30 | AC67/11/19/36 |
+| B38 | Harness automation——[Feature] Connection: one `agiledev` entry per harness and contracts served by the service -> a new role or model never touches a harness | Service worker | B31 | AC68/69/29 |
 
 PM can split these after P1; each final task still needs its own acceptance criteria, owned outputs, and approved mapping. Do not assign a single worker to implement and independently QA the same task.
 
@@ -158,11 +159,12 @@ Ownership is agreed before work starts. `workflow.ts`, `contracts.ts` and `mcp.t
 
 ## 11. Harness automation plan
 
-Status: accepted by the owner on 2026-12-07 with D25–D31. Details are in [the harness automation revision](proposals/harness-automation.md). Tasks B30–B36 are in the seed backlog (§4).
+Status: accepted by the owner on 2026-12-07 with D25–D31. The owner added D32 and D33 the same day. D34–D36 are recorded for review. Details are in [the harness automation revision](proposals/harness-automation.md). Tasks B30–B38 are in the seed backlog (§4). B30 and B37 are done.
 
 Order:
 
-- B30, B37, B31, B32 and B33 run one at a time, in that order, because they share `workflow.ts`, `contracts.ts`, `runner.ts`, `adapters.ts` and `checks.ts`.
+- B30, B37, B31, B38, B32 and B33 run one at a time, in that order, because they share `workflow.ts`, `contracts.ts`, `runner.ts`, `adapters.ts` and `checks.ts`.
+- B38 comes before B32 so that lead and PM run prompts use the single contract source.
 - B30 and B37 still run QA on the current release. That needs one owner-approved profile covering AC66a–AC66c and AC67a–AC67c, the last profile a person creates.
 - B34 can run beside B32 and B33 once B31 has merged.
 - B35 starts paid model runs, so it waits for the owner's go-ahead.
