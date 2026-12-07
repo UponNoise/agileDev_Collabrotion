@@ -84,6 +84,14 @@ These are **planned records**, not GitHub issues and not approved/in-progress as
 | B27 | Human surface——[Feature] Decisions: decide on one card in plain language -> positive decisions in two steps | Frontend worker | Owner-approved [round 3 design](proposals/r2-human-surface-design.md), B24 | AC42/39/41 |
 | B28 | Human surface——[Feature] Workspace: three destinations and audit details -> no internal codes by default | Frontend worker | B27 | AC42/26/27 |
 | B29 | Documentation——[Docs] Baseline: one status page and a generated agent reference -> current behavior stated once | Integration worker | B23 | None |
+| B30 | Harness automation——[Feature] Checks: workers run approved check profiles through the service -> Claude Code and DSH workers can build and test | Service worker | Owner-accepted harness automation revision | AC66 |
+| B31 | Harness automation——[Feature] Seats: per-workspace seats and verification per harness and role -> only verified pairs take a role | Service worker | B30 | AC61 |
+| B32 | Harness automation——[Feature] Runs: lead and PM managed runs on all four harnesses -> every role runs headless | Runner worker | B31 | AC62/63 |
+| B33 | Harness automation——[Feature] Flow: the service starts the next non-human step -> work moves across harnesses until a human gate | Runner worker | B32 | AC64/65/12/17/25/44 |
+| B34 | Harness automation——[Feature] Settings: automation switch, seats and limits -> one owner panel offering verified pairs only | Frontend worker | B31 | AC61/64 |
+| B35 | Harness automation——[Test] Verification: every harness and role, Antigravity on 1.5.16, then the automated flow -> recorded evidence | Owner and QA | B30–B34 | AC61–AC66 |
+| B36 | Harness automation——[Spike] Interactive sessions: self-connect and session resume -> a recorded decision | Integration worker | B35 | AC29/50 |
+| B37 | Harness automation——[Feature] Acceptance: workspace acceptance folder and agent-prepared checks -> the owner never types a command or a criterion ID | Service and frontend worker | B30 | AC67/11/19/36 |
 
 PM can split these after P1; each final task still needs its own acceptance criteria, owned outputs, and approved mapping. Do not assign a single worker to implement and independently QA the same task.
 
@@ -147,3 +155,17 @@ Order: B23, B24, then B25 and B26 in the service; prototype round 3 in parallel,
 The remaining R1 work narrows: B19 drops batch acceptance, and its defect-triage entry becomes a B27 card; B20 keeps the merged service and drops web views, charts, export and adoption UI; B21 keeps the merged register slice and drops versioned defect sets, explicit per-defect verification and MINOR waivers; B22 drops operating-system notifications. The parked W3a batch, W3b defect verification and Iterations web checkpoints stay parked. B18 exercises AC01–AC44 as amended.
 
 Ownership is agreed before work starts. `workflow.ts`, `contracts.ts` and `mcp.ts` keep one integrator at a time; PR #13 has merged, so that lease is assigned again before B23 starts. One web owner takes B27 and B28 after B24 merges, because B24 also changes the web client's use of `nextActions`.
+
+## 11. Harness automation plan
+
+Status: accepted by the owner on 2026-12-07 with D25–D31. Details are in [the harness automation revision](proposals/harness-automation.md). Tasks B30–B36 are in the seed backlog (§4).
+
+Order:
+
+- B30, B37, B31, B32 and B33 run one at a time, in that order, because they share `workflow.ts`, `contracts.ts`, `runner.ts`, `adapters.ts` and `checks.ts`.
+- B30 and B37 still run QA on the current release. That needs one owner-approved profile covering AC66a–AC66c and AC67a–AC67c, the last profile a person creates.
+- B34 can run beside B32 and B33 once B31 has merged.
+- B35 starts paid model runs, so it waits for the owner's go-ahead.
+- B36 is not planned yet.
+
+R3 (two operating modes) and the release (B18) follow this plan.
