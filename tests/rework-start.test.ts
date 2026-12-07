@@ -144,7 +144,7 @@ test('a rework after QA rejection continues from the delivery; QA runs carry no 
     mkdirSync(join(qa.cwd, '.qa'), { recursive: true });
     writeFileSync(join(qa.cwd, '.qa/check.mjs'), `import assert from 'node:assert/strict'; import {readFileSync} from 'node:fs'; assert.equal(readFileSync('source.txt','utf8'),'delivered');`);
     const client = new LocalClient(f.endpoint, qa.token);
-    const check = (await client.command('qa_check_run', { workspaceId: f.workspace.id, issueId: f.issue.id, expectedVersion: f.current(f.issue.id).version, profileId: f.profile.id, testFiles: ['.qa/check.mjs'], idempotencyKey: randomUUID() })).check;
+    const check = (await client.command('qa_check_run', { workspaceId: f.workspace.id, issueId: f.issue.id, expectedVersion: f.current(f.issue.id).version, profileId: f.profile.id, criteria: ['FILE'], testFiles: ['.qa/check.mjs'], idempotencyKey: randomUUID() })).check;
     await f.tickUntil(() => ['PASSED', 'FAILED', 'UNCERTAIN'].includes((f.store.get<any>('check', check.id)).state));
     assert.equal(f.store.get<any>('check', check.id).state, 'FAILED');
     await client.command('qa_report_submit', { workspaceId: f.workspace.id, issueId: f.issue.id, expectedVersion: f.current(f.issue.id).version, candidateId: f.current(f.issue.id).candidate!.id, verdict: 'FAIL', summary: 'Wrong content', results: [{ criterionId: 'FILE', result: 'FAIL', evidenceIds: [check.id], reason: 'Observed wrong content' }], findings: [{ criterionId: 'FILE', severity: 'MAJOR', expected: 'delivered', actual: 'incorrect', reproduce: 'Run the captured check' }], idempotencyKey: randomUUID() });

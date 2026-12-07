@@ -1,4 +1,4 @@
-import { Actor, CheckProfile, CheckRun, DomainError, GitSubmission, IntegrationManifest, Issue, QaReport, Run, Snapshot, Workspace, ownsIssueExecution } from './contracts.js';
+import { Actor, CheckRun, DomainError, GitSubmission, IntegrationManifest, Issue, QaReport, Run, Snapshot, Workspace, ownsIssueExecution } from './contracts.js';
 import { Store, canonical, hash } from './store.js';
 import { verifySnapshot } from './snapshots.js';
 import { submissionEntries } from './git.js';
@@ -8,6 +8,7 @@ import { inside } from './paths.js';
 import { currentPlan, isAggregate, planChildren, planCoverage } from './planning.js';
 import { isDisabled } from './identities.js';
 import { inScopeChildren, scopeState } from './scope.js';
+import { getCheckProfile, prepareAcceptance, profileApproved } from './acceptance.js';
 
 export function candidateSnapshot(store: Store, issue: Issue) {
   if (!issue.candidate?.snapshotId) throw new DomainError('SNAPSHOT_REQUIRED','Seal the complete delivery before QA or acceptance');
@@ -47,8 +48,12 @@ export function queueQa(store: Store, issue: Issue) {
   const snapshot = candidateSnapshot(store,issue);
   validateIntegration(store,issue);
   if (store.list<Run>('run',issue.workspaceId).some(r => r.issueId === issue.id && ownsIssueExecution(r))) throw new DomainError('RUN_EXISTS','Reconcile live execution before QA dispatch');
-  const profiles = issue.checkProfileIds.map(id => store.get<CheckProfile>('check_profile',id));
-  if (profiles.some(p => p.workspaceId !== issue.workspaceId) || issue.criteria.some(c => !profiles.some(p => p.criteria.includes(c)))) throw new DomainError('QA_COVERAGE_REQUIRED','Approved checks must cover every assigned criterion');
+  for (const profileId of issue.checkProfileIds) {
+    const profile = getCheckProfile(store,profileId);
+    if (profile.workspaceId !== issue.workspaceId) throw new DomainError('SCOPE_DENIED','Check profile belongs to another workspace',403);
+    if (!profileApproved(profile)) throw new DomainError('PROFILE_NOT_APPROVED','Use an approved check command',409,{ profileId });
+  }
+  prepareAcceptance(store,store.get<Workspace>('workspace',issue.workspaceId),issue,issue.candidate!.designId);
   const run: Run = { id: randomUUID(), issueId: issue.id, workspaceId: issue.workspaceId, actorId: issue.qaAssignee, harness: issue.qaHarness, kind: 'qa', candidateId: issue.candidate!.id, snapshotId: snapshot.id, state: 'QUEUED', version: 1, createdAt: new Date().toISOString(), designId: issue.candidate!.designId, scopeRevision: issue.scopeRevision, checkProfileIds: [...issue.checkProfileIds] };
   store.put('run',run,issue.workspaceId); return run;
 }

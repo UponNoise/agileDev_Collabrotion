@@ -54,6 +54,8 @@ const entries = {
   work_reconcile: humans,
   run_reconcile: humans,
   check_profile_create: humans,
+  check_profile_propose: ['lead','pm','qa','worker'],
+  check_profile_decide: humans,
   delivery_decide: humans,
   design_decide: humans,
   connection_list: planners,
@@ -124,7 +126,7 @@ const purposes: Record<string, string> = {
   work_check_get: "Read a work check's state, command, exit code and output tail. Queued or running is not a result; passed is advisory and is not QA evidence.",
   work_submit: 'Hash real workspace artifacts and submit them for initial lead review.',
   review_submit: 'Record an initial or final lead review of the exact sealed candidate. This cannot advance the independent QA gate.',
-  qa_check_run: 'Queue a human-approved fixed test command against this QA copy of the sealed snapshot. Test sources must be under .qa.',
+  qa_check_run: 'Queue an approved check command in this QA copy. Name the criteria it covers and, for a command with {check}, the check file inside your acceptance folder.',
   qa_check_get: 'Read captured test status, command, exit code, output, and snapshot binding. Queued/running is not a pass.',
   qa_report_submit: 'Submit criterion-level independent QA results and reproducible findings using captured check IDs. Gate advancement waits for producer termination.',
   git_submit: 'Attach a full GitHub commit URL to the current sealed candidate in the owner-bound repository. Queued verification is not a successful check; changed mappings invalidate human delivery acceptance.',
@@ -145,8 +147,9 @@ const extraPurposes: Record<string, string> = {
   run_list: 'Read bounded scoped run summaries; queued, uncertain and succeeded executions remain distinct.',
   run_get: 'Read one scoped run and its captured execution state; no state changes.',
   run_interrupt: 'Request interruption of the exact current run version with a reason; uncertainty requires human reconciliation.',
-  check_profile_list: 'Read scoped human-approved fixed test profiles; no arbitrary commands can be authorized here.',
-  qa_configure: 'Select an independent QA actor, harness and human-approved check profiles for this issue.',
+  check_profile_list: 'Read the check commands and their approval states for this workspace.',
+  check_profile_propose: 'Propose a check command for the owner to approve. Give an absolute native executable, arguments (put {check} where a QA check file goes), a timeout and a reason. It cannot run until the owner approves it.',
+  qa_configure: 'Select an independent QA actor, harness and approved check commands for this issue. Omit checkProfileIds to use the built-in node {check} runner.',
   event_list: 'Read scoped append-only audit events after a sequence cursor; no event grants authority.',
   work_heartbeat: 'Renew the current bound worker lease using the exact issue version and fence; renewal leaves the issue version unchanged and never revives lost ownership.'
 };
@@ -157,6 +160,8 @@ const specificRejections: Partial<Record<Operation, string>> = {
   work_dispatch: 'NOT_READY lists blockers. APPROVAL_STALE requires the current design and scope. A rework run records its start in base.',
   work_heartbeat: 'EXECUTION_BINDING_REQUIRED for a logical worker. STALE_FENCE or LEASE_EXPIRED requires ownership reconciliation.',
   work_check_run: 'EXECUTION_BINDING_REQUIRED for a logical worker. CHECK_IN_PROGRESS: poll work_check_get until the previous check settles. STALE_FENCE or LEASE_EXPIRED requires ownership reconciliation.',
+  check_profile_propose: "COMMAND_INVALID: give an absolute native executable, not a shell shim. RUNNER_PROPOSAL_PENDING: the same command already waits for the owner. RUNNER_PROPOSALS_PENDING_LIMIT: wait for the owner's decisions.",
+  qa_check_run: 'CHECK_ENTRY_REQUIRED or CHECK_ENTRY_INVALID: name a regular file inside your acceptance folder. CHECK_ENTRY_UNSUPPORTED: this command takes no check file. CRITERION_UNKNOWN: name only criteria of this issue.',
   work_submit: 'EXECUTION_BINDING_REQUIRED for a logical worker. STALE_FENCE, LEASE_EXPIRED or PROVIDER_ID_REQUIRED.',
   review_submit: 'EVIDENCE_STALE if the candidate changed. RUN_STILL_LIVE while its producer is active.',
   qa_configure: 'REVIEW_INDEPENDENCE_REQUIRED if the selected reviewer cannot act independently.',
@@ -219,7 +224,7 @@ export const roleLoop = {
   ],
   "qa": [
     "You are a logical identity: you can read assigned reviews, message and propose defects. Testing happens only inside the managed QA run that the PM configures after the initial lead review.",
-    "In that run write tests under .qa/, run approved profiles with qa_check_run, wait for qa_check_get, then qa_report_submit with one result per criterion."
+    "In that run write checks in .agiledev/acceptance/<issue key>/, run approved commands with qa_check_run, wait for qa_check_get, then qa_report_submit with one result per criterion."
   ]
 };
 export const reportRule = "Put findings on the issue: message_send (NOTE or QUESTION), defect_propose, or your review or QA report. A finding told only in chat is invisible to the other agents. Never write your token to a file, issue, message, URL or log; pass it by environment.";
@@ -294,9 +299,12 @@ const fieldDescriptions: Record<string, string> = {
   "kind": "Message, recipient or evidence kind from this enum.",
   "runId": "Managed run ID from dispatch or run_list.",
   "checkId": "Captured QA check ID returned by qa_check_run.",
-  "profileId": "Approved fixed check profile ID returned by check_profile_list.",
+  "profileId": "Check command ID from check_profile_list or the current assignment.",
   "checkProfileIds": "Independent QA check profile IDs selected from check_profile_list.",
-  "testFiles": "Relative QA test sources under .qa in this run copy, captured by hash.",
+  "check": "Check file path relative to your acceptance folder .agiledev/acceptance/<issue key>/.",
+  "command": "Absolute path to a native executable.",
+  "args": "Arguments for the executable. Use {check} where an acceptance check file goes.",
+  "testFiles": "Optional additional QA test sources relative to this run copy under .qa, captured by hash.",
   "results": "One result for every required criterion, with captured evidence and explanation.",
   "result": "Observed criterion outcome; BLOCKED and NOT_RUN never mean PASS.",
   "verdict": "Explicit report or review verdict supported by the exact candidate evidence.",

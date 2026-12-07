@@ -26,6 +26,7 @@ import { decideJoinRequest } from './join.js';
 import { disableAgent, isDisabled, listAgents, requestRunStop } from './identities.js';
 import type { GrantRequest } from './contracts.js';
 import { grantRequestLifetimeMs, grantRequestStatus, requestedGrantLifetimeMs } from './grant-requests.js';
+import { acceptanceFiles, BUILTIN_RUNNER_PREFIX, copyAcceptanceBack, getCheckProfile, listCheckProfiles, prepareAcceptance, profileApproved, resolveCheckEntry, usesCheckEntry } from './acceptance.js';
 
 const readOps = new Set<string>([...iterationReadOperations,'workspace_list', 'agent_list', 'connection_list', 'issue_get', 'design_get', 'issue_list', 'run_get', 'run_list', 'gap_list', 'event_list','check_profile_list','qa_check_get','work_check_get','evidence_get','ui_workspace','ui_issue','ui_runs','grant_list','grant_request_list','plan_get','integration_get','artifact_read','scope_get','inbox_list','inbox_settings_get','wake_settings_get','defect_list','defect_get','message_list','message_wait']);
 function requireRole(actor: Actor, ...allowed: Actor['role'][]) {
@@ -172,7 +173,7 @@ export class Workflow {
       catch { throw new DomainError('ENCODING_INVALID','This byte window is not complete UTF-8; request base64 encoding',400); }
       return { snapshotId: snapshot.id,path,hash: entry.hash,mode: entry.mode,totalBytes: entry.bytes,offset: a.offset,encoding: a.encoding,content,nextOffset: a.offset+part.length < bytes.length ? a.offset+part.length : null };
     }
-    if (op === 'check_profile_list') return { profiles: s.list<CheckProfile>('check_profile',a.workspaceId) };
+    if (op === 'check_profile_list') return { profiles: listCheckProfiles(s,a.workspaceId) };
     if (op === 'work_check_get') {
       const check = s.get<WorkCheckRun>('work_check',a.checkId);
       s.issue(actor,a.workspaceId,check.issueId);
@@ -447,7 +448,7 @@ export class Workflow {
         offer('work_heartbeat', { fence });
         const checks = this.store.list<WorkCheckRun>('work_check', workspaceId).filter(check => check.runId === run.id);
         if (!checks.some(check => ['QUEUED','RUNNING','UNCERTAIN'].includes(check.state))) {
-          const profile = this.store.list<CheckProfile>('check_profile', workspaceId)[0];
+          const profile = listCheckProfiles(this.store, workspaceId).find(profile => profileApproved(profile) && !usesCheckEntry(profile));
           if (profile) offer('work_check_run', { fence, profileId: profile.id });
         }
         const check = checks.at(-1);
@@ -938,11 +939,32 @@ export class Workflow {
       }
       s.event(w.id,actor,op,binding.id,{ repository: binding.repository,subdirectory: binding.subdirectory }); return { workspace: w,binding };
     }
-    if (op === 'check_profile_create') {
-      requireRole(actor,'human');
+    if (op === 'check_profile_create' || op === 'check_profile_propose') {
       if (!isAbsolute(a.command) || !existsSync(a.command) || !statSync(a.command).isFile() || /\.(cmd|bat|ps1|sh)$/i.test(a.command)) throw new DomainError('COMMAND_INVALID','Approve an absolute native executable; shell shims are not executed');
-      const profile: CheckProfile = { id: randomUUID(), workspaceId: w.id, name: a.name, command: realpathSync(a.command), args: a.args, criteria: [...new Set<string>(a.criteria)], timeoutMs: a.timeoutMs, hash: hash(canonical({ command: realpathSync(a.command), args: a.args, criteria: a.criteria, timeoutMs: a.timeoutMs })) };
+      const command = realpathSync(a.command);
+      if (op === 'check_profile_propose') {
+        const { name, args, timeoutMs, reason } = a;
+        const runner = { command, args, timeoutMs };
+        const runnerHash = hash(canonical(runner));
+        const pending = listCheckProfiles(s,w.id).filter(profile => profile.state === 'PROPOSED');
+        const duplicate = pending.find(profile => profile.command === command && profile.timeoutMs === timeoutMs && canonical(profile.args) === canonical(args));
+        if (duplicate) throw new DomainError('RUNNER_PROPOSAL_PENDING','The same command already waits for the owner',409,{ profileId: duplicate.id });
+        if (pending.length >= 5) throw new DomainError('RUNNER_PROPOSALS_PENDING_LIMIT','Wait for the owner to decide pending command proposals',429);
+        const profile: CheckProfile = { id: randomUUID(), workspaceId: w.id, name, ...runner, hash: runnerHash, state: 'PROPOSED', version: 1, proposedBy: actor.principalId ?? actor.id, reason, createdAt: new Date(this.now()).toISOString() };
+        s.put('check_profile',profile,w.id); s.event(w.id,actor,op,profile.id,{ name, ...runner },this.now()); return { profile };
+      }
+      const profile: CheckProfile = { id: randomUUID(), workspaceId: w.id, name: a.name, command, args: a.args, criteria: [...new Set<string>(a.criteria)], timeoutMs: a.timeoutMs, hash: hash(canonical({ command, args: a.args, criteria: a.criteria, timeoutMs: a.timeoutMs })) };
       s.put('check_profile',profile,w.id); s.event(w.id,actor,op,profile.id,{ profileHash: profile.hash }); return { profile };
+    }
+    if (op === 'check_profile_decide') {
+      const profile = s.get<CheckProfile>('check_profile',a.profileId);
+      if (profile.workspaceId !== w.id) throw new DomainError('NOT_FOUND','Check command not found',404);
+      const currentVersion = profile.version ?? 1;
+      if (currentVersion !== a.expectedVersion) throw new DomainError('VERSION_CONFLICT','Reload the check command before deciding',409,{ currentVersion });
+      if (profile.state !== 'PROPOSED') throw new DomainError('INVALID_TRANSITION','The check command is no longer waiting for a decision');
+      profile.state = a.decision === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+      profile.decidedBy = actor.id; profile.decidedAt = new Date(this.now()).toISOString(); profile.version = currentVersion + 1;
+      s.put('check_profile',profile,w.id); s.event(w.id,actor,op,profile.id,{ decision: a.decision, name: profile.name },this.now()); return { profile };
     }
     if (op === 'run_interrupt' || op === 'run_reconcile') {
       requireRole(actor, ...(op === 'run_reconcile' ? ['human'] as const : ['human', 'lead', 'pm'] as const));
@@ -1151,9 +1173,14 @@ export class Workflow {
       const reviewer = s.get<Actor>('actor',a.actorId);
       if (reviewer.role !== 'qa' || reviewer.runId || !reviewer.workspaceIds.includes(w.id) || reviewer.id === i.assignee) throw new DomainError('REVIEW_INDEPENDENCE_REQUIRED','Select an independent logical QA actor in this workspace');
       if (reviewer.disabledAt) throw new DomainError('ACTOR_DISABLED', 'This agent was disabled');
-      for (const id of a.checkProfileIds) if (s.get<CheckProfile>('check_profile',id).workspaceId !== w.id) throw new DomainError('SCOPE_DENIED','Check profile belongs to another workspace',403);
+      const profileIds: string[] = a.checkProfileIds.length ? a.checkProfileIds : [BUILTIN_RUNNER_PREFIX + w.id];
+      for (const profileId of profileIds) {
+        const profile = getCheckProfile(s,profileId);
+        if (profile.workspaceId !== w.id) throw new DomainError('SCOPE_DENIED','Check profile belongs to another workspace',403);
+        if (!profileApproved(profile)) throw new DomainError('PROFILE_NOT_APPROVED','Use an approved check command',409,{ profileId });
+      }
       if (this.dispatchAvailable && !this.dispatchAvailable(a.harness)) throw new DomainError('HARNESS_NOT_VERIFIED', 'This harness has not been verified on this computer', 409, { harness: a.harness });
-      i.qaAssignee = reviewer.id; i.qaHarness = a.harness; i.checkProfileIds = [...new Set<string>(a.checkProfileIds)];
+      i.qaAssignee = reviewer.id; i.qaHarness = a.harness; i.checkProfileIds = [...new Set(profileIds)];
       const run = i.state === 'QA_TEST' ? queueQa(s,i) : null;
       return { ...this.save(actor,op,i,{ runId: run?.id }), run };
     }
@@ -1164,18 +1191,29 @@ export class Workflow {
       if (run.kind !== 'qa' || run.state !== 'RUNNING' || run.executionActorId !== actor.id || run.snapshotId !== snapshot.id || i.qaAssignee !== (actor.principalId ?? actor.id)) throw new DomainError('SCOPE_DENIED','QA execution does not own the current assignment',403);
       if (op === 'qa_check_run') {
         if (!(run.checkProfileIds ?? []).includes(a.profileId)) throw new DomainError('SCOPE_DENIED','Check profile is not approved for this run',403);
-        const profile = s.get<CheckProfile>('check_profile',a.profileId);
-        const testFiles = (a.testFiles as string[]).map(path => {
+        const profile = getCheckProfile(s,a.profileId);
+        const criteria = [...new Set<string>(a.criteria)];
+        for (const criterionId of criteria) if (!i.criteria.includes(criterionId)) throw new DomainError('CRITERION_UNKNOWN','Name only criteria of this issue',409,{ criterionId });
+        let entry: string | undefined;
+        if (usesCheckEntry(profile)) {
+          if (a.check === undefined) throw new DomainError('CHECK_ENTRY_REQUIRED','Name the check file inside your acceptance folder',400);
+          resolveCheckEntry(run.executionRoot!,i.key,a.check);
+          entry = a.check.replaceAll('\\','/');
+        } else if (a.check !== undefined) throw new DomainError('CHECK_ENTRY_UNSUPPORTED','This command takes no check file',400);
+        const testFiles = new Map(acceptanceFiles(run.executionRoot!,i.key).map(({ path, hash }) => [path, { path, hash }]));
+        for (let path of a.testFiles as string[]) {
           path = path.replaceAll('\\','/');
           if (!path.startsWith('.qa/') || path.split('/').includes('..') || statSync(inside(run.executionRoot!,path)).size > 2097152) throw new DomainError('ARTIFACT_POLICY','QA test sources belong under .qa and must be at most 2 MiB');
-          return { path, hash: hash(readFileSync(inside(run.executionRoot!,path))) };
-        });
-        const check: CheckRun = { id: randomUUID(), workspaceId: w.id, issueId: i.id, runId: run.id, actorId: actor.id, sessionId: actor.sessionId, candidateId: i.candidate!.id, snapshotId: snapshot.id, profileId: profile.id, profileHash: profile.hash, state: 'QUEUED', criteria: profile.criteria, testFiles, createdAt: new Date(this.now()).toISOString() };
+          testFiles.set(path,{ path, hash: hash(readFileSync(inside(run.executionRoot!,path))) });
+        }
+        const check: CheckRun = { id: randomUUID(), workspaceId: w.id, issueId: i.id, runId: run.id, actorId: actor.id, sessionId: actor.sessionId, candidateId: i.candidate!.id, snapshotId: snapshot.id, profileId: profile.id, profileHash: profile.hash, state: 'QUEUED', criteria, ...(entry === undefined ? {} : { check: entry }), testFiles: [...testFiles.values()], createdAt: new Date(this.now()).toISOString() };
         s.put('check',check,w.id); this.save(actor,op,i,{ checkId: check.id }); return { check, issue: this.display(i) };
       }
       const report: QaReport = { id: randomUUID(), workspaceId: w.id, issueId: i.id, runId: run.id, actorId: actor.id, sessionId: actor.sessionId, candidateId: a.candidateId, snapshotId: snapshot.id, verdict: a.verdict, results: a.results, findings: a.findings, summary: a.summary, messageIds: new IssueMessages(s).qaEvidence(run) };
-      validateQaReport(s,i,actor,report); s.put('qa_report',report,w.id); run.reportId = report.id; run.version++; s.put('run',run,w.id);
-      return { ...this.save(actor,op,i,{ reportId: report.id }), report, reviewPendingStop: true };
+      validateQaReport(s,i,actor,report);
+      const files = copyAcceptanceBack(s,w,i,run.executionRoot!);
+      s.put('qa_report',report,w.id); run.reportId = report.id; run.version++; s.put('run',run,w.id);
+      return { ...this.save(actor,op,i,{ reportId: report.id, acceptanceFiles: files }), report, reviewPendingStop: true };
     }
     if (op === 'delivery_decide') {
       requireRole(actor,'human');
@@ -1243,6 +1281,7 @@ export class Workflow {
         if (d.status !== 'IN_REVIEW') throw new DomainError('INVALID_TRANSITION', 'Design is not awaiting a decision');
         if (a.decision === 'CHANGES_REQUESTED' && !a.reason.trim()) throw new DomainError('INVALID_INPUT', 'Give a reason for requesting changes', 400);
         const risk = this.bindDecisionRisks(i, a.riskHash, false);
+        if (a.decision === 'APPROVED') prepareAcceptance(s,w,i,d.id);
         d.status = a.decision;
         s.put('approval', { id: randomUUID(), actorId: actor.id, designId: d.id, hash: d.hash, riskHash: risk.riskHash, decision: a.decision, reason: a.reason, at: new Date(this.now()).toISOString() }, w.id);
       }
@@ -1288,8 +1327,10 @@ export class Workflow {
       if (op === 'work_heartbeat') { i.lease.expiresAt = this.now() + 300000; return this.save(actor, op, i, {}, false); }
       const checks = s.list<WorkCheckRun>('work_check',w.id).filter(check => check.runId === run.id);
       if (op === 'work_check_run') {
-        const profile = s.get<CheckProfile>('check_profile',a.profileId);
+        const profile = getCheckProfile(s,a.profileId);
         if (profile.workspaceId !== w.id) throw new DomainError('SCOPE_DENIED','Check profile belongs to another workspace',403);
+        if (!profileApproved(profile)) throw new DomainError('PROFILE_NOT_APPROVED','Use an approved check command',409,{ profileId: profile.id });
+        if (usesCheckEntry(profile)) throw new DomainError('CHECK_ENTRY_UNSUPPORTED','This command needs a QA check file; use a fixed command',409);
         const previous = checks.find(check => ['QUEUED','RUNNING','UNCERTAIN'].includes(check.state));
         if (previous) throw new DomainError('CHECK_IN_PROGRESS','Wait for the previous work check to settle',409,{ checkId: previous.id });
         if (checks.length >= 50) throw new DomainError('CHECK_LIMIT','This run reached 50 work checks',409);

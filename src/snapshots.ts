@@ -46,7 +46,8 @@ export function snapshotManifest(root: string, selected: string[], git: boolean)
       if (!match || match[2] !== '0') throw new DomainError('UNMERGED_ARTIFACT', 'Resolve unmerged Git entries before delivery');
       modes.set(match[3]!, match[1]!);
     }
-    names = [...modes.keys(), ...execute(['ls-files', '-z', '--others', '--exclude-standard', '--', '.']).split('\0').filter(Boolean), ...selected];
+    const untracked = execute(['ls-files', '-z', '--others', '--exclude-standard', '--', '.']).split('\0').filter(path => path && !path.split('/').includes('.agiledev'));
+    names = [...modes.keys(), ...untracked, ...selected];
   } else names = [...walk(root), ...selected];
   names = [...new Set(names.map(p => p.replaceAll('\\','/')))].filter(p => existsSync(join(root, p))).sort();
   if (names.length > Number(process.env.AGILEDEV_MAX_SNAPSHOT_FILES ?? 10000)) throw new DomainError('SNAPSHOT_LIMIT', 'Snapshot contains too many files');

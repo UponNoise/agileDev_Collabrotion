@@ -1,6 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { AdapterContext, AdapterResult, ExecutionAdapter, NativeAdapter } from '../src/adapters.js';
@@ -35,7 +36,7 @@ class ControlledAdapter implements ExecutionAdapter {
 }
 
 function fixture(t: TestContext) {
-  const root = mkdtempSync(join(resolve('.'),'.work-check-fixture-'));
+  const root = mkdtempSync(join(tmpdir(),'agiledev-work-check-'));
   const store = new Store(':memory:');
   const flow = new Workflow(store);
   const human = store.bootstrap().actor;
@@ -204,7 +205,7 @@ test('independent QA and the web issue view exclude work checks from evidence', 
   assert.throws(() => report(workCheck.id),{ code: 'NOT_FOUND', message: 'check not found' });
   mkdirSync(join(qa.cwd,'.qa'));
   writeFileSync(join(qa.cwd,'.qa/check.mjs'),"import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs'; assert.equal(readFileSync('source.txt','utf8'),'original');");
-  const { check } = f.change('qa_check_run',{ profileId: independent.id, testFiles: ['.qa/check.mjs'] },qa.actor);
+  const { check } = f.change('qa_check_run',{ profileId: independent.id, criteria: ['FILE'], testFiles: ['.qa/check.mjs'] },qa.actor);
   const qaCheck = await waitFor(() => {
     const record = f.store.get<CheckRun>('check',check.id);
     return ['PASSED','FAILED','UNCERTAIN'].includes(record.state) ? record : undefined;

@@ -77,7 +77,7 @@ async function fixture(mode: 'artifact' | 'git' = 'artifact', provisionDependenc
     mkdirSync(join(ctx.cwd,'.qa'),{ recursive: true });
     writeFileSync(join(ctx.cwd,'.qa/check.mjs'),script ?? `import assert from 'node:assert/strict'; import {readFileSync} from 'node:fs'; assert.equal(process.env.AGILEDEV_TOKEN,undefined); assert.equal(readFileSync('source.txt','utf8'),'delivered'); console.log('independent exact-content check passed');`);
     const client = new LocalClient(endpoint,ctx.token);
-    const result = await client.command('qa_check_run',{ workspaceId: workspace.id,issueId: issue.id,expectedVersion: current(issue.id).version,profileId: profile.id,testFiles: ['.qa/check.mjs'],idempotencyKey: randomUUID() });
+    const result = await client.command('qa_check_run',{ workspaceId: workspace.id,issueId: issue.id,expectedVersion: current(issue.id).version,profileId: profile.id,criteria: ['FILE'],testFiles: ['.qa/check.mjs'],idempotencyKey: randomUUID() });
     await until(() => ['PASSED','FAILED','UNCERTAIN'].includes(store.get<CheckRun>('check',result.check.id).state));
     return (await client.command('qa_check_get',{ workspaceId: workspace.id,checkId: result.check.id })).check as CheckRun;
   };
@@ -344,7 +344,7 @@ test('interrupting QA terminates a real running check and retains failure eviden
     await f.submit(await f.context(0),'delivered'); f.initialReview(); const qa = await f.context(1);
     mkdirSync(join(qa.cwd,'.qa')); writeFileSync(join(qa.cwd,'.qa/check.mjs'),'setInterval(()=>{},1000)');
     const actor = f.store.authenticate(qa.token); const client = new LocalClient(qa.endpoint,qa.token);
-    const result = await client.command('qa_check_run',{ workspaceId: f.workspace.id,issueId: f.issue.id,expectedVersion: f.current(f.issue.id).version,profileId: f.store.get<Run>('run',actor.runId!).checkProfileIds![0],testFiles: ['.qa/check.mjs'],idempotencyKey: randomUUID() });
+    const result = await client.command('qa_check_run',{ workspaceId: f.workspace.id,issueId: f.issue.id,expectedVersion: f.current(f.issue.id).version,profileId: f.store.get<Run>('run',actor.runId!).checkProfileIds![0],criteria: ['FILE'],testFiles: ['.qa/check.mjs'],idempotencyKey: randomUUID() });
     await until(() => f.store.get<CheckRun>('check',result.check.id).state === 'RUNNING');
     const blocked = await client.command('issue_get', { workspaceId: f.workspace.id, issueId: f.issue.id });
     assert.equal(blocked.blockers[0].code, 'CHECKS_PENDING');

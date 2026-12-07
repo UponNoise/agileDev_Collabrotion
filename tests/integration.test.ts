@@ -208,6 +208,7 @@ test(
         issueId: id,
         expectedVersion: current(id).version,
         profileId,
+        criteria: current(id).criteria,
         testFiles: ['.qa/check.mjs'],
         idempotencyKey: randomUUID()
       });
@@ -422,7 +423,7 @@ test(
       assert.equal(run('issue_get', { issueId: parent.id }).deliveryDigest, digest);
       assert.equal(accept(parent.id).issue.state, 'DONE');
       assert.equal(readFileSync(join(source, 'README.md'), 'utf8'), 'base\n');
-      assert.deepEqual(readdirSync(source), ['README.md']);
+      assert.deepEqual(readdirSync(source).sort(), ['.agiledev', 'README.md']);
       assert.deepEqual(
         store
           .list<Run>('run')
