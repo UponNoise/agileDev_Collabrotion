@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, wr
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from './http.js';
+import { HarnessVerifications } from './harness-verification.js';
 import { Store } from './store.js';
 import { Coordinator } from './runner.js';
 import { GitVerifier } from './git-verifier.js';
@@ -69,6 +70,7 @@ export async function serve(dataDir: string) {
   let store: Store | undefined;
   let coordinator: Coordinator | undefined;
   let verifier: GitVerifier | undefined;
+  const harnessVerification = new HarnessVerifications(dataDir);
   let stopping = false;
   const release = () => {
     control.transaction(() => {
@@ -80,18 +82,21 @@ export async function serve(dataDir: string) {
   const stop = async () => {
     if (stopping) return;
     stopping = true;
+    harnessVerification.close();
     await coordinator?.close(); await verifier?.close(); await app.close(); store?.close(); release();
     process.exit(0);
   };
   let app: ReturnType<typeof createServer>;
   try {
     store = new Store(join(dataDir, 'workflow.sqlite'));
+    harnessVerification.start();
     app = createServer(store, { instance, stop, stopToken, ownerClaimed: () => publishMetadata(descriptorFile, instance, metadata()) }, {
       consultAvailable: harness => coordinator?.canConsult(harness) === true,
       dispatchAvailable: harness => coordinator ? coordinator.canDispatch(harness) : harness !== 'agy',
+      harnessVerification,
     });
   }
-  catch (error) { store?.close(); release(); throw error; }
+  catch (error) { harnessVerification.close(); store?.close(); release(); throw error; }
   try {
     const runnerEnabled = process.env.AGILEDEV_RUNNER_ENABLED !== '0';
     const verification = runnerEnabled ? await loadConsultVerifications(dataDir) : null;
@@ -112,5 +117,5 @@ export async function serve(dataDir: string) {
     }
     console.log(JSON.stringify({ endpoint, pid: process.pid, dataDir }));
     process.once('SIGINT', () => void stop()); process.once('SIGTERM', () => void stop());
-  } catch (error) { await coordinator?.close(); await verifier?.close(); await app.close(); store?.close(); release(); throw error; }
+  } catch (error) { harnessVerification.close(); await coordinator?.close(); await verifier?.close(); await app.close(); store?.close(); release(); throw error; }
 }

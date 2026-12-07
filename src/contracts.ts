@@ -14,6 +14,27 @@ export const channels = ['desktop', 'browser', 'confirmed', 'agent', 'run', 'sys
 export type Channel = typeof channels[number];
 export const harnesses = ['codex', 'claude-code', 'dsh', 'agy'] as const;
 export type Harness = typeof harnesses[number];
+export const seatRoles = ['pm', 'lead', 'worker', 'qa'] as const;
+export type SeatRole = typeof seatRoles[number];
+export const verifiedRoles = ['worker', 'qa', 'consult', 'lead', 'pm'] as const;
+export type VerifiedRole = typeof verifiedRoles[number];
+export const seatEfforts = ['off', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+export interface Seat { actorId: string; harness: Harness; model?: string; effort?: typeof seatEfforts[number] }
+export interface AutomationSettings {
+  workspaceId: string; enabled: boolean;
+  seats: Record<SeatRole, Seat | null>;
+  limits: { reworkRounds: number; dailyRuns: number };
+  version: number;
+}
+export type PairStatus = {
+  harness: Harness; role: VerifiedRole;
+  status: 'PASS' | 'FAIL' | 'NOT_VERIFIED';
+  reason: string | null;
+  version: string | null;
+  currentVersion: string | null;
+  verifiedAt: number | null;
+  checks: Record<'RESULT' | 'CONFINEMENT' | 'OPERATIONS' | 'NO_WINDOW', 'PASS' | 'FAIL' | 'NOT_RUN'> | null;
+};
 export const states = ['NOT_STARTED', 'IN_PROGRESS', 'LEAD_REVIEW', 'LEAD_REJECTED', 'QA_TEST', 'QA_REJECTED', 'USER_ACCEPTANCE', 'USER_REJECTED', 'ON_HOLD', 'ABANDONED', 'DONE'] as const;
 export type State = typeof states[number];
 export const inboxKinds = ['DESIGN_REVIEW', 'DELIVERY_ACCEPTANCE', 'SCOPE_DECISION', 'RUN_RECONCILE', 'CLOSURE_BLOCKED', 'AGENT_QUESTION', 'DEFECT_TRIAGE', 'JOIN_REQUEST', 'GRANT_REQUEST', 'RUNNER_PROPOSAL'] as const;
@@ -108,6 +129,12 @@ const id = z.string().min(1).max(150);
 const text = z.string().min(1).max(65536);
 const mutation = { idempotencyKey: z.string().min(1).max(200) };
 const scoped = { workspaceId: id };
+const seat = z.strictObject({
+  actorId: id,
+  harness: z.enum(harnesses),
+  model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,79}$/).optional(),
+  effort: z.enum(seatEfforts).optional(),
+});
 const target = { ...scoped, issueId: id };
 const change = { ...target, ...mutation, expectedVersion: z.number().int().positive() };
 const estimate = z.object({ value: z.number().positive().max(100000), unit: z.enum(['hours','points']), confidence: z.enum(['low','medium','high']) }).strict().nullable();
@@ -137,6 +164,14 @@ export const schemas = {
   inbox_settings_update: z.object({ ...scoped,...mutation,expectedVersion: z.number().int().nonnegative(),agingThresholdHours: z.number().int().min(1).max(168) }).strict(),
   wake_settings_get: z.object(scoped).strict(),
   wake_settings_update: z.object({ ...scoped, ...mutation, expectedVersion: z.number().int().nonnegative(), enabled: z.boolean() }).strict(),
+  automation_get: z.object(scoped).strict(),
+  automation_update: z.object({
+    ...scoped, ...mutation,
+    expectedVersion: z.number().int().nonnegative(),
+    enabled: z.boolean(),
+    seats: z.strictObject({ pm: seat.nullable(), lead: seat.nullable(), worker: seat.nullable(), qa: seat.nullable() }),
+    limits: z.strictObject({ reworkRounds: z.number().int().min(0).max(10), dailyRuns: z.number().int().min(1).max(500) }),
+  }).strict(),
   ui_workspace: z.object({ ...scoped,search: z.string().max(300).default(''),state: z.enum(states).optional(),view: z.enum(['backlog','reviews']).default('backlog'),offset: z.number().int().nonnegative().default(0),limit: z.number().int().min(1).max(100).default(20),afterCursor: z.number().int().nonnegative().optional() }).strict(),
   ui_issue: z.object({ ...target,after: z.number().int().nonnegative().default(0),limit: z.number().int().min(1).max(100).default(30) }).strict(),
   ui_runs: z.object({ ...scoped,offset: z.number().int().nonnegative().default(0),limit: z.number().int().min(1).max(100).default(20) }).strict(),

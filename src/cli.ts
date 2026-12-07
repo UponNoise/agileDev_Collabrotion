@@ -14,23 +14,32 @@ import { resetStoppedOwner, serve } from './daemon.js';
 import { dataDirectory, ensureService, requireService, ServiceError, stopService } from './service-launcher.js';
 import { verifyExecution,verifyGit } from './verify-execution.js';
 import { verifyConsult, verifyConsultExchange } from './verify-consult.js';
-import { agyAdapterFromRecords, verifyAgy } from './verify-agy.js';
+import { verifyAgy } from './verify-agy.js';
 import { consultLauncherIdentity, readConsultVerification } from './consult-verification.js';
-import { DomainError, harnesses, Harness } from './contracts.js';
+import { DomainError, harnesses, verifiedRoles, type Harness, type VerifiedRole } from './contracts.js';
+import { HarnessVerifications } from './harness-verification.js';
+import { runVerifyQa, verifyHarness } from './verify-harness.js';
 
-export async function runVerifyQa(
-  worker: Harness,
-  qa: Harness,
-  dataDir: string,
-  script: string,
-  execute = verifyExecution,
-) {
-  if (worker === 'agy' || qa === 'agy') {
-    const adapter = await agyAdapterFromRecords(dataDir);
-    if (!adapter.supportsDispatch('agy')) throw new Error('Run verify-agy --record first');
-    return execute(worker, script, qa, { adapter });
+export { runVerifyQa } from './verify-harness.js';
+
+export function verifyHarnessArguments(args: string[], env = process.env) {
+  if (args.length === 1 && args[0] === 'status') return { kind: 'status' } as const;
+  const usage = 'Usage: verify-harness <codex|claude-code|dsh|agy> <worker|qa|consult|lead|pm> [--record] [--worker <harness> (qa only)] or verify-harness status; verification starts real model runs.';
+  const [harness, role, ...flags] = args as [Harness, VerifiedRole, ...string[]];
+  if (!harnesses.includes(harness) || !verifiedRoles.includes(role)) throw new Error(usage);
+  let record = false;
+  let workerHarness: Harness | undefined;
+  for (let index = 0; index < flags.length; index++) {
+    const flag = flags[index];
+    if (flag === '--record' && !record) record = true;
+    else if (flag === '--worker' && role === 'qa' && !workerHarness && harnesses.includes(flags[index + 1] as Harness)) {
+      workerHarness = flags[++index] as Harness;
+    } else throw new Error(usage);
   }
-  return execute(worker, script, qa);
+  if (env.AGILEDEV_TOKEN !== undefined || env.AGILEDEV_ENDPOINT !== undefined) {
+    throw new Error('Run harness verification locally outside an agent connection.');
+  }
+  return { kind: 'verify', harness, role, record, workerHarness } as const;
 }
 
 const dataDir = dataDirectory();
@@ -105,6 +114,20 @@ async function main() {
     return;
   }
   if (command === 'verify-git') { console.log(JSON.stringify(await verifyGit(args[0] ?? process.cwd()),null,2)); return; }
+  if (command === 'verify-harness') {
+    const input = verifyHarnessArguments(args);
+    if (input.kind === 'status') {
+      const verification = new HarnessVerifications(dataDir);
+      await verification.refresh();
+      console.log(JSON.stringify(verification.matrix(), null, 2));
+      return;
+    }
+    const bridgeScript = resolve(dirname(fileURLToPath(import.meta.url)), '../dist/cli.js');
+    const result = await verifyHarness(input.harness, input.role, bridgeScript, { dataDir, record: input.record, workerHarness: input.workerHarness });
+    console.log(JSON.stringify(result, null, 2));
+    if (result.status !== 'PASS') process.exitCode = 1;
+    return;
+  }
   if (command === 'verify-agy') {
     if (args.length > 1 || (args.length === 1 && args[0] !== '--record')) {
       throw new Error('Usage: verify-agy [--record]; starts up to three real Antigravity runs in disposable directories.');
@@ -224,7 +247,7 @@ async function main() {
     } else throw new Error('Connection format must be codex, claude-code, or dsh.');
     return;
   }
-  console.log('agiledev: serve | service-start | stop | ui | owner-reset | join | doctor | probe-hosts | verify-agy [--record] | verify-consult <harness> [--record] | verify-consult-exchange <source harness> <target harness> | verify-execution <harness> | verify-qa <worker harness> <QA harness> | verify-git [repository root] | command <operation> [JSON file|-] | mcp | connection [codex|claude-code|dsh]');
+  console.log('agiledev: serve | service-start | stop | ui | owner-reset | join | doctor | probe-hosts | verify-harness <harness> <role> [--record] [--worker <harness>] | verify-harness status | verify-agy [--record] | verify-consult <harness> [--record] | verify-consult-exchange <source harness> <target harness> | verify-execution <harness> | verify-qa <worker harness> <QA harness> | verify-git [repository root] | command <operation> [JSON file|-] | mcp | connection [codex|claude-code|dsh]');
 }
 if (process.argv[1] && realpathSync(resolve(process.argv[1])) === fileURLToPath(import.meta.url)) {
   main().catch(error => { console.error(error instanceof ServiceError || error instanceof DomainError ? `${error.code}: ${error.message}` : error instanceof Error ? error.message : 'Command failed'); process.exitCode = 1; });

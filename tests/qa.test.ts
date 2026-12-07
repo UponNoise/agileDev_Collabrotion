@@ -35,6 +35,7 @@ async function fixture(mode: 'artifact' | 'git' = 'artifact', provisionDependenc
   const dependencies = provisionDependencies ? join(root, 'owner-dependencies') : undefined;
   if (dependencies) {
     mkdirSync(join(dependencies, 'fixture-dependency'), { recursive: true });
+    writeFileSync(join(dependencies, 'fixture-dependency', 'package.json'), JSON.stringify({ type: 'commonjs', main: 'index.js' }));
     writeFileSync(join(dependencies, 'fixture-dependency', 'index.js'), 'module.exports = "installed by owner";');
   }
   writeFileSync(join(source,'source.txt'),'original'); writeFileSync(join(source,'contract.txt'),'preserve this independent file');
