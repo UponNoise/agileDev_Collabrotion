@@ -159,7 +159,7 @@ Ownership is agreed before work starts. `workflow.ts`, `contracts.ts` and `mcp.t
 
 ## 11. Harness automation plan
 
-Status: accepted by the owner on 2026-12-07 with D25–D31. The owner added D32 and D33 the same day. D34–D36 are recorded for review. Details are in [the harness automation revision](proposals/harness-automation.md). Tasks B30–B38 are in the seed backlog (§4). B30 and B37 are done.
+Status: accepted by the owner on 2026-12-07 with D25–D31. The owner added D32 and D33 the same day. The owner accepted D34–D36 the same day. Details are in [the harness automation revision](proposals/harness-automation.md). Tasks B30–B38 are in the seed backlog (§4). B30 and B37 are done.
 
 Order:
 

@@ -203,7 +203,7 @@ Handoff must state implemented behavior, criteria covered, evidence references, 
 
 For Antigravity managed MCP isolation, see ADC-0011.
 
-The matrix below records the original plugin-first proposal. The user's 2026-11-09 accepted delivery amendment replaces mandatory native plugin packages and embedded harness views with a primary desktop application plus verified MCP access from all three harnesses and browser fallback. Native plugins/views are optional shortcuts. Other required capability rows remain mandatory and require current evidence. On 2026-12-07 the owner went further (D34–D36, [harness automation](proposals/harness-automation.md) 3.8, for review): no harness gets an AgileDev plugin, skill, sub-agent, hook or role rule, each harness has one `agiledev` MCP entry, the service serves every contract, and the service starts every role.
+The matrix below records the original plugin-first proposal. The user's 2026-11-09 accepted delivery amendment replaces mandatory native plugin packages and embedded harness views with a primary desktop application plus verified MCP access from all three harnesses and browser fallback. Native plugins/views are optional shortcuts. Other required capability rows remain mandatory and require current evidence. On 2026-12-07 the owner went further (D34–D36, [harness automation](proposals/harness-automation.md) 3.8): no harness gets an AgileDev plugin, skill, sub-agent, hook or role rule, each harness has one `agiledev` MCP entry, the service serves every contract, and the service starts every role.
 
 | Capability | Codex local | Claude Code | DSH | Antigravity (`agy`) |
 | --- | --- | --- | --- | --- |
@@ -230,7 +230,7 @@ The AC29/AC38 host drill must use the same owner service from both launch contex
 
 ## 8. Host integration plans
 
-Amended by D34–D36 (2026-12-07, for review): every host connects through one `agiledev` MCP entry and carries no AgileDev plugin, skill, bundle, sub-agent, hook or role instruction. Where the text below differs, D34–D36 govern.
+Amended by D34–D36 (2026-12-07): every host connects through one `agiledev` MCP entry and carries no AgileDev plugin, skill, bundle, sub-agent, hook or role instruction. Where the text below differs, D34–D36 govern.
 
 **Codex:** connect through one `agiledev` MCP entry, a local stdio process into the same daemon. For managed execution, use the documented App Server lifecycle and generated version-pinned schemas. Treat under-development plugin installation APIs and surface-specific hooks as optional, not foundations of workflow integrity.
 

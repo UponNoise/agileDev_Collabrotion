@@ -1,6 +1,6 @@
 # Harness integration and automated cross-harness flow
 
-Status: **accepted by the owner on 2026-12-07 with every proposed default (D25–D31).** B30 and B37 are implemented and released in 0.1.0-17df7f8. The rest is not implemented. D34–D36 (3.8) were requested by the owner later on 2026-12-07 and are recorded here for review. The owner set the order on 2026-12-07:
+Status: **accepted by the owner on 2026-12-07 with every proposed default (D25–D31).** B30 and B37 are implemented and released in 0.1.0-17df7f8. The rest is not implemented. D34–D36 (3.8) were requested and accepted by the owner later on 2026-12-07. The owner set the order on 2026-12-07:
 
 1. Every harness can be started by the hub through its CLI, in every role, without windows.
 2. Work moves across harnesses automatically.
