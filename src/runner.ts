@@ -208,6 +208,7 @@ export class Coordinator {
         ...(run.base?.kind === 'candidate' ? [`Rework start: the previous delivery (candidate ${run.base.candidateId}, snapshot ${run.base.snapshotId}) is already in the execution root, so continue from it instead of rewriting it. Its files: ${this.store.get<Candidate>('candidate', run.base.candidateId).files.map(f => f.path).join(', ')}. In work_submit, list every delivered file again, both the unchanged and the changed ones.`] : []),
         ...(isAggregate(this.store,issue) ? ['This is a parent integration assignment. Use integration_get to inspect the accepted child manifest, and artifact_read to inspect scoped sealed child files. Assemble and test the actual integrated artifact; child completion does not imply their changes were merged. Do not modify or merge the source checkout. The service captures child provenance separately from your assembled snapshot.'] : []),
         'The coordinator has claimed your lease. Use agiledev issue_get to read the latest issue version and fence, and work_heartbeat for long work. Implement and self-check the assigned behavior.',
+        this.workCheckPrompt(run.workspaceId),
         'When ready, call agiledev work_submit with the current expectedVersion, fence, a unique idempotencyKey, a concise summary, and the relative paths of actual delivered files. Do not submit secrets or dependency directories. A final text response alone is not submission. Never approve your own implementation.',
       ].join('\n\n');
       unlinkDependencies = this.executionDependencies ? linkExecutionDependencies(directory.root, this.executionDependencies) : undefined;
@@ -255,6 +256,14 @@ export class Coordinator {
     owned.session = await this.adapter.start(context);
     if (this.store.get<Run>('run', id).state === 'STOPPING' || this.closing) await this.interrupt(id, owned);
     return owned.session.result;
+  }
+  private workCheckPrompt(workspaceId: string) {
+    const profiles = this.store.list<CheckProfile>('check_profile',workspaceId).slice(0,20);
+    if (!profiles.length) return 'No check profiles are approved in this workspace. If you need a build or test run, ask the PM through message_send.';
+    return [
+      'Builds and tests: call work_check_run with the current expectedVersion, fence, a unique idempotencyKey and one profileId below, then poll work_check_get until the state is PASSED, FAILED or UNCERTAIN. The service runs the fixed command in your execution root and returns the exit code and the last 64 KiB of output. Results are advisory and are never QA evidence. Do not submit while a check is queued or running. Profiles:',
+      ...profiles.map(profile => `${profile.id}: ${profile.name}: ${[profile.command,...profile.args].join(' ')}`),
+    ].join('\n');
   }
   private qaPrompt(run: Run, issue: Issue, root: string, iterationContext: string | null) {
     const profiles = (run.checkProfileIds ?? []).map(id => this.store.get<CheckProfile>('check_profile',id));
