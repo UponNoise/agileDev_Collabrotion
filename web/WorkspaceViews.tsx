@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import type { Actor, GitBinding, Run, Workspace } from '../src/contracts';
-import { ApiError, command, errorText, formKey, harnessName, lines, mutation, request } from './api';
+import { ApiError, command, errorText, formKey, harnessName, mutation, request } from './api';
 import type { DisplayIssue, InboxEntry, WakeSettingsData, WorkspaceData } from './api';
 import { AuditDetails, useCodeText, useSentence } from './CardKit';
 import { AsyncForm, Field, Modal, OnlineContext } from './components';
@@ -9,6 +9,7 @@ import { openDecisionCard } from './Decisions';
 import type { InboxData } from './Decisions';
 import { DesktopAttentionSettings, useDesktopAttention } from './DesktopAttention';
 import { Avatar, ProgressRing, StatusIcon, UiIcon, WorkspaceBadge } from './Icons';
+import { runnerLabels } from './locales';
 import { useDateText, usePreferences, useRoleWords, useText } from './Preferences';
 import type { Theme } from './Preferences';
 import { poolRoute, routeUrl, SETTINGS_SECTIONS } from './routes';
@@ -931,17 +932,14 @@ function AgentsSection({
   );
 }
 
-function ChecksSection({ data, gitBindings, online, onSaved }: { data: WorkspaceData; gitBindings: ReadonlyMap<string, GitBinding>; online: boolean; onSaved(): void }) {
-  const t = useText();
-  const [showAdd, setShowAdd] = useState(false);
+function ChecksSection({ data, gitBindings }: { data: WorkspaceData; gitBindings: ReadonlyMap<string, GitBinding> }) {
+  const { locale, t } = usePreferences();
+  const render = useSentence();
   const repo = workspaceRepoLabel(data.workspace, gitBindings, t);
   return (
     <div className="slist ws-grp">
       <div className="ws-grp-h"><WorkspaceBadge name={data.workspace.name} /><b>{data.workspace.name}</b>
         <span className={`muted cut${repo.mono ? ' mono' : ''}`}>{repo.text}</span><span className="grow" />
-        <button type="button" className="btn" disabled={!online} aria-expanded={showAdd} onClick={() => setShowAdd(value => !value)}>
-          <UiIcon name="plus" size={14} />{t('Add a command')}
-        </button>
       </div>
       {data.profiles.map((profile) => (
         <div className="srow" key={profile.id}>
@@ -949,55 +947,13 @@ function ChecksSection({ data, gitBindings, online, onSaved }: { data: Workspace
             <b>{profile.name}</b>
             <small className="mono">{[profile.command, ...profile.args].join(' ')}</small>
             <small>
-              {profile.criteria.join(', ')} · {Math.round(profile.timeoutMs / 1000)} {t('seconds')}
+              {profile.state === 'PROPOSED' ? runnerLabels.pending[locale] : t(profile.builtin ? 'Built-in' : profile.state === 'REJECTED' ? 'Rejected' : 'Approved')}
+              {' · '}{render({ key: '{seconds} seconds', values: { seconds: profile.timeoutMs / 1000 } })}
+              {profile.criteria?.length ? ` · ${profile.criteria.join(', ')}` : null}
             </small>
           </div>
         </div>
       ))}
-      {showAdd ? (
-        <div className="sform-box">
-          <AsyncForm
-            className="settings-form"
-            onDone={() => {
-              setShowAdd(false);
-              onSaved();
-            }}
-            onSave={(form) =>
-              mutation('check_profile_create', {
-                workspaceId: data.workspace.id,
-                ...formKey(form),
-                name: String(form.get('name')),
-                command: String(form.get('command')),
-                args: lines(form.get('args')),
-                criteria: lines(form.get('criteria')),
-                timeoutMs: Number(form.get('timeout'))
-              })
-            }
-          >
-            <Field label={t('Profile name')}>
-              <input name="name" required />
-            </Field>
-            <Field
-              label={t('Native executable')}
-              hint={t('Absolute executable path; shell shims are not accepted.')}
-            >
-              <input name="command" required placeholder="C:\Program Files\nodejs\node.exe" />
-            </Field>
-            <Field label={t('Arguments')} hint={t('One argument per line, for example .qa/check.mjs.')}>
-              <textarea name="args" rows={3} defaultValue=".qa/check.mjs" />
-            </Field>
-            <Field label={t('Covered criterion IDs')}>
-              <textarea name="criteria" required rows={3} />
-            </Field>
-            <Field label={t('Timeout in milliseconds')}>
-              <input name="timeout" type="number" min={100} max={300000} defaultValue={30000} required />
-            </Field>
-            <button type="submit" className="btn primary">
-              {t('Approve profile')}
-            </button>
-          </AsyncForm>
-        </div>
-      ) : null}
       {data.profiles.length ? (
         <AuditDetails rows={data.profiles.map((profile): [string, string] => [profile.name, profile.id])} />
       ) : null}
@@ -1216,13 +1172,13 @@ export function SettingsView({ section, workspaceId, workspaces, workspacesLoade
         {section === 'notify' ? <DesktopAttentionSettings attention={attention} /> : null}
         {workspaceSection && !workspacesLoaded ? <p role="status">{t('Loading workspace')}</p> : null}
         {section === 'workspace' && emptyWorkspaces ? <WorkspaceRegistration onRegistered={onRegistered} /> : null}
-        {section === 'checks' ? <p className="dim">{t('Only commands registered per workspace below count as independent QA evidence.')}</p> : null}
+        {section === 'checks' ? <p className="dim">{t("Agents propose check commands; you approve or reject them in Decisions. The built-in node {check} runs QA's check files.")}</p> : null}
         {workspaceSection && section !== 'workspace' && emptyWorkspaces ? <p className="muted">{t('Create a workspace first.')}</p> : null}
         {workspaceSection ? workspaces.map(workspace => {
           const data = workspacesById.get(workspace.id);
           if (!data) return <div className="ws-grp" key={workspace.id}><b>{workspace.name}</b> <span className="muted">{t('Loading workspace')}</span></div>;
           if (section === 'workspace') return <WorkspaceSection key={workspace.id} data={data} gitBindings={gitBindings} onSaved={onSaved} />;
-          if (section === 'checks') return <ChecksSection key={workspace.id} data={data} gitBindings={gitBindings} online={online} onSaved={onSaved} />;
+          if (section === 'checks') return <ChecksSection key={workspace.id} data={data} gitBindings={gitBindings} />;
           const content = <AgentsSection data={data} online={online} onSaved={onSaved} />;
           return workspaces.length === 1 ? <div key={workspace.id}>{content}</div> : <div key={workspace.id} className="ws-grp">
             <div className="ws-grp-h"><WorkspaceBadge name={workspace.name} /><b>{workspace.name}</b></div>{content}

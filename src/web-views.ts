@@ -1,5 +1,6 @@
 import { Actor, CheckRun, Design, Harness, Issue, Run, Snapshot, Workspace, harnesses, liveRunStates } from './contracts.js';
 import { Store } from './store.js';
+import { listCheckProfiles } from './acceptance.js';
 
 export function workspaceView(
   store: Store,
@@ -66,7 +67,7 @@ export function workspaceView(
     }),
     actors: store.list<Actor>('actor').filter((actor) => !actor.runId && actor.workspaceIds.includes(workspace.id))
       .map(actor => ({ ...actor, joinedAt: actor.joinedAt ?? enrolledAt.get(actor.id) })),
-    profiles: store.list('check_profile', workspace.id),
+    profiles: listCheckProfiles(store, workspace.id),
     connections: store.list('connection', workspace.id),
     designs: store.list<Design>('design', workspace.id).map(({ id, issueId, status }) => ({ id, issueId, status })),
     dispatchHarnesses

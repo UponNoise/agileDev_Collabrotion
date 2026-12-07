@@ -8,6 +8,7 @@ import type { DefectRecord, DefectSeverity } from './defect-contracts.js';
 import { briefText } from './issue-brief.js';
 
 import { pendingJoinRequests } from './join.js';
+import { listCheckProfiles } from './acceptance.js';
 
 export { inboxKinds } from './contracts.js';
 export type { InboxKind } from './contracts.js';
@@ -30,6 +31,7 @@ export interface InboxEntry {
   id: string; kind: InboxKind; workspaceId: string; workspaceName: string; issueId: string; key: string; title: string; url: string;
   target: { issueVersion: number; revisionHash: string | null; designId?: string; designHash?: string; candidateId?: string | null; digest?: string | null; runId?: string; runVersion?: number; fence?: number; parentId?: string; parentVersion?: number; decisionId?: string | null; messageId?: string; defectId?: string; defectVersion?: number; requestId?: string; requestVersion?: number };
   join?: { requestId: string; name: string; role: AgentRole; harness: JoinHarness; requestedAt: string; expiresAt: string; existing: Pick<Actor, 'id' | 'name' | 'role'>[] };
+  runner?: { profileId: string; name: string; command: string; args: string[]; timeoutMs: number; reason: string; proposerId: string; proposerName: string; proposedAt: string };
   grantRequest?: { requestId: string; action: 'abandon'; requesterId: string; requesterName: string; requesterRole: AgentRole; reason: string; requestedAt: string; expiresAt: string };
   question?: { body: string; senderId: string; senderName: string };
   defect?: { key: string; proposedSeverity: DefectSeverity; reporterId: string | null; reporterName: string | null; summary: string; confirmable: boolean };
@@ -270,6 +272,15 @@ function collect(store: Store, workspace: Workspace, policy: InboxPolicy, now: n
       entry.title = request.name;
       entry.join = { requestId: request.id, name: request.name, role: request.role, harness: request.harness, requestedAt: request.createdAt, expiresAt: request.expiresAt, existing };
     }
+    for (const profile of listCheckProfiles(store, workspace.id)) {
+      if (profile.state !== 'PROPOSED') continue;
+      const audit = history().for(profile.id).find(event => event.operation === 'check_profile_propose');
+      const entry = append(null, 'RUNNER_PROPOSAL', { issueVersion: 0, revisionHash: null, requestId: profile.id, requestVersion: profile.version ?? 1 }, history().epoch(audit), false, 'check_profile_decide');
+      const proposerId = profile.proposedBy!;
+      entry.title = profile.name;
+      entry.runner = { profileId: profile.id, name: profile.name, command: profile.command, args: profile.args, timeoutMs: profile.timeoutMs,
+        reason: profile.reason!, proposerId, proposerName: store.get<Actor>('actor', proposerId).name, proposedAt: profile.createdAt! };
+    }
     for (const question of new IssueMessages(store).ownerQuestions(workspace.id)) {
       const issue = byId.get(question.issueId);
       const sender = store.get<Actor>('actor', question.sender.principalId);
@@ -328,7 +339,7 @@ export function inboxList(store: Store, actor: Actor, query: InboxQuery, policy:
   const counts = (entries: InboxEntry[]) => ({
     total: entries.length,
     blocking: entries.filter(entry => entry.blocking).length,
-    attention: entries.filter(entry => entry.blocking || entry.kind === 'AGENT_QUESTION' || entry.kind === 'JOIN_REQUEST' || entry.kind === 'GRANT_REQUEST' || entry.defect?.confirmable === true).length,
+    attention: entries.filter(entry => entry.blocking || entry.kind === 'AGENT_QUESTION' || entry.kind === 'JOIN_REQUEST' || entry.kind === 'GRANT_REQUEST' || entry.kind === 'RUNNER_PROPOSAL' || entry.defect?.confirmable === true).length,
     byKind: Object.fromEntries(inboxKinds.map(kind => [kind, entries.filter(entry => entry.kind === kind).length]))
   });
   const filtered = all.filter(entry => query.kind === undefined || entry.kind === query.kind).sort((a, b) => Number(b.blocking) - Number(a.blocking) || Number(a.pendingSince !== null) - Number(b.pendingSince !== null) || (a.pendingSince !== null && b.pendingSince !== null ? Date.parse(a.pendingSince) - Date.parse(b.pendingSince) : 0) || a.workspaceId.localeCompare(b.workspaceId) || a.id.localeCompare(b.id));

@@ -99,6 +99,8 @@ export function contentKey(input: ContentKeyInput): string {
     }
     case 'JOIN_REQUEST':
       return key('join', target.requestId ?? null, target.requestVersion ?? null);
+    case 'RUNNER_PROPOSAL':
+      return key('runner-proposal', target.requestId ?? null, target.requestVersion ?? null);
     case 'GRANT_REQUEST':
       return key('grant-request', target.requestId ?? null, target.requestVersion ?? null);
     case 'AGENT_QUESTION':

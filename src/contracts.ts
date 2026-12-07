@@ -16,7 +16,7 @@ export const harnesses = ['codex', 'claude-code', 'dsh', 'agy'] as const;
 export type Harness = typeof harnesses[number];
 export const states = ['NOT_STARTED', 'IN_PROGRESS', 'LEAD_REVIEW', 'LEAD_REJECTED', 'QA_TEST', 'QA_REJECTED', 'USER_ACCEPTANCE', 'USER_REJECTED', 'ON_HOLD', 'ABANDONED', 'DONE'] as const;
 export type State = typeof states[number];
-export const inboxKinds = ['DESIGN_REVIEW', 'DELIVERY_ACCEPTANCE', 'SCOPE_DECISION', 'RUN_RECONCILE', 'CLOSURE_BLOCKED', 'AGENT_QUESTION', 'DEFECT_TRIAGE', 'JOIN_REQUEST', 'GRANT_REQUEST'] as const;
+export const inboxKinds = ['DESIGN_REVIEW', 'DELIVERY_ACCEPTANCE', 'SCOPE_DECISION', 'RUN_RECONCILE', 'CLOSURE_BLOCKED', 'AGENT_QUESTION', 'DEFECT_TRIAGE', 'JOIN_REQUEST', 'GRANT_REQUEST', 'RUNNER_PROPOSAL'] as const;
 export type InboxKind = typeof inboxKinds[number];
 export interface Actor { id: string; role: Role; name: string; workspaceIds: string[]; sessionId: string; principalId?: string; runId?: string; channel?: Channel; harness?: JoinHarness; joinedVia?: 'owner' | 'join_request'; joinedAt?: string; disabledAt?: string }
 export interface Workspace { id: string; name: string; root: string; prefix: string; sequence: number; commonDir: string | null; gitBindingId?: string }
@@ -42,8 +42,17 @@ export interface Coverage { ready: boolean; status: string; blocking: string[]; 
 export interface IntegrationManifest { planId: string; planScopeHash: string; hash: string; children: { issueId: string; candidateId: string; snapshotId: string; snapshotHash: string; digest: string; commitUrl?: string }[]; excluded?: { issueId: string; decisionId: string; decisionHash: string; replacementIds: string[] }[] }
 export interface Candidate { id: string; workerId: string; sessionId: string; designId: string; files: { path: string; hash: string }[]; hash: string; summary: string; executionRoot?: string; runId?: string; baseSha?: string; snapshotId?: string; digestPolicy?: 2 | 3 | 4; integration?: IntegrationManifest }
 export interface Snapshot { id: string; workspaceId: string; issueId: string; candidateId: string; root: string; files: { path: string; hash: string; bytes: number; mode: string; blob?: string }[]; hash: string; createdAt: string }
-export interface CheckProfile { id: string; workspaceId: string; name: string; command: string; args: string[]; criteria: string[]; timeoutMs: number; hash: string }
-export interface CheckRun { id: string; workspaceId: string; issueId: string; runId: string; actorId: string; sessionId: string; candidateId: string; snapshotId: string; profileId: string; profileHash: string; state: 'QUEUED' | 'RUNNING' | 'PASSED' | 'FAILED' | 'UNCERTAIN'; criteria: string[]; testFiles: { path: string; hash: string }[]; createdAt: string; startedAt?: string; finishedAt?: string; command?: string; args?: string[]; pid?: number; exitCode?: number | null; stdout?: string; stderr?: string; errorCode?: string }
+export interface CheckProfile {
+  id: string; workspaceId: string; name: string; command: string; args: string[];
+  criteria?: string[];
+  timeoutMs: number; hash: string;
+  state?: 'PROPOSED' | 'APPROVED' | 'REJECTED';
+  builtin?: true;
+  version?: number;
+  proposedBy?: string; reason?: string; createdAt?: string;
+  decidedBy?: string; decidedAt?: string;
+}
+export interface CheckRun { id: string; workspaceId: string; issueId: string; runId: string; actorId: string; sessionId: string; candidateId: string; snapshotId: string; profileId: string; profileHash: string; state: 'QUEUED' | 'RUNNING' | 'PASSED' | 'FAILED' | 'UNCERTAIN'; criteria: string[]; check?: string; testFiles: { path: string; hash: string }[]; createdAt: string; startedAt?: string; finishedAt?: string; command?: string; args?: string[]; pid?: number; exitCode?: number | null; stdout?: string; stderr?: string; errorCode?: string }
 export interface WorkCheckRun {
   id: string; workspaceId: string; issueId: string; runId: string; actorId: string; sessionId: string;
   profileId: string; profileHash: string;
@@ -182,9 +191,11 @@ export const schemas = {
   run_interrupt: z.object({ ...scoped, ...mutation, runId: id, expectedVersion: z.number().int().positive(), reason: text }).strict(),
   run_reconcile: z.object({ ...scoped, ...mutation, runId: id, expectedVersion: z.number().int().positive(), reason: text, confirmStopped: z.literal(true) }).strict(),
   check_profile_create: z.object({ ...scoped, ...mutation, name: id, command: text, args: z.array(z.string().max(2000)).max(50), criteria: z.array(id).min(1).max(100), timeoutMs: z.number().int().min(100).max(300000).default(30000) }).strict(),
+  check_profile_propose: z.object({ ...scoped, ...mutation, name: id, command: text, args: z.array(z.string().max(2000)).max(50), timeoutMs: z.number().int().min(100).max(300000).default(300000).describe('Maximum command runtime in milliseconds.'), reason: z.string().min(1).max(2000) }).strict(),
+  check_profile_decide: z.object({ ...scoped, ...mutation, profileId: id, expectedVersion: z.number().int().positive(), decision: z.enum(['APPROVE','REJECT']) }).strict(),
   check_profile_list: z.object(scoped).strict(),
-  qa_configure: z.object({ ...change, actorId: id, harness: z.enum(harnesses), checkProfileIds: z.array(id).min(1).max(20) }).strict(),
-  qa_check_run: z.object({ ...change, profileId: id, testFiles: z.array(z.string().min(1).max(500)).min(1).max(20) }).strict(),
+  qa_configure: z.object({ ...change, actorId: id, harness: z.enum(harnesses), checkProfileIds: z.array(id).max(20).default([]) }).strict(),
+  qa_check_run: z.object({ ...change, profileId: id, criteria: z.array(id).min(1).max(100), check: z.string().min(1).max(500).optional(), testFiles: z.array(z.string().min(1).max(500)).max(20).default([]) }).strict(),
   qa_check_get: z.object({ ...scoped, checkId: id }).strict(),
   qa_report_submit: z.object({ ...change, candidateId: id, verdict: z.enum(['PASS','FAIL','BLOCKED']), summary: text, results: z.array(z.object({ criterionId: id, result: z.enum(['PASS','FAIL','BLOCKED','NOT_RUN']), evidenceIds: z.array(id).max(100), reason: text }).strict()).min(1).max(100), findings: z.array(z.object({ criterionId: id, severity: z.enum(['BLOCKER','MAJOR','MINOR','INFO']), expected: text, actual: text, reproduce: text }).strict()).max(100).default([]) }).strict(),
   evidence_get: z.object({ ...target, kind: z.enum(['snapshot','qa_report','review','git_submission','git_attempt','git_binding','defect','scope_decision','design_decision','delivery_decision']), evidenceId: id }).strict(),

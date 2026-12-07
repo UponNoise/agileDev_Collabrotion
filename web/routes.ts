@@ -48,7 +48,8 @@ const INBOX_KINDS = new Set<string>([
   'DEFECT_TRIAGE',
   'AGENT_QUESTION',
   'JOIN_REQUEST',
-  'GRANT_REQUEST'
+  'GRANT_REQUEST',
+  'RUNNER_PROPOSAL'
 ]);
 
 function isSettingsSection(value: string | null): value is SettingsSection {

@@ -540,7 +540,7 @@ test('a logical worker is told it needs a managed run before any version, lease 
   assert.throws(() => f.run(otherWorker.actor, 'work_heartbeat', { issueId: task.id, expectedVersion: claimed.version, fence: claimed.fence }), rejects('SCOPE_DENIED'));
   assert.throws(() => f.run(otherWorker.actor, 'work_submit', { issueId: task.id, expectedVersion: claimed.version, fence: claimed.fence, summary: 'Other worker', files: ['a.txt'] }), rejects('SCOPE_DENIED'));
   assert.throws(() => new Workflow(f.store).execute(f.worker.actor, 'work_claim', { workspaceId: task.workspaceId, issueId: task.id, expectedVersion: claimed.version, designId: f.current(f.parent.id).designId, scopeRevision: claimed.scopeRevision, idempotencyKey: randomUUID() }), rejects('ROLE_DENIED'));
-  assert.throws(() => f.change(f.qa.actor, 'qa_check_run', task.id, { profileId: profile.id, testFiles: ['.qa/check.mjs'] }), rejects('REVIEW_INDEPENDENCE_REQUIRED'));
+  assert.throws(() => f.change(f.qa.actor, 'qa_check_run', task.id, { profileId: profile.id, criteria: ['AC-1'], testFiles: ['.qa/check.mjs'] }), rejects('REVIEW_INDEPENDENCE_REQUIRED'));
 
   const execActor = f.execution(task.id).actor;
   assert.throws(() => f.run(execActor, 'work_heartbeat', { issueId: task.id, expectedVersion: claimed.version + 5, fence: claimed.fence }), rejects('VERSION_CONFLICT'));

@@ -120,6 +120,16 @@ const blockerKeys: Record<string, string> = {
 };
 
 const errorKeys: Record<string, string> = {
+  ACCEPTANCE_PATH_INVALID: 'Acceptance folders must contain real folders and files',
+  ACCEPTANCE_LIMIT: 'Acceptance folders hold up to 200 files, 2 MiB each and 20 MiB total',
+  ACCEPTANCE_IGNORE_FAILED: 'Git could not be told to ignore the acceptance folder',
+  PROFILE_NOT_APPROVED: 'Use an approved check command',
+  RUNNER_PROPOSAL_PENDING: 'The same command already waits for the owner',
+  RUNNER_PROPOSALS_PENDING_LIMIT: 'Wait for the owner to decide pending command proposals',
+  CHECK_ENTRY_REQUIRED: 'Name the check file inside your acceptance folder',
+  CHECK_ENTRY_INVALID: 'Name a file inside your acceptance folder',
+  CHECK_ENTRY_UNSUPPORTED: 'Use a check command that supports this type of run',
+  CRITERION_UNKNOWN: 'Name only criteria of this issue',
   JOIN_REQUEST_EXPIRED: 'The request has expired; the agent must apply again',
   GRANT_REQUEST_PENDING: 'A request is already waiting for the owner',
   GRANT_AVAILABLE: 'The agent already holds a usable grant',
@@ -230,6 +240,9 @@ const historyKeys = {
   planned: 'planned the tasks',
   assigned: 'assigned it to {name}',
   arrangedQa: 'arranged QA by {name}',
+  proposedCommand: 'Proposed the check command {name}',
+  approvedCommand: 'Approved the check command {name}',
+  rejectedCommand: 'Rejected the check command {name}',
   dispatched: 'dispatched it to {name}',
   started: 'started',
   delivered: 'delivered for initial review',
@@ -288,6 +301,7 @@ const kindKeys: Record<InboxKind, string> = {
   DEFECT_TRIAGE: 'Problem report',
   AGENT_QUESTION: 'Agent question',
   JOIN_REQUEST: 'Join request',
+  RUNNER_PROPOSAL: 'Check command',
   GRANT_REQUEST: 'Authorization request'
 };
 
@@ -515,6 +529,7 @@ const machineEvents = new Set([
   'run_finished',
   'run_reconciled',
   'qa_dispatched',
+  'acceptance_loaded',
   'qa_check_run',
   'qa_check_finished',
   'qa_report_submit',
@@ -576,6 +591,10 @@ export function historySentence(operation: string, data: HistoryEventData = {}):
       return named(historyKeys.assigned);
     case 'qa_configure':
       return named(historyKeys.arrangedQa);
+    case 'check_profile_propose':
+      return named(historyKeys.proposedCommand);
+    case 'check_profile_decide':
+      return named(data.decision === 'APPROVE' ? historyKeys.approvedCommand : historyKeys.rejectedCommand);
     case 'work_dispatch':
       return named(historyKeys.dispatched);
     case 'work_claim':

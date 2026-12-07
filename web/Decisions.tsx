@@ -8,6 +8,7 @@ import type { CardProps } from './CardKit';
 import { DefectCard, QuestionCard } from './DefectCard';
 import { DeliveryCard } from './DeliveryCard';
 import { JoinCard } from './JoinCard';
+import { RunnerCard } from './RunnerCard';
 import { GrantRequestCard } from './GrantRequestCard';
 import { DesignCard } from './DesignCard';
 import { groupEntries } from './decision-model';
@@ -87,6 +88,7 @@ function Card(props: CardProps) {
     case 'DEFECT_TRIAGE': return <DefectCard {...props} />;
     case 'AGENT_QUESTION': return <QuestionCard {...props} />;
     case 'JOIN_REQUEST': return <JoinCard {...props} />;
+    case 'RUNNER_PROPOSAL': return <RunnerCard {...props} />;
     case 'GRANT_REQUEST': return <GrantRequestCard {...props} />;
   }
 }
@@ -102,6 +104,7 @@ export const kindIcon: Record<InboxKind, UiIconName> = {
   DEFECT_TRIAGE: 'bug',
   AGENT_QUESTION: 'chat',
   JOIN_REQUEST: 'agent',
+  RUNNER_PROPOSAL: 'test',
   GRANT_REQUEST: 'archive'
 };
 
@@ -343,10 +346,10 @@ export function DecisionPane({
               {crumb(poolRoute(), t('Requirements'))}<UiIcon name="chev" size={12} />
               {crumb(poolRoute(current.workspaceId), current.workspaceName)}<UiIcon name="chev" size={12} />
               {parent ? <>{crumb(poolRoute(current.workspaceId, 'list', parent.id), parent.titleSuffix)}<UiIcon name="chev" size={12} /></> : null}
-              <b className="cut">{current.kind === 'JOIN_REQUEST' ? current.title : current.key}</b>
+              <b className="cut">{current.key || current.title}</b>
             </div>
             <span className="grow" />
-            {current.kind !== 'JOIN_REQUEST' ? <a
+            {current.issueId ? <a
               className="btn ghost sm"
               href={`/w/${encodeURIComponent(current.workspaceId)}/issues/${encodeURIComponent(current.issueId)}`}
               onClick={(event) => {

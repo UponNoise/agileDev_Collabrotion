@@ -387,8 +387,6 @@ export function IssueForm({
           onDone={done}
           onSave={(data) => {
             const profiles = data.getAll('profiles').map(String);
-            if (!profiles.length)
-              throw new ApiError('CHECK_REQUIRED', 'Select at least one approved check profile', 400);
             return mutation('qa_configure', {
               ...base,
               ...formKey(data),
@@ -423,23 +421,17 @@ export function IssueForm({
               </select>
             </Field>
             <h3>{t('Approved check profiles')}</h3>
-            {workspace.profiles.map((profile) => (
+            {workspace.profiles.filter(profile => (profile.state ?? 'APPROVED') === 'APPROVED').map((profile) => (
               <label className="check-row" key={profile.id}>
                 <input
                   type="checkbox"
                   name="profiles"
                   value={profile.id}
-                  defaultChecked={issue.checkProfileIds?.includes(profile.id)}
+                  defaultChecked={issue.checkProfileIds?.includes(profile.id) ?? profile.builtin}
                 />
-                <span>
-                  {profile.name}
-                  <small>{profile.criteria.join(', ')}</small>
-                </span>
+                <span>{profile.name}</span>
               </label>
             ))}
-            {!workspace.profiles.length ? (
-              <p className="muted">{t('Approve a test command in Settings first.')}</p>
-            ) : null}
             <p className="muted">
               {t('Configuring QA while this issue waits in QA testing queues a real reviewer run.')}
             </p>

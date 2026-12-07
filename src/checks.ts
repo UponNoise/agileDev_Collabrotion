@@ -5,6 +5,7 @@ import { Store, hash } from './store.js';
 import { inside } from './paths.js';
 import { verifySnapshot } from './snapshots.js';
 import { terminateTree } from './execution.js';
+import { checkEntryArgs, getCheckProfile } from './acceptance.js';
 
 type CheckKind = 'check' | 'work_check';
 type CheckRecord = { kind: 'check'; check: CheckRun } | { kind: 'work_check'; check: WorkCheckRun };
@@ -42,12 +43,12 @@ export class CheckExecutor {
       try {
         if (kind === 'check') this.startQa(check,run);
         else {
-          const profile = this.store.get<CheckProfile>('check_profile',check.profileId);
+          const profile = getCheckProfile(this.store,check.profileId);
           if (profile.hash !== check.profileHash) {
             this.store.put(kind,{ ...check, state: 'FAILED', errorCode: 'CHECK_PROFILE_CHANGED' },check.workspaceId);
             continue;
           }
-          this.start(kind,check,run,profile);
+          this.start(kind,check,run,profile,profile.args);
         }
         activeCount++;
       } catch (error) {
@@ -57,22 +58,23 @@ export class CheckExecutor {
     }
   }
   private startQa(check: CheckRun, run: Run) {
-    const snapshot = this.store.get<Snapshot>('snapshot',check.snapshotId); const profile = this.store.get<CheckProfile>('check_profile',check.profileId);
+    const snapshot = this.store.get<Snapshot>('snapshot',check.snapshotId); const profile = getCheckProfile(this.store,check.profileId);
     verifySnapshot(snapshot); verifySnapshot(snapshot,run.executionRoot!,true);
     if (profile.hash !== check.profileHash) throw new DomainError('EVIDENCE_STALE','Check profile changed');
     for (const file of check.testFiles) if (hash(readFileSync(inside(run.executionRoot!,file.path))) !== file.hash) throw new DomainError('EVIDENCE_STALE','QA test file changed before execution');
-    this.start('check',check,run,profile,{ snapshotId: snapshot.id, validate: () => {
+    const args = check.check === undefined ? profile.args : checkEntryArgs(profile,this.store.get<Issue>('issue',check.issueId).key,check.check);
+    this.start('check',check,run,profile,args,{ snapshotId: snapshot.id, validate: () => {
       verifySnapshot(snapshot); verifySnapshot(snapshot,run.executionRoot!,true);
       for (const file of check.testFiles) if (hash(readFileSync(inside(run.executionRoot!,file.path))) !== file.hash) throw new DomainError('EVIDENCE_STALE','QA test changed during execution');
       const current = this.store.get<Issue>('issue',check.issueId);
       if (current.candidate?.id !== check.candidateId || this.store.get<Run>('run',run.id).state !== 'RUNNING') return 'EVIDENCE_STALE';
     } });
   }
-  private start(kind: CheckKind, check: WorkCheckRun, run: Run, profile: CheckProfile, qa?: { snapshotId: string; validate(): string | undefined }) {
+  private start(kind: CheckKind, check: WorkCheckRun, run: Run, profile: CheckProfile, args: string[], qa?: { snapshotId: string; validate(): string | undefined }) {
     const allowedEnv = new Set(['PATH','SYSTEMROOT','WINDIR','TEMP','TMP','HOME','USERPROFILE','APPDATA','LOCALAPPDATA','COMSPEC','PATHEXT','LANG']);
     const env = Object.fromEntries(Object.entries(process.env).filter(([key,value]) => allowedEnv.has(key.toUpperCase()) && value !== undefined)) as Record<string,string>;
-    const child = spawn(profile.command,profile.args,{ cwd: run.executionRoot!, env, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore','pipe','pipe'] });
-    check.state = 'RUNNING'; check.startedAt = new Date().toISOString(); check.command = profile.command; check.args = profile.args; check.pid = child.pid;
+    const child = spawn(profile.command,args,{ cwd: run.executionRoot!, env, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore','pipe','pipe'] });
+    check.state = 'RUNNING'; check.startedAt = new Date().toISOString(); check.command = profile.command; check.args = args; check.pid = child.pid;
     this.store.put(kind,check,check.workspaceId);
     let stdout: string | Buffer = qa ? '' : Buffer.alloc(0);
     let stderr: string | Buffer = qa ? '' : Buffer.alloc(0);
