@@ -78,6 +78,7 @@ Priority `M` means mandatory for the P5 MVP; `L` means later. Acceptance IDs ref
 | FR32 | M | Start every agent role (PM, lead, worker, QA, consult) as a headless managed run, without windows, on each harness that passed verification for that role on this computer, and report every other pair as not verified | AC61, AC62, AC63, AC66 |
 | FR33 | M | Let the owner enable per-workspace automation with seats and limits; the service then starts the next non-human step after each transition, stops at every human gate and limit, and never falls back to another harness | AC64, AC65, AC12, AC17, AC25, AC44 |
 | FR34 | M | Keep each workspace's acceptance criteria and QA checks in an acceptance folder that Git ignores; agents prepare check commands, and the owner only approves or rejects a proposed runner | AC67, AC11, AC19, AC36 |
+| FR35 | M | Connect each harness through one `agiledev` entry that carries no role and no model, serve every contract and usage instruction from the service, and start each role when its turn comes instead of having agents wait | AC68, AC69, AC29, AC64 |
 
 ## 5. User journeys
 
@@ -147,7 +148,12 @@ Accepted scope revision R1, 2026-11-09: the user accepted [revision R1](proposal
 
 Accepted scope revision R2, 2026-11-14: the user accepted [revision R2](proposals/r2-surfaces-coordination-scope.md) with every proposed default. FR29–FR31 become mandatory, FR15, FR27 and FR28 are narrowed as shown above, and NF01 and NF06 are amended. Human decisions are presented on one card in plain language, agent tools are scoped and described by role, and agents may exchange issue-scoped messages and start bounded consult sessions in another harness where the owner allows it. An independent specification review asked for five clarifications, answered in R2 §13 without changing the accepted defaults. R2 relaxes no gate: human decisions stay human-only and exactly bound, independent QA is unchanged, and agent messages carry no authority. Nothing in R2 is implemented yet, and this revision approves no requirement or delivery managed by the product.
 
-Accepted scope revision HA, 2026-12-07: the owner accepted [the harness automation revision](proposals/harness-automation.md) with every proposed default (D25–D31). FR32 and FR33 become mandatory, AC61–AC66 are added, and AC12, AC17, AC25 and AC44 are amended. Lead and PM work become managed runs on any verified harness, workers run human-approved checks through the service, and per-workspace automation starts the next non-human step. Automation itself only dispatches. Every gate is still decided by the role that owns it or by the owner, so the R1 rule that automation never advances a gate holds. The owner ordered this revision before R3 (two operating modes) and before the release. Later the same day the owner added D32 and D33 (FR34, AC67): acceptance criteria and checks live in an acceptance folder in each workspace that Git ignores, and agents prepare check commands. Nothing in this revision is implemented yet, and it approves no requirement or delivery managed by the product.
+Accepted scope revision HA, 2026-12-07: the owner accepted [the harness automation revision](proposals/harness-automation.md) with every proposed default (D25–D31). FR32 and FR33 become mandatory, AC61–AC66 are added, and AC12, AC17, AC25 and AC44 are amended. Lead and PM work become managed runs on any verified harness, workers run human-approved checks through the service, and per-workspace automation starts the next non-human step. Automation itself only dispatches. Every gate is still decided by the role that owns it or by the owner, so the R1 rule that automation never advances a gate holds. The owner ordered this revision before R3 (two operating modes) and before the release. Later the same day the owner added D32 and D33 (FR34, AC67): acceptance criteria and checks live in an acceptance folder in each workspace that Git ignores, and agents prepare check commands. The owner then asked for and accepted D34–D36 (FR35, AC68 and AC69; AC29 and AC64 amended):
+- each harness connects through one `agiledev` entry with no role or model;
+- the service serves every contract and usage instruction;
+- the service starts each role when its turn comes.
+
+B30 and B37 are implemented and released in 0.1.0-17df7f8, and the rest of the revision is not implemented. The revision approves no requirement or delivery managed by the product.
 
 The MVP includes real dispatch and independent QA, not only a board. Desktop packaging, common MCP access, and browser fallback must be proven in P1/P5. Optional native harness packages and embedded surfaces require their own evidence before being claimed as supported.
 
@@ -206,6 +212,9 @@ Revision R2 decisions, accepted by the user on 2026-11-14 with every proposed de
 | D31 | Only role and harness pairs with a current verification on this computer may fill a seat | Adds FR32, AC61 |
 | D32 | Each workspace keeps its requirements' criteria and QA checks in `.agiledev/acceptance/`, ignored by Git through `info/exclude` | Adds FR34, AC67 |
 | D33 | Every workspace has a built-in `node {check}` runner; agents propose other runners, which the owner approves or rejects on one card; profiles carry no criteria, and each check run names its criteria | Adds FR34, AC67; amends AC11, AC19, AC36 |
+| D34 | One `agiledev` MCP entry per harness, with its token inside the entry; no AgileDev plugin, skill, sub-agent, hook or role rule in any harness; roles and models are seat settings | Adds FR35, AC68; amends AC29 |
+| D35 | The service serves every contract and usage instruction from one source: MCP instructions, `guide_get` and managed-run prompts; no agent needs a repository file | Adds FR35, AC69 |
+| D36 | An agent learns that its step has come from the run the service starts; no playbook tells an agent to poll | Adds FR35; amends AC64 |
 
 ## 10. Definition of ready and done
 
