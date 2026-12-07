@@ -1,12 +1,128 @@
 # Implementation evidence and remaining work
 
-Updated: 2026-11-28. Main includes accepted B25 (PR #18), accepted B26 (PR #19) with its reply-only refinement (PR #22), the managed-runs package with AC37 (PR #20), the release evidence (PR #21), the round 3 design (PR #23), the B27/B28 tasks (PR #24, PR #26, PR #31, PR #33), the [agent guide](agent-guide.md) (PR #25), rework from the rejected delivery (PR #32), the DSH run directory check (PR #34), agent usability fixes (PR #35), MCP isolation for managed runs (PR #36), the Antigravity harness (PR #38) and agent join requests with the owner credential takeover (PR #39). The local hub runs the portable release 0.1.0-62618d1 (built from main 62618d1 on 2026-11-28).
+Updated: 2026-12-07. Main includes accepted B25 (PR #18), accepted B26 (PR #19) with its reply-only refinement (PR #22), the managed-runs package with AC37 (PR #20), the release evidence (PR #21), the round 3 design (PR #23), the B27/B28 tasks (PR #24, PR #26, PR #31, PR #33), the [agent guide](agent-guide.md) (PR #25), rework from the rejected delivery (PR #32), the DSH run directory check (PR #34), agent usability fixes (PR #35), MCP isolation for managed runs (PR #36), the Antigravity harness (PR #38) and agent join requests with the owner credential takeover (PR #39), followed by the status update (PR #40), the ADC-0001 and ADC-0009 reworks (PR #41, PR #42), the Round 4 prototype and workspace tree (PR #43, PR #44), the QA scratch location (PR #45), the Round 5 and Round 6 interface (PR #46, PR #47, PR #48), abandon authorization requests (PR #49) and sub-requirements with in-place requirement content (PR #50). The local hub runs the portable release 0.1.0-ffd0f8f (built from main ffd0f8f on 2026-12-04).
+
+## Acceptance inventory, 2026-12-07
+
+Claude (PM) compared each criterion in the [acceptance catalogue](acceptance.md) with three sources: the tests on main `ffd0f8f`, the hub's records and QA reports, and the live checks recorded on this page. The full suite passed 433/433 on 2026-12-04 on tree `d9ea8b0b`, which is main `ffd0f8f`'s tree.
+
+No criterion is a P5 `PASS` yet. The end-to-end release scenario (B18) has not run, and no result is recorded in the format of [acceptance §3](acceptance.md#3-required-result-format). The classes below say how far each criterion is from that run.
+
+| Class | Count | Meaning |
+| --- | --- | --- |
+| Ready | 33 | Implemented and covered by automated tests. Since 2026-11-22 it has also been used for real in the hub or passed independent QA. The formal run only has to record the result |
+| Needs evidence | 20 | Implemented, but the evidence falls short in one of three ways. It predates the Round 5 and 6 interface or a newer release, it covers only part of the scenario, or it comes from fixtures where the criterion requires real hosts |
+| Gap | 3 | Behavior missing or incomplete, filed as ADC-0019 and ADC-0020 |
+| Spec update | 4 | The criterion describes an interface the owner has since replaced, filed as ADC-0021 |
+
+| AC | Class | Evidence | Still needed |
+| --- | --- | --- | --- |
+| AC01 | Needs evidence | Tests share one issue across three MCP processes. The hub is used through Codex and Antigravity MCP, Claude's HTTP helper and the desktop | A round trip through each supported harness's MCP entry, Claude Code included |
+| AC02 | Needs evidence | Workspace registration and Git tests cover some of the root variants | Missing, multiple and moved roots, nested repositories, independent clones, and the Windows case and junction variants |
+| AC03 | Ready | Workflow and planning tests; requirements created in the hub since 2026-11-21 | |
+| AC04 | Ready | Design history tests; the owner's design approvals in the hub (events 520–525) | |
+| AC05 | Ready | Stale-approval tests; changed designs in the hub returned to review | |
+| AC06 | Ready | Claim and admission tests; early claims refused in the hub | |
+| AC07 | Ready | Planning coverage tests; the plan for ADC-0002 to ADC-0005 | |
+| AC08 | Ready | Dependency and cycle tests; ADC-0005 waited for ADC-0004 | |
+| AC09 | Ready | Naming tests | Since AC60 the suffix check applies to agents only; the criterion text is updated under ADC-0021 |
+| AC10 | Ready | Review gate tests; every hub delivery passed initial review, QA and final review in order | |
+| AC11 | Ready | QA identity tests; DSH and Codex QA ran apart from the workers | |
+| AC12 | Ready | Rejection tests. The lead and Codex QA returned ADC-0003 eight times, and the owner's rejections of ADC-0001 and ADC-0009 led to reworks | |
+| AC13 | Ready | Hold, resume, abandon and reopen tests; the owner abandoned five issues | |
+| AC14 | Ready | Grant and provenance tests; AC59 single-use grants | Batch acceptance is withdrawn (D20) |
+| AC15 | Needs evidence | Tests cover concurrent stale requests and replays | Two workers claiming the same issue at once |
+| AC16 | Ready | Lease, renewal and lost-lease tests (ADC-0010 QA) | |
+| AC17 | Ready | Real managed runs, two at a time: Codex and Claude Code workers, a DSH worker (ADC-0003), and DSH and Codex QA | Antigravity is closed for dispatch (ADC-0012) |
+| AC18 | Needs evidence | Restart tests keep lost executions uncertain | Operator recovery against the current real hosts |
+| AC19 | Ready | Defect and QA tests; QA returned real defects (ADC-0003) | Versioned defect sets are deferred (D22) |
+| AC20 | Ready | Tests: a changed commit mapping or scope invalidates acceptance | |
+| AC21 | Ready | Git tests; `git_submit` verified the published commits | |
+| AC22 | Needs evidence | Tests with a private verifier double | A real verification outage and recovery for a leaf and a parent |
+| AC23 | Needs evidence | Artifact-mode tests | A real delivery in a non-Git workspace |
+| AC24 | Gap | History and audit details exist | Record export (FR21), ADC-0019 |
+| AC25 | Ready | Capacity tests; the hub runs with two concurrent runs and a 4-hour limit | |
+| AC26 | Spec update | ADC-0001 QA passed on the Round 3 interface (2026-11-28) | Restate the criterion for Rounds 5 and 6, then rerun it (ADC-0021) |
+| AC27 | Needs evidence | ADC-0005 QA walked 78 view, language and zoom combinations (2026-11-28) | A rerun at 1280×720 and 50–200% zoom on the current interface |
+| AC28 | Needs evidence | Brief budget tests; the B24 and B25 measurements | Gap and token-budget acceptance through all three hosts |
+| AC29 | Needs evidence | P1 connections; Codex and Antigravity connect over MCP | A clean documented setup for Codex, Claude Code and DSH on the current release |
+| AC30 | Needs evidence | Browser and desktop; a human decision needs a paired human session (AC52) | A record of the tested UI mode for each surface and the disclosed browser fallback |
+| AC31 | Ready | Parent tests; the ADC-0001 integration closed after its children | |
+| AC32 | Ready | Scope exclusion and restore tests | |
+| AC33 | Gap | Migration tests only | Backup, a separate restore and a migration recovery drill (ADC-0019) |
+| AC34 | Gap | `gap_list` returns the issue, a code and a severity | An age or reason and a concrete next action for each gap (ADC-0020) |
+| AC35 | Ready | Replay and idempotency tests | |
+| AC36 | Needs evidence | Tests for HTTP boundaries, Origin, Markdown and cross-workspace access | The export check, after ADC-0019 |
+| AC37 | Needs evidence | Trial `70f4dae` (2026-11-21) with 1,000 issues and 10,100 events: representative reads within NF01, and the child index cut the `gap_list` p95 from 3.68 s to 205 ms | A new measurement on the current release |
+| AC38 | Needs evidence | Portable releases built, switched and restarted on this machine since 2026-11-22 | A fresh Windows profile or machine, plus reconnect and restore after ADC-0019. Installer, update and uninstall are deferred (D23) |
+| AC39 | Needs evidence | ADC-0001 QA passed (2026-11-28) | A rerun on the current interface |
+| AC40 | Ready | Iteration service tests | Iteration views are deferred (D21) |
+| AC41 | Needs evidence | Defect and triage tests; ADC-0001 QA passed | A rerun on the current interface |
+| AC42 | Needs evidence | Decision card tests; ADC-0001 QA passed | A rerun on the current interface in both languages |
+| AC43 | Needs evidence | Role-profile tests | Live listings in each host. Codex and Antigravity loaded the 2026-11-22 tool list until 2026-12-04 |
+| AC44 | Needs evidence | Message and consult tests; recorded Codex and DSH consults | The full scenario list, with wake off and on |
+| AC45 | Ready | ADC-0007 QA (six scenarios); reworks in the hub | |
+| AC46 | Ready | ADC-0006 QA 11/11 and the lead's live DSH check | |
+| AC47 | Ready | ADC-0008 QA 13/13 with real operating-system checks | The Linux case cannot run on this machine |
+| AC48 | Ready | ADC-0011 QA with a fake agy | |
+| AC49 | Ready | ADC-0011 QA; the live gate refuses agy without a passing record | A real accepted case needs ADC-0012 |
+| AC50 | Ready | ADC-0009 QA 26/26 and rework QA 27/27 | |
+| AC51 | Ready | Live takeover on 2026-11-28 and the restarts since | |
+| AC52 | Ready | ADC-0009 QA | |
+| AC53 | Ready | ADC-0009 QA | |
+| AC54 | Ready | ADC-0010 QA 4/4 | |
+| AC55 | Ready | ADC-0010 QA 5/5 | |
+| AC56 | Spec update | ADC-0017 worker checks on the Round 4 tree | Restate the criterion for Rounds 5 and 6 (ADC-0021) |
+| AC57 | Spec update | ADC-0017 worker checks | Restate the criterion for Rounds 5 and 6 (ADC-0021) |
+| AC58 | Spec update | ADC-0017 worker checks | Restate the criterion for Rounds 5 and 6 (ADC-0021) |
+| AC59 | Needs evidence | Tests; a browser review on a disposable service in both languages (2026-12-04) | A live request by a PM or lead agent through MCP |
+| AC60 | Needs evidence | Tests; a browser review on a disposable service in both languages (2026-12-04) | Use by the owner in the hub |
+
+Harness support as observed in the hub:
+
+| Harness | Worker | QA | Consult | Limits |
+| --- | --- | --- | --- | --- |
+| Codex | Real runs | Real runs (ADC-0003) | Reported by Codex (B26) | Its MCP entry follows `current-release` since 2026-12-04 |
+| DSH | Real runs (ADC-0003) | Real runs (most QA in the hub) | One recorded run | The Windows sandbox refuses piped child processes (ADC-0022). The run directory needs Full control (AC47) |
+| Claude Code | Real runs, checked by the lead | Not recorded | Not recorded | Managed runs cannot execute commands (ADC-0023) |
+| Antigravity (agy) | Closed | Closed | Closed | `verify-agy` did not pass: it wrote outside the workspace and commands were refused (ADC-0012) |
+
+The end-to-end release scenario (acceptance §2) has not run. The hub's own work covered most of its parts across three harnesses:
+
+- two concurrent workers;
+- an independent QA rejection, rework and fresh QA;
+- final review and owner acceptance;
+- verified Git closure;
+- parent integration.
+
+These did not happen in one recorded run on a disposable repository, and the injected failures and the restore were not done.
+
+Accepted R2 decisions keep these items out of P5, so they are not counted as gaps:
+
+- batch acceptance and operating-system notifications (D20);
+- iteration views and export (D21);
+- versioned defect sets, per-defect verification and MINOR waivers (D22);
+- the 390×844 check, the installer, update and uninstall, multi-repository closure and reparenting (D23).
+
+Owner direction, 2026-12-07: after this inventory comes R3, multi-harness automation with two operating modes.
+
+- Automation:
+  - each harness sets up its own connection;
+  - an assignment in the hub wakes the matching harness session through a hook;
+  - states move on automatically.
+- Minimal mode:
+  - the owner discusses requirements with the main PM agent;
+  - the owner checks the finished feature with pass or reject only;
+  - defects found in testing are filed without owner review.
+- Standard mode: the owner reviews prototypes, designs and deliveries as today.
+
+A proposal with its acceptance impact comes before any behavior change. It touches at least AC04, AC12, AC14, AC17, AC19, AC29, AC39, AC41, AC42, AC44 and AC50.
 
 The owner approved the [B27/B28 design](proposals/r2-human-surface-design.md) in the hub on 2026-11-22. It is split into ADC-0002 (T1, service), ADC-0003 (T2, web model), ADC-0004 (T3, decisions) and ADC-0005 (T4, workspace). Dispatch, reviews and QA run through the hub:
 
-| Task | State on 2026-11-28 | Evidence |
+| Task | State on 2026-12-07 | Evidence |
 | --- | --- | --- |
-| ADC-0001 | Integration passed the initial review, QA and the final review; owner acceptance pending | Claude worker integration run on main `71d6141`; DSH QA with the "Node QA" profile: 31 independent checks and five repository suites, AC26, AC27, AC39, AC41, AC42 and H4 pass; MINOR ADC-D0009 and INFO ADC-D0010 go to ADC-0013; GitHub verification of `71d6141` succeeded |
+| ADC-0001 | Done. The owner rejected the first delivery as a defect on 2026-11-28. The rework merged (PR #41) and was accepted on 2026-11-30 | Claude worker integration run on main `71d6141`; DSH QA with the "Node QA" profile: 31 independent checks and five repository suites, AC26, AC27, AC39, AC41, AC42 and H4 pass; MINOR ADC-D0009 and INFO ADC-D0010 go to ADC-0013; GitHub verification of `71d6141` succeeded |
 | ADC-0002 | Done: merged (PR #24) and accepted by the owner in the hub | Codex in a managed run; the sealed snapshot equals commit `7a66884` (104 files); 244/244 tests in a separate checkout; DSH QA 13/13; final lead review; GitHub verification of the commit succeeded |
 | ADC-0003 | Done: merged (PR #26) and accepted by the owner in the hub | DSH in managed runs, nine deliveries; returned four times by the lead and four times by Codex QA before both passed; an audit by Gemini 4 Carbon contributed three findings. The sealed snapshot equals commit `9949f2e` (109 files); delivered tests 54/54; Codex QA 20/20; main with both tasks 298/298 |
 | ADC-0004 | Done: merged (PR #31) and accepted | First delivery by the Claude worker (Sonnet 5.5), review fixes by Antigravity (Gemini 4 Neon); DSH QA; commit `52db371` |
@@ -14,12 +130,15 @@ The owner approved the [B27/B28 design](proposals/r2-human-surface-design.md) in
 | ADC-0006 | Done: merged (PR #36) and accepted | Codex worker; DSH QA 11/11; live DSH check by the lead (below); commit `6d38100` |
 | ADC-0007 | Done: merged (PR #32) and accepted | Claude worker (Sonnet 5.5) in two runs; DSH QA six scenarios; commit `8e23611` |
 | ADC-0008 | Done: merged (PR #34) and accepted | Codex worker; DSH QA 13/13 including real operating-system checks; commit `2d51452` |
-| ADC-0009 | Merged (PR #39); owner acceptance pending | Codex worker in managed run `1b73bed7`; the run changed 53 files and declared 32 (the `work_submit` limit), and the lead checked the 21 undeclared files against the sealed snapshot. Lead's checks on the full tree: type check, build, 397/397, browser checks of the join card, Allow and the Settings agent list in both languages. DSH QA with "Node QA · AC46-AC55": 26/26 independent checks, AC50 to AC53 pass. Commit `f4bee51`; GitHub verification succeeded. Open MINOR ADC-D0011 to ADC-D0014 go to ADC-0013. Live on 2026-11-28 with release 0.1.0-62618d1: on its first start the desktop app took over the owner credential (`daemon.json` kept endpoint, process, instance and stop token; the encrypted credential file was saved and no pending file remained), opened its session, and agent credentials kept working. Not run live: a restart after the takeover, refusal of the earlier owner credential and sessions, and joining through a real MCP bridge. |
+| ADC-0009 | Done. Merged (PR #39), then rejected by the owner as a defect on 2026-11-28. The rework merged (PR #42) and was accepted | Codex worker in managed run `1b73bed7`; the run changed 53 files and declared 32 (the `work_submit` limit), and the lead checked the 21 undeclared files against the sealed snapshot. Lead's checks on the full tree: type check, build, 397/397, browser checks of the join card, Allow and the Settings agent list in both languages. DSH QA with "Node QA · AC46-AC55": 26/26 independent checks, AC50 to AC53 pass. Commit `f4bee51`; GitHub verification succeeded. Open MINOR ADC-D0011 to ADC-D0014 go to ADC-0013. Live on 2026-11-28 with release 0.1.0-62618d1: on its first start the desktop app took over the owner credential (`daemon.json` kept endpoint, process, instance and stop token; the encrypted credential file was saved and no pending file remained), opened its session, and agent credentials kept working. Not run live: a restart after the takeover, refusal of the earlier owner credential and sessions, and joining through a real MCP bridge. |
 | ADC-0010 | Done: merged (PR #35) and accepted | Antigravity (Gemini 4 Hydrogen), resubmitted unchanged by the Claude worker; DSH QA AC54 4/4 and AC55 5/5; commit `f14a4b2` |
-| ADC-0011 | Merged (PR #38); owner acceptance pending; the live verification did not pass, so Antigravity stays closed for dispatch (ADC-0012) | Antigravity (Gemini 4 Hydrogen), six commits ending at `c3db2b3`, resubmitted unchanged by the Claude worker; lead 373/373; DSH QA 33/33. Live `verify-agy --record` (below) reported `AGY_NOT_VERIFIED`; `verify-qa` was not run |
+| ADC-0011 | Done. Merged (PR #38) and accepted on 2026-11-28. The live verification did not pass, so Antigravity stays closed for dispatch (ADC-0012) | Antigravity (Gemini 4 Hydrogen), six commits ending at `c3db2b3`, resubmitted unchanged by the Claude worker; lead 373/373; DSH QA 33/33. Live `verify-agy --record` (below) reported `AGY_NOT_VERIFIED`; `verify-qa` was not run |
 | ADC-0012 | Filed on 2026-11-28; no design yet | Antigravity's headless runs wrote outside their workspace and could not run commands (below) |
-| ADC-0013 | Filed on 2026-11-28; no design yet | Copy and display fixes from ADC-D0009 to ADC-D0014 |
-| ADC-0017 | Worker implementation of approved Round 4 navigation and issue actions; independent QA and owner acceptance not run | Working-tree artifact based on `9826a69`; no delivery commit recorded. Initial worker delivery: `npm run check`, `npm run build`, and 91 targeted tests passed. `npm test` did not complete cleanly; the full Node suite with `--test-force-exit` reported 404/409 passing, with failures in unchanged AGY interruption and verification, QA interruption, Windows directory rights, and native process interruption tests. Fixture Chromium smoke passed at 1280×800, 1440×900, and 1920×1080 in Chinese and English; the 200% drawer was exercised at 1280×800 and 1440×900 in both languages. Rework: corrected the queue headings and suppressed Settings empty states while the initial workspace inventory is pending. Type check, build, and 90 targeted tests passed (`tests/round4-shell.test.ts`, `tests/shell-views.test.ts`, `tests/decision-cards.test.ts`, and `tests/web-model.test.ts`). `npm test` stalled after an AGY interruption failure; the full rerun with `--test-force-exit` passed 406/411, with the same five unchanged native fixture failures. Fixture Chromium verified the three queue headings and all four workspace-backed Settings tabs with delayed, populated, and empty inventories at all three viewports in both languages. These are worker checks, not independent QA evidence. |
+| ADC-0013 | Abandoned by the owner on 2026-12-04. The ADC-0001 and ADC-0009 reworks covered its fixes | Copy and display fixes from ADC-D0009 to ADC-D0014 |
+| ADC-0014 to ADC-0016 | Abandoned by the owner on 2026-12-04 as duplicates of the ADC-0009 rework | Converted from the lead's findings ADC-D0011 to ADC-D0013 |
+| ADC-0017 | Done. Shipped in release 0.1.0-689b2d4 (PR #44) and accepted. Rounds 5 and 6 later replaced its navigation (ADC-0021) | Working-tree artifact based on `9826a69`; no delivery commit recorded. Initial worker delivery: `npm run check`, `npm run build`, and 91 targeted tests passed. `npm test` did not complete cleanly; the full Node suite with `--test-force-exit` reported 404/409 passing, with failures in unchanged AGY interruption and verification, QA interruption, Windows directory rights, and native process interruption tests. Fixture Chromium smoke passed at 1280×800, 1440×900, and 1920×1080 in Chinese and English; the 200% drawer was exercised at 1280×800 and 1440×900 in both languages. Rework: corrected the queue headings and suppressed Settings empty states while the initial workspace inventory is pending. Type check, build, and 90 targeted tests passed (`tests/round4-shell.test.ts`, `tests/shell-views.test.ts`, `tests/decision-cards.test.ts`, and `tests/web-model.test.ts`). `npm test` stalled after an AGY interruption failure; the full rerun with `--test-force-exit` passed 406/411, with the same five unchanged native fixture failures. Fixture Chromium verified the three queue headings and all four workspace-backed Settings tabs with delayed, populated, and empty inventories at all three viewports in both languages. These are worker checks, not independent QA evidence. |
+| ADC-0018 | Abandoned by the owner on 2026-12-04. The owner had the Round 5 interface built outside the hub (PR #46) | Rounds 5 and 6 were prototyped by Claude and implemented by Codex and Antigravity, then reviewed in the browser by the lead |
+| ADC-0019 to ADC-0023 | Filed on 2026-12-07 from the acceptance inventory above; no design yet | Backup, restore and export; gap details; the specification for Rounds 5 and 6; DSH piped child processes; Claude Code command execution |
 
 What the first real dispatches showed, each filed in the hub without a design:
 
@@ -363,11 +482,22 @@ The working visual reference's white/indigo hierarchy, sidebar, list, inspector,
 
 ## Phase status and remaining gates
 
-P1 remains partial: all three current native MCP connections work, and the fresh Codex-to-DSH worker/QA handoff passes under the planning rules. A Windows portable test package and independently source-reviewed close fix are merged. Claude CLI authentication, full three-harness inference acceptance, retrievable/auditable native close-drill evidence, and complete packaging/installation acceptance remain unresolved. Claude's `8177b83` reports additional native agent verification; W0-1 does not turn that report into an independently reproduced pass. Native harness embedded views remain optional. P2/P4 have tested planning/parent-integration subsets; P3 still lacks complete gaps, batch decisions, and human phase acceptance. P5 remains incomplete.
+Status on 2026-12-07: the P1 to P4 behavior is implemented. Since 2026-11-22 it has been exercised through the hub with real Codex, DSH and Claude Code runs. No phase has a recorded human phase acceptance, and P5 is open. The [acceptance inventory](#acceptance-inventory-2026-12-07) lists what each criterion still needs. Native harness embedded views remain optional.
 
 The service consumes queued tasks, isolates workers/QA, records provider sessions, bounds managed concurrency and elapsed runtime, requests interruption, revokes scoped credentials, and preserves uncertain execution. Successful native exits require authenticated submission/reporting. Full snapshots are retained separately from producer directories. Final lead review and human browser/owner CLI acceptance can close artifact or exactly verified single-repository Git delivery. Unavailable/missing/mismatched Git evidence leaves acceptance saved and closure blocked. Git reads run outside write transactions and do not consume model capacity.
 
-Outstanding required work:
+Outstanding required work for P5:
+
+1. Close the gaps: backup, restore and record export (ADC-0019), and gap details (ADC-0020).
+2. Restate the interface criteria for Rounds 5 and 6 (ADC-0021).
+3. Lift the limits that keep harnesses from executing on their own: Antigravity's write confinement (ADC-0012), DSH piped child processes (ADC-0022) and Claude Code command execution (ADC-0023).
+4. Collect the evidence for the 20 criteria marked Needs evidence. Several of them need real hosts, the current interface or the current release.
+5. Run the end-to-end release scenario (B18) on a disposable repository. Every harness takes part in a worker-to-QA handoff, and the run includes the injected failures and the restore. Record each result in the format of acceptance §3.
+6. Finish the documentation baseline (B29): this page states the current status once, and a generated agent reference follows.
+
+The R3 proposal (owner direction, 2026-12-07) will state which of these items and criteria it changes.
+
+The list of 2026-11-28 follows for its history:
 
 1. Complete native-model parent integration/rejection/rework with actual published single-repository Git closure, MINOR acknowledgement at acceptance (R2 §13.1), and full evidence browsing. Git normalization and the reviewed legacy/reference-only support are merged; native P4 acceptance is not established. Per-repository multi-repository closure is deferred until after P5 by accepted R2 (D23).
 2. Complete workspace gap management, native execution permission/input requests, and native-host authentication/setup guidance; batch decisions are withdrawn by accepted R2 (D20). Validate operator run recovery against real current hosts.
