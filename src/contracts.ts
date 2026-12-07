@@ -44,6 +44,14 @@ export interface Candidate { id: string; workerId: string; sessionId: string; de
 export interface Snapshot { id: string; workspaceId: string; issueId: string; candidateId: string; root: string; files: { path: string; hash: string; bytes: number; mode: string; blob?: string }[]; hash: string; createdAt: string }
 export interface CheckProfile { id: string; workspaceId: string; name: string; command: string; args: string[]; criteria: string[]; timeoutMs: number; hash: string }
 export interface CheckRun { id: string; workspaceId: string; issueId: string; runId: string; actorId: string; sessionId: string; candidateId: string; snapshotId: string; profileId: string; profileHash: string; state: 'QUEUED' | 'RUNNING' | 'PASSED' | 'FAILED' | 'UNCERTAIN'; criteria: string[]; testFiles: { path: string; hash: string }[]; createdAt: string; startedAt?: string; finishedAt?: string; command?: string; args?: string[]; pid?: number; exitCode?: number | null; stdout?: string; stderr?: string; errorCode?: string }
+export interface WorkCheckRun {
+  id: string; workspaceId: string; issueId: string; runId: string; actorId: string; sessionId: string;
+  profileId: string; profileHash: string;
+  state: 'QUEUED' | 'RUNNING' | 'PASSED' | 'FAILED' | 'UNCERTAIN';
+  createdAt: string; startedAt?: string; finishedAt?: string;
+  command?: string; args?: string[]; pid?: number; exitCode?: number | null;
+  stdout?: string; stderr?: string; errorCode?: string;
+}
 export interface QaReport { id: string; workspaceId: string; issueId: string; runId: string; actorId: string; sessionId: string; candidateId: string; snapshotId: string; verdict: 'PASS' | 'FAIL' | 'BLOCKED'; results: { criterionId: string; result: 'PASS' | 'FAIL' | 'BLOCKED' | 'NOT_RUN'; evidenceIds: string[]; reason: string }[]; findings: { criterionId: string; severity: 'BLOCKER' | 'MAJOR' | 'MINOR' | 'INFO'; expected: string; actual: string; reproduce: string }[]; summary: string; messageIds?: string[] }
 export const liveRunStates = ['QUEUED', 'STARTING', 'RUNNING', 'STOPPING', 'UNCERTAIN'] as const;
 export interface RunModelValue {
@@ -162,6 +170,8 @@ export const schemas = {
   dependency_set: z.object({ ...change, dependsOn: z.array(id).max(100) }).strict(),
   work_claim: z.object({ ...change, designId: id, scopeRevision: z.number().int().positive() }).strict(),
   work_heartbeat: z.object({ ...change, fence: z.number().int().positive() }).strict(),
+  work_check_run: z.object({ ...change, fence: z.number().int().positive(), profileId: id }).strict(),
+  work_check_get: z.object({ ...scoped, checkId: id.describe('Advisory work check ID returned by work_check_run.') }).strict(),
   work_submit: z.object({ ...change, fence: z.number().int().positive(), summary: text, files: z.array(z.string().min(1).max(500)).min(1).max(32) }).strict(),
   work_reconcile: z.object({ ...change,fence: z.number().int().nonnegative(),candidateId: id.nullable().default(null),confirmStopped: z.literal(true),reason: text }).strict(),
   review_submit: z.object({ ...change, candidateId: id, verdict: z.enum(['PASS', 'FAIL']), reason: text }).strict(),

@@ -80,6 +80,8 @@ const entries = {
   design_submit: ['human','lead'],
   work_claim: [],
   work_heartbeat: ['worker'],
+  work_check_run: ['worker'],
+  work_check_get: ['human','lead','pm','worker'],
   work_submit: ['worker'],
   review_submit: ['lead'],
   qa_check_get: ['human','lead','pm','qa'],
@@ -118,6 +120,8 @@ const purposes: Record<string, string> = {
   issue_transition: 'Perform a guarded lifecycle action. Lead/PM must supply a current human grantId for this exact issue and action; authority does not extend to children.',
   work_dispatch: 'Queue a ready assignment for the selected harness. Queued is not running or completed.',
   work_claim: 'Acknowledge exact approved scope and claim only this coordinator-reserved STARTING implementation run. Requires a run-scoped actor and prepared isolated directory; a logical worker must ask PM to dispatch.',
+  work_check_run: 'Queue one human-approved check profile of this workspace to run in your execution root. Advisory only: results are never QA evidence. One check at a time; poll work_check_get.',
+  work_check_get: "Read a work check's state, command, exit code and output tail. Queued or running is not a result; passed is advisory and is not QA evidence.",
   work_submit: 'Hash real workspace artifacts and submit them for initial lead review.',
   review_submit: 'Record an initial or final lead review of the exact sealed candidate. This cannot advance the independent QA gate.',
   qa_check_run: 'Queue a human-approved fixed test command against this QA copy of the sealed snapshot. Test sources must be under .qa.',
@@ -152,6 +156,7 @@ const specificRejections: Partial<Record<Operation, string>> = {
   design_submit: 'INVALID_TRANSITION if the design cannot be edited.',
   work_dispatch: 'NOT_READY lists blockers. APPROVAL_STALE requires the current design and scope. A rework run records its start in base.',
   work_heartbeat: 'EXECUTION_BINDING_REQUIRED for a logical worker. STALE_FENCE or LEASE_EXPIRED requires ownership reconciliation.',
+  work_check_run: 'EXECUTION_BINDING_REQUIRED for a logical worker. CHECK_IN_PROGRESS: poll work_check_get until the previous check settles. STALE_FENCE or LEASE_EXPIRED requires ownership reconciliation.',
   work_submit: 'EXECUTION_BINDING_REQUIRED for a logical worker. STALE_FENCE, LEASE_EXPIRED or PROVIDER_ID_REQUIRED.',
   review_submit: 'EVIDENCE_STALE if the candidate changed. RUN_STILL_LIVE while its producer is active.',
   qa_configure: 'REVIEW_INDEPENDENCE_REQUIRED if the selected reviewer cannot act independently.',
@@ -173,7 +178,7 @@ const consultOperations = new Set<Operation>([
 ]);
 export const permitsConsultOperation = (operation: Operation) => consultOperations.has(operation);
 export const advertisedOperations = (Object.keys(entries) as Operation[]).filter(operation => entries[operation].some(role => role !== 'human'));
-const readOperations = new Set<Operation>('workspace_list agent_list connection_list issue_get design_get issue_list run_get run_list gap_list event_list check_profile_list qa_check_get evidence_get grant_list grant_request_list plan_get integration_get artifact_read scope_get iteration_list iteration_get defect_list defect_get message_list message_wait'.split(' ') as Operation[]);
+const readOperations = new Set<Operation>('workspace_list agent_list connection_list issue_get design_get issue_list run_get run_list gap_list event_list check_profile_list qa_check_get work_check_get evidence_get grant_list grant_request_list plan_get integration_get artifact_read scope_get iteration_list iteration_get defect_list defect_get message_list message_wait'.split(' ') as Operation[]);
 export const isReadOperation = (operation: Operation) => readOperations.has(operation);
 export function toolDescription(operation: Operation) {
   const purpose = purposes[operation] ?? extraPurposes[operation];
@@ -365,7 +370,7 @@ export function describedInput(schema: z.ZodType): Record<string, any> {
     for (const [name, property] of Object.entries(node.properties ?? {}) as [string, any][]) {
       const description = fieldDescriptions[name];
       if (!description) throw new Error(`Missing advertised field description: ${name}`);
-      property.description = description;
+      property.description ??= description;
     }
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) value.forEach(visit);

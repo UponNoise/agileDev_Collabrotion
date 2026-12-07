@@ -508,6 +508,8 @@ export function allSentenceKeys(): string[] {
 
 const machineEvents = new Set([
   'work_heartbeat',
+  'work_check_run',
+  'work_check_finished',
   'connection_initialized',
   'run_starting',
   'run_finished',

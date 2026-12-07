@@ -11,7 +11,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { inside } from './paths.js';
 export { inside } from './paths.js';
-import { Actor, CheckProfile, CheckRun, Design, DomainError, GitAttempt, GitBinding, GitRepositoryEntry, GitSubmission, Grant, Harness, Issue, Operation, Plan, QaReport, Run, RunBase, ScopeDecision, Snapshot, Workspace, harnesses, liveRunStates, ownsIssueExecution, runBaseReasons, schemas } from './contracts.js';
+import { Actor, CheckProfile, CheckRun, Design, DomainError, GitAttempt, GitBinding, GitRepositoryEntry, GitSubmission, Grant, Harness, Issue, Operation, Plan, QaReport, Run, RunBase, ScopeDecision, Snapshot, WorkCheckRun, Workspace, harnesses, liveRunStates, ownsIssueExecution, runBaseReasons, schemas } from './contracts.js';
 import { canonical, hash, Store } from './store.js';
 import { acceptanceDigest, candidateSnapshot, integrationManifest, qaChecksPending, queueQa, validateIntegration, validateQaReport } from './qa-policy.js';
 import { githubCommitUrl, inspectGitBinding, normalizeLegacyAttempt, submissionEntries } from './git.js';
@@ -27,7 +27,7 @@ import { disableAgent, isDisabled, listAgents, requestRunStop } from './identiti
 import type { GrantRequest } from './contracts.js';
 import { grantRequestLifetimeMs, grantRequestStatus, requestedGrantLifetimeMs } from './grant-requests.js';
 
-const readOps = new Set<string>([...iterationReadOperations,'workspace_list', 'agent_list', 'connection_list', 'issue_get', 'design_get', 'issue_list', 'run_get', 'run_list', 'gap_list', 'event_list','check_profile_list','qa_check_get','evidence_get','ui_workspace','ui_issue','ui_runs','grant_list','grant_request_list','plan_get','integration_get','artifact_read','scope_get','inbox_list','inbox_settings_get','wake_settings_get','defect_list','defect_get','message_list','message_wait']);
+const readOps = new Set<string>([...iterationReadOperations,'workspace_list', 'agent_list', 'connection_list', 'issue_get', 'design_get', 'issue_list', 'run_get', 'run_list', 'gap_list', 'event_list','check_profile_list','qa_check_get','work_check_get','evidence_get','ui_workspace','ui_issue','ui_runs','grant_list','grant_request_list','plan_get','integration_get','artifact_read','scope_get','inbox_list','inbox_settings_get','wake_settings_get','defect_list','defect_get','message_list','message_wait']);
 function requireRole(actor: Actor, ...allowed: Actor['role'][]) {
   if (!allowed.includes(actor.role)) throw new DomainError('ROLE_DENIED', `Operation requires ${allowed.join(' or ')} authority`, 403);
 }
@@ -173,6 +173,13 @@ export class Workflow {
       return { snapshotId: snapshot.id,path,hash: entry.hash,mode: entry.mode,totalBytes: entry.bytes,offset: a.offset,encoding: a.encoding,content,nextOffset: a.offset+part.length < bytes.length ? a.offset+part.length : null };
     }
     if (op === 'check_profile_list') return { profiles: s.list<CheckProfile>('check_profile',a.workspaceId) };
+    if (op === 'work_check_get') {
+      const check = s.get<WorkCheckRun>('work_check',a.checkId);
+      s.issue(actor,a.workspaceId,check.issueId);
+      if (check.workspaceId !== a.workspaceId) throw new DomainError('SCOPE_DENIED','Check belongs to another workspace',403);
+      if (actor.role === 'worker' && check.runId !== actor.runId) throw new DomainError('SCOPE_DENIED','Check belongs to another execution',403);
+      return { check };
+    }
     if (op === 'qa_check_get') {
       const check = s.get<CheckRun>('check',a.checkId); s.issue(actor,a.workspaceId,check.issueId);
       if (check.workspaceId !== a.workspaceId || (actor.role === 'qa' && check.runId !== actor.runId && check.actorId !== actor.id)) throw new DomainError('SCOPE_DENIED','Check belongs to another QA execution',403);
@@ -438,6 +445,13 @@ export class Workflow {
       catch (error) { if (!(error instanceof DomainError)) throw error; }
       if (run) {
         offer('work_heartbeat', { fence });
+        const checks = this.store.list<WorkCheckRun>('work_check', workspaceId).filter(check => check.runId === run.id);
+        if (!checks.some(check => ['QUEUED','RUNNING','UNCERTAIN'].includes(check.state))) {
+          const profile = this.store.list<CheckProfile>('check_profile', workspaceId)[0];
+          if (profile) offer('work_check_run', { fence, profileId: profile.id });
+        }
+        const check = checks.at(-1);
+        if (check) offer('work_check_get', { checkId: check.id }, { workspaceId });
         if (run.providerSessionId) offer('work_submit', { fence });
       }
     }
@@ -939,13 +953,14 @@ export class Workflow {
       if (op === 'run_reconcile' && run.state !== 'UNCERTAIN') throw new DomainError('INVALID_TRANSITION', 'Only uncertain execution requires external reconciliation');
       if (op === 'run_interrupt') return { run: requestRunStop(s, actor, run, a.reason, this.now()) };
       {
-        const checks = s.list<CheckRun>('check',w.id).filter(c => c.runId === run.id && ['RUNNING','UNCERTAIN'].includes(c.state));
-        for (const pid of [run.pid,...checks.map(c => c.pid)].filter((p): p is number => !!p)) {
+        const checks = (['check','work_check'] as const).flatMap(kind => s.list<CheckRun | WorkCheckRun>(kind,w.id)
+          .filter(check => check.runId === run.id && ['RUNNING','UNCERTAIN'].includes(check.state)).map(check => ({ kind, check })));
+        for (const pid of [run.pid,...checks.map(({ check }) => check.pid)].filter((p): p is number => !!p)) {
           let alive = true;
           try { process.kill(pid, 0); } catch (error: any) { if (error.code === 'ESRCH') alive = false; }
           if (alive) throw new DomainError('RUN_STILL_LIVE', 'Recorded process still exists; inspect and stop the owned execution first');
         }
-        for (const check of checks) { check.state = 'FAILED'; check.errorCode = 'EXTERNAL_STOP_CONFIRMED'; check.finishedAt = new Date(this.now()).toISOString(); s.put('check',check,w.id); }
+        for (const { kind, check } of checks) { check.state = 'FAILED'; check.errorCode = 'EXTERNAL_STOP_CONFIRMED'; check.finishedAt = new Date(this.now()).toISOString(); s.put(kind,check,w.id); }
         run.state = 'CANCELLED'; run.finishedAt = new Date(this.now()).toISOString();
         new IssueMessages(s).captureQaEvidence(run);
         if (run.executionActorId) s.revokeActor(run.executionActorId);
@@ -993,7 +1008,7 @@ export class Workflow {
       return { issue: this.display(i) };
     }
     const i = s.issue(actor, w.id, a.issueId);
-    if (op === 'work_heartbeat' || op === 'work_submit') this.requireExecutionBinding(actor);
+    if (op === 'work_heartbeat' || op === 'work_submit' || op === 'work_check_run') this.requireExecutionBinding(actor);
     version(i, a.expectedVersion);
     if (op === 'plan_apply') return this.applyPlan(actor,i,a);
     if (op === 'scope_decide') return this.decideScope(actor,i,a);
@@ -1264,13 +1279,30 @@ export class Workflow {
       if (i.parentId) { const parent = s.get<Issue>('issue', i.parentId); if (parent.state === 'NOT_STARTED') { parent.state = 'IN_PROGRESS'; this.save(actor, 'child_started', parent); } }
       return this.save(actor, op, i);
     }
-    if (op === 'work_heartbeat' || op === 'work_submit') {
+    if (op === 'work_heartbeat' || op === 'work_submit' || op === 'work_check_run') {
       requireRole(actor, 'worker');
       if (i.state !== 'IN_PROGRESS' || i.lease?.actorId !== actor.id || i.lease.fence !== a.fence) throw new DomainError('STALE_FENCE', 'Run does not own the current implementation lease');
       if (i.lease.expiresAt <= this.now()) throw new DomainError('LEASE_EXPIRED', 'Reconcile execution before renewing or submitting');
       const run = this.implementationRun(actor,i,['RUNNING']);
       if (this.readiness(i,false).blocking.length) throw new DomainError('NOT_READY', 'Work is blocked by a changed requirement or hold');
       if (op === 'work_heartbeat') { i.lease.expiresAt = this.now() + 300000; return this.save(actor, op, i, {}, false); }
+      const checks = s.list<WorkCheckRun>('work_check',w.id).filter(check => check.runId === run.id);
+      if (op === 'work_check_run') {
+        const profile = s.get<CheckProfile>('check_profile',a.profileId);
+        if (profile.workspaceId !== w.id) throw new DomainError('SCOPE_DENIED','Check profile belongs to another workspace',403);
+        const previous = checks.find(check => ['QUEUED','RUNNING','UNCERTAIN'].includes(check.state));
+        if (previous) throw new DomainError('CHECK_IN_PROGRESS','Wait for the previous work check to settle',409,{ checkId: previous.id });
+        if (checks.length >= 50) throw new DomainError('CHECK_LIMIT','This run reached 50 work checks',409);
+        const check: WorkCheckRun = {
+          id: randomUUID(), workspaceId: w.id, issueId: i.id, runId: run.id, actorId: actor.id, sessionId: actor.sessionId,
+          profileId: profile.id, profileHash: profile.hash, state: 'QUEUED', createdAt: new Date(this.now()).toISOString(),
+        };
+        s.put('work_check',check,w.id);
+        this.save(actor,op,i,{ checkId: check.id },false);
+        return { check, issue: this.display(i) };
+      }
+      const pending = checks.find(check => check.state === 'QUEUED' || check.state === 'RUNNING');
+      if (pending) throw new DomainError('CHECK_IN_PROGRESS','Wait for the work check to finish before submitting',409,{ checkId: pending.id });
       if (!run.providerSessionId) throw new DomainError('PROVIDER_ID_REQUIRED','Submission requires the actual provider session identity');
       const root = run.executionRoot!;
       const files = (a.files as string[]).map(path => {
