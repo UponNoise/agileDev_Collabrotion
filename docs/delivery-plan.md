@@ -91,6 +91,7 @@ These are **planned records**, not GitHub issues and not approved/in-progress as
 | B34 | Harness automation——[Feature] Settings: automation switch, seats and limits -> one owner panel offering verified pairs only | Frontend worker | B31 | AC61/64 |
 | B35 | Harness automation——[Test] Verification: every harness and role, Antigravity on 1.5.16, then the automated flow -> recorded evidence | Owner and QA | B30–B34 | AC61–AC66 |
 | B36 | Harness automation——[Spike] Interactive sessions: self-connect and session resume -> a recorded decision | Integration worker | B35 | AC29/50 |
+| B37 | Harness automation——[Feature] Acceptance: workspace acceptance folder and agent-prepared checks -> the owner never types a command or a criterion ID | Service and frontend worker | B30 | AC67/11/19/36 |
 
 PM can split these after P1; each final task still needs its own acceptance criteria, owned outputs, and approved mapping. Do not assign a single worker to implement and independently QA the same task.
 
@@ -161,7 +162,8 @@ Status: accepted by the owner on 2026-12-07 with D25–D31. Details are in [the 
 
 Order:
 
-- B30, B31, B32 and B33 run one at a time, because they share `workflow.ts`, `contracts.ts`, `runner.ts` and `adapters.ts`.
+- B30, B37, B31, B32 and B33 run one at a time, in that order, because they share `workflow.ts`, `contracts.ts`, `runner.ts`, `adapters.ts` and `checks.ts`.
+- B30 and B37 still run QA on the current release. That needs one owner-approved profile covering AC66a–AC66c and AC67a–AC67c, the last profile a person creates.
 - B34 can run beside B32 and B33 once B31 has merged.
 - B35 starts paid model runs, so it waits for the owner's go-ahead.
 - B36 is not planned yet.
