@@ -9,6 +9,7 @@ import { Actor, DomainError, type Harness } from './contracts.js';
 import { Store } from './store.js';
 import { Workflow } from './workflow.js';
 import type { ConsultAvailability } from './consult.js';
+import type { HarnessVerificationProvider } from './harness-verification.js';
 import { WebSessions,browserCookie } from './web-session.js';
 import { commandFailure } from './issue-brief.js';
 import fastifyStatic from '@fastify/static';
@@ -20,13 +21,13 @@ declare module 'fastify' { interface FastifyRequest { actor: Actor; browserSessi
 export function createServer(
   store: Store,
   lifecycle?: { instance: string; stopToken: string; stop(): Promise<void>; ownerClaimed?(): void },
-  options: { now?: () => number; consultAvailable?: ConsultAvailability; dispatchAvailable?: (harness: Harness) => boolean } = {}
+  options: { now?: () => number; consultAvailable?: ConsultAvailability; dispatchAvailable?: (harness: Harness) => boolean; harnessVerification?: HarnessVerificationProvider } = {}
 ) {
   const app = Fastify({ logger: false, bodyLimit: 262144, requestTimeout: 15000 });
   const shutdown = new AbortController();
   app.addHook('preClose', async () => { shutdown.abort(); });
   const now = options.now ?? Date.now;
-  const workflow = new Workflow(store, now, options.consultAvailable, options.dispatchAvailable);
+  const workflow = new Workflow(store, now, options.consultAvailable, options.dispatchAvailable, options.harnessVerification);
   const sessions = new WebSessions(store, now);
   const joins = new JoinRequests(store, now);
   const bearerActor = (token: string, path: string, method: string): Actor => {

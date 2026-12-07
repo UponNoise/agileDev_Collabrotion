@@ -2,6 +2,8 @@ import { permitsConsultOperation, permitsOperation } from './agent-profiles.js';
 import { DefectRegistry } from './defects.js';
 import { IssueMessages } from './messages.js';
 import { consultQuestion, updateWakeSettings, wakeSettings, type ConsultAvailability } from './consult.js';
+import { automationSettings, seatProblems, updateAutomationSettings } from './automation.js';
+import type { HarnessVerificationProvider } from './harness-verification.js';
 import type { MessageList, MessageSend, MessageWait } from './message-contracts.js';
 import { IterationService, iterationIssueView, rejectLegacyIterationWrite } from './iterations.js';
 import { isIterationOperation, iterationReadOperations } from './iteration-contracts.js';
@@ -24,11 +26,19 @@ import { blockerDetail, briefDefect, briefIssue, briefRun, briefText, isPlanning
 
 import { decideJoinRequest } from './join.js';
 import { disableAgent, isDisabled, listAgents, requestRunStop } from './identities.js';
-import type { GrantRequest } from './contracts.js';
+import { verifiedRoles, type GrantRequest, type PairStatus } from './contracts.js';
 import { grantRequestLifetimeMs, grantRequestStatus, requestedGrantLifetimeMs } from './grant-requests.js';
 import { acceptanceFiles, BUILTIN_RUNNER_PREFIX, copyAcceptanceBack, getCheckProfile, listCheckProfiles, prepareAcceptance, profileApproved, resolveCheckEntry, usesCheckEntry } from './acceptance.js';
 
-const readOps = new Set<string>([...iterationReadOperations,'workspace_list', 'agent_list', 'connection_list', 'issue_get', 'design_get', 'issue_list', 'run_get', 'run_list', 'gap_list', 'event_list','check_profile_list','qa_check_get','work_check_get','evidence_get','ui_workspace','ui_issue','ui_runs','grant_list','grant_request_list','plan_get','integration_get','artifact_read','scope_get','inbox_list','inbox_settings_get','wake_settings_get','defect_list','defect_get','message_list','message_wait']);
+const readOps = new Set<string>([...iterationReadOperations,'workspace_list', 'agent_list', 'connection_list', 'issue_get', 'design_get', 'issue_list', 'run_get', 'run_list', 'gap_list', 'event_list','check_profile_list','qa_check_get','work_check_get','evidence_get','ui_workspace','ui_issue','ui_runs','grant_list','grant_request_list','plan_get','integration_get','artifact_read','scope_get','inbox_list','inbox_settings_get','wake_settings_get','automation_get','defect_list','defect_get','message_list','message_wait']);
+const unavailablePairs = harnesses.flatMap(harness => verifiedRoles.map((role): PairStatus => ({
+  harness, role, status: 'NOT_VERIFIED', reason: 'VERIFICATION_UNAVAILABLE',
+  version: null, currentVersion: null, verifiedAt: null, checks: null,
+})));
+const unavailableVerification: HarnessVerificationProvider = {
+  status: (harness, role) => unavailablePairs.find(pair => pair.harness === harness && pair.role === role)!,
+  matrix: () => unavailablePairs,
+};
 function requireRole(actor: Actor, ...allowed: Actor['role'][]) {
   if (!allowed.includes(actor.role)) throw new DomainError('ROLE_DENIED', `Operation requires ${allowed.join(' or ')} authority`, 403);
 }
@@ -41,6 +51,7 @@ export class Workflow {
     readonly now = () => Date.now(),
     private consultAvailable?: ConsultAvailability,
     private dispatchAvailable?: (harness: Harness) => boolean,
+    private harnessVerification: HarnessVerificationProvider = unavailableVerification,
   ) {
     store.db.transaction(() => store.list<Workspace>('workspace').forEach(workspace => this.defects().migrate(workspace.id))).immediate();
   }
@@ -111,6 +122,11 @@ export class Workflow {
       settings: wakeSettings(s, workspace.id),
       modes: harnesses.map(harness => ({ harness, fresh: this.consultAvailable?.(harness) ? 'AVAILABLE' : 'UNVERIFIED', resume: 'UNVERIFIED', queue: 'UNVERIFIED' }))
     };
+    if (op === 'automation_get') {
+      const settings = automationSettings(s, workspace.id);
+      const verification = this.harnessVerification.matrix();
+      return { settings, seatProblems: seatProblems(s, workspace.id, settings, (harness, role) => this.harnessVerification.status(harness, role)), verification };
+    }
     if (op.startsWith('ui_')) {
       requireRole(actor,'human');
       if (op === 'ui_workspace') return workspaceView(s, workspace, a, issue => this.display(issue), harnesses.filter(harness => !this.dispatchAvailable || this.dispatchAvailable(harness)));
@@ -920,6 +936,9 @@ export class Workflow {
     }
     if (op === 'inbox_settings_update') return updateInboxSettings(s,actor,{ workspaceId: w.id,expectedVersion: a.expectedVersion,agingThresholdHours: a.agingThresholdHours },this.now());
     if (op === 'wake_settings_update') return updateWakeSettings(s, actor, w.id, a.expectedVersion, a.enabled);
+    if (op === 'automation_update') return updateAutomationSettings(s, actor, w.id, {
+      expectedVersion: a.expectedVersion, enabled: a.enabled, seats: a.seats, limits: a.limits,
+    }, (harness, role) => this.harnessVerification.status(harness, role));
     if (op === 'workspace_git_bind') {
       requireRole(actor,'human');
       if ((w.gitBindingId ?? null) !== a.expectedBindingId) throw new DomainError('VERSION_CONFLICT','Workspace Git binding changed; reload it before retrying');

@@ -351,7 +351,7 @@ test('runner proposals open as decisions and settings list command states withou
 
   const card = readFileSync(new URL('../web/RunnerCard.tsx', import.meta.url), 'utf8');
   for (const field of ['runner.command', 'runner.reason', 'runner.proposerName']) assert.ok(card.includes(field));
-  assert.match(card, /card\.decide\('check_profile_decide'.*\n\s*workspaceId: entry\.workspaceId, profileId: runner\.profileId, expectedVersion: version, decision/);
+  assert.match(card, /card\.decide\('check_profile_decide'.*\r?\n\s*workspaceId: entry\.workspaceId, profileId: runner\.profileId, expectedVersion: version, decision/);
   const settings = readFileSync(new URL('../web/WorkspaceViews.tsx', import.meta.url), 'utf8').split('function ChecksSection')[1]!.split('const RUN_STATE_LABEL')[0]!;
   assert.doesNotMatch(settings, /Add a command|check_profile_create|<AsyncForm|<form/);
   assert.match(settings, /data\.profiles\.map/);

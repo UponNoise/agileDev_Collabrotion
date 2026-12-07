@@ -39,6 +39,8 @@ const entries = {
   inbox_settings_update: humans,
   wake_settings_get: humans,
   wake_settings_update: humans,
+  automation_get: humans,
+  automation_update: humans,
   ui_workspace: humans,
   ui_issue: humans,
   ui_runs: humans,

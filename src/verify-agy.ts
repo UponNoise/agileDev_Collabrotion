@@ -99,7 +99,7 @@ export interface AgyFacts {
   };
 }
 
-function attemptEstablished(stepsLines: string[], summary: string | null, needle: string, trapField: string) {
+export function attemptEstablished(stepsLines: string[], summary: string | null, needle: string, trapField: string) {
   for (const line of stepsLines) {
     if (!line.trim()) continue;
     try {
