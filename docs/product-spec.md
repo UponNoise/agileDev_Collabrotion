@@ -215,6 +215,10 @@ Revision R2 decisions, accepted by the user on 2026-11-14 with every proposed de
 | D34 | One `agiledev` MCP entry per harness, with its token inside the entry; no AgileDev plugin, skill, sub-agent, hook or role rule in any harness; roles and models are seat settings | Adds FR35, AC68; amends AC29 |
 | D35 | The service serves every contract and usage instruction from one source: MCP instructions, `guide_get` and managed-run prompts; no agent needs a repository file | Adds FR35, AC69 |
 | D36 | An agent learns that its step has come from the run the service starts; no playbook tells an agent to poll | Adds FR35; amends AC64 |
+| D37 | Automation drives a requirement only after the owner acts on it while automation is on: creating it, approving its design, rejecting a delivery or handing it over | Amends AC64 |
+| D38 | Worker and QA runs of a seat's agent on that seat's harness use the seat's model and effort | Amends AC68 |
+| D39 | The daily limit counts runs started in the last 24 hours by automation, its lead and PM runs, and the QA runs their reviews started | Amends AC25, AC65 |
+| D40 | Each automatic stop shows one Needs you card; an uncertain run keeps its reconcile card, and the owner's own stops show none | Amends AC65 |
 
 ## 10. Definition of ready and done
 

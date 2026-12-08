@@ -40,9 +40,9 @@ export type PairStatus = {
 };
 export const states = ['NOT_STARTED', 'IN_PROGRESS', 'LEAD_REVIEW', 'LEAD_REJECTED', 'QA_TEST', 'QA_REJECTED', 'USER_ACCEPTANCE', 'USER_REJECTED', 'ON_HOLD', 'ABANDONED', 'DONE'] as const;
 export type State = typeof states[number];
-export const inboxKinds = ['DESIGN_REVIEW', 'DELIVERY_ACCEPTANCE', 'SCOPE_DECISION', 'RUN_RECONCILE', 'CLOSURE_BLOCKED', 'AGENT_QUESTION', 'DEFECT_TRIAGE', 'JOIN_REQUEST', 'GRANT_REQUEST', 'RUNNER_PROPOSAL'] as const;
+export const inboxKinds = ['DESIGN_REVIEW', 'DELIVERY_ACCEPTANCE', 'SCOPE_DECISION', 'RUN_RECONCILE', 'CLOSURE_BLOCKED', 'AGENT_QUESTION', 'DEFECT_TRIAGE', 'JOIN_REQUEST', 'GRANT_REQUEST', 'RUNNER_PROPOSAL', 'AUTOMATION_PAUSED'] as const;
 export type InboxKind = typeof inboxKinds[number];
-export interface Actor { id: string; role: Role; name: string; workspaceIds: string[]; sessionId: string; principalId?: string; runId?: string; channel?: Channel; harness?: JoinHarness; joinedVia?: 'owner' | 'join_request' | 'connect'; joinedAt?: string; disabledAt?: string }
+export interface Actor { id: string; role: Role; name: string; workspaceIds: string[]; sessionId: string; principalId?: string; runId?: string; channel?: Channel; harness?: JoinHarness; joinedVia?: 'owner' | 'join_request' | 'connect'; joinedAt?: string; disabledAt?: string; automation?: true }
 export interface Workspace { id: string; name: string; root: string; prefix: string; sequence: number; commonDir: string | null; gitBindingId?: string }
 export interface GitBinding { id: string; workspaceId: string; repository: string; subdirectory: string; remote: string; actorId: string; createdAt: string }
 export interface GitRepositoryEntry { repository: string; subdirectory: string; sha: string; url: string }
@@ -102,9 +102,24 @@ interface RunFields {
   providerSessionId?: string; pid?: number; startedAt?: string; finishedAt?: string;
   budgetMs?: number; coordinatorConcurrency?: number;
   modelSettings?: RunModelSettings;
+  automation?: true;
   candidateId?: string; snapshotId?: string; reportId?: string; checkProfileIds?: string[];
   messageIds?: string[];
   lastHeartbeatAt?: string; summary?: string; errorCode?: string; stopReason?: string;
+}
+export const automationPauseReasons = ['REWORK_LIMIT', 'NO_PROGRESS', 'RUN_FAILED', 'HARNESS_UNAVAILABLE', 'STEP_REFUSED', 'DAILY_LIMIT', 'SEAT_UNAVAILABLE'] as const;
+export interface AutomationPause {
+  id: string; workspaceId: string; issueId: string | null; issueVersion: number | null;
+  reason: typeof automationPauseReasons[number]; detail: Record<string, unknown>;
+  createdAt: string; endedAt: string | null; endedBy: string | null;
+}
+export interface AutomationStep {
+  id: string; workspaceId: string; issueId: string; issueVersion: number;
+  role: 'automation' | 'lead' | 'pm'; operation: 'work_dispatch' | 'seat_run'; start: 'workspace' | 'candidate' | null;
+  runId: string; scopeRevision: number; designId: string | null;
+  trigger: { sequence: number; operation: string; actorId: string } | null;
+  seat: 'worker' | 'lead' | 'pm'; harness: Harness; model: string | null; effort: string | null;
+  createdAt: string;
 }
 export interface SeatRunStart {
   issueVersion: number;
@@ -184,6 +199,7 @@ export const schemas = {
     seats: z.strictObject({ pm: seat.nullable(), lead: seat.nullable(), worker: seat.nullable(), qa: seat.nullable() }),
     limits: z.strictObject({ reworkRounds: z.number().int().min(0).max(10), dailyRuns: z.number().int().min(1).max(500) }),
   }).strict(),
+  automation_resume: z.object({ ...change }).strict(),
   ui_workspace: z.object({ ...scoped,search: z.string().max(300).default(''),state: z.enum(states).optional(),view: z.enum(['backlog','reviews']).default('backlog'),offset: z.number().int().nonnegative().default(0),limit: z.number().int().min(1).max(100).default(20),afterCursor: z.number().int().nonnegative().optional() }).strict(),
   ui_issue: z.object({ ...target,after: z.number().int().nonnegative().default(0),limit: z.number().int().min(1).max(100).default(30) }).strict(),
   ui_runs: z.object({ ...scoped,offset: z.number().int().nonnegative().default(0),limit: z.number().int().min(1).max(100).default(20) }).strict(),

@@ -3,7 +3,7 @@ import { guide, guideSubject } from './guide.js';
 import { DefectRegistry } from './defects.js';
 import { IssueMessages } from './messages.js';
 import { consultQuestion, updateWakeSettings, wakeSettings, type ConsultAvailability } from './consult.js';
-import { automationSettings, seatProblems, updateAutomationSettings } from './automation.js';
+import { activePauses, automatedActor, automationSettings, seatProblems, updateAutomationSettings } from './automation.js';
 import type { HarnessVerificationProvider } from './harness-verification.js';
 import type { MessageList, MessageSend, MessageWait } from './message-contracts.js';
 import { IterationService, iterationIssueView, rejectLegacyIterationWrite } from './iterations.js';
@@ -82,6 +82,7 @@ export class Workflow {
     if (this.consultRun(actor) && !permitsConsultOperation(op)) throw new DomainError('ROLE_DENIED', 'Consult credentials can read scoped context and reply to their source question', 403);
     const seat = this.seatRun(actor);
     if (seat && !permitsSeatRunOperation(seat.kind, op)) throw new DomainError('ROLE_DENIED', 'This run can use only the operations of its step', 403);
+    if (actor.automation && op !== 'issue_get' && op !== 'work_dispatch') throw new DomainError('ROLE_DENIED', 'Automation can only read briefs and dispatch ready work', 403);
     return this.executeAuthorized(actor, op, input, signal);
   }
   claimReservedWork(actor: Actor, input: unknown): unknown {
@@ -138,7 +139,7 @@ export class Workflow {
     if (op === 'automation_get') {
       const settings = automationSettings(s, workspace.id);
       const verification = this.harnessVerification.matrix();
-      return { settings, seatProblems: seatProblems(s, workspace.id, settings, (harness, role) => this.harnessVerification.status(harness, role)), verification };
+      return { settings, seatProblems: seatProblems(s, workspace.id, settings, (harness, role) => this.harnessVerification.status(harness, role)), verification, pauses: activePauses(s, workspace.id) };
     }
     if (op.startsWith('ui_')) {
       requireRole(actor,'human');
@@ -352,8 +353,9 @@ export class Workflow {
       readiness.blocking, deliveryDigest, closureBlocked, submission, qaChecks, decisionRisks?.hash ?? designRisks?.hash);
     if (consult) nextActions.splice(0, nextActions.length, ...nextActions.filter(action => permitsConsultOperation(action.operation)));
     if (seat) nextActions.splice(0, nextActions.length, ...nextActions.filter(action => permitsSeatRunOperation(seat.kind, action.operation)));
+    if (actor.automation) nextActions.splice(0, nextActions.length, ...nextActions.filter(action => action.operation === 'work_dispatch'));
     const waitingOn = waitingParty(issue, design, activeRun, blockers, nextActions.length > 0);
-    if (!consult && permitsOperation(actor.role, 'defect_propose')) {
+    if (!consult && !actor.automation && permitsOperation(actor.role, 'defect_propose')) {
       nextActions.push({ operation: 'defect_propose', args: { workspaceId: workspace.id, issueId: issue.id, expectedVersion: issue.version } });
     }
     const rejection = rejectionContext(s, issue);
@@ -1066,6 +1068,18 @@ export class Workflow {
     const i = s.issue(actor, w.id, a.issueId);
     if (op === 'work_heartbeat' || op === 'work_submit' || op === 'work_check_run') this.requireExecutionBinding(actor);
     version(i, a.expectedVersion);
+    if (op === 'automation_resume') {
+      if (!automationSettings(s, w.id).enabled) throw new DomainError('AUTOMATION_OFF', 'Turn automation on first', 409);
+      if (i.state === 'DONE' || i.state === 'ABANDONED') throw new DomainError('INVALID_TRANSITION', 'This issue is closed', 409);
+      const pauses = activePauses(s, w.id).filter(pause => pause.issueId === i.id);
+      for (const pause of pauses) {
+        pause.endedAt = new Date(this.now()).toISOString();
+        pause.endedBy = actor.id;
+        s.put('automation_pause', pause, w.id);
+      }
+      const pauseIds = pauses.map(pause => pause.id);
+      return { ...this.save(actor, op, i, { pauseIds }), ended: pauseIds.length };
+    }
     if (op === 'plan_apply') return this.applyPlan(actor,i,a);
     if (op === 'scope_decide') return this.decideScope(actor,i,a);
     if (op === 'work_reconcile') {
@@ -1215,7 +1229,7 @@ export class Workflow {
       }
       if (this.dispatchAvailable && !this.dispatchAvailable(a.harness)) throw new DomainError('HARNESS_NOT_VERIFIED', 'This harness has not been verified on this computer', 409, { harness: a.harness });
       i.qaAssignee = reviewer.id; i.qaHarness = a.harness; i.checkProfileIds = [...new Set(profileIds)];
-      const run = i.state === 'QA_TEST' ? queueQa(s,i) : null;
+      const run = i.state === 'QA_TEST' ? queueQa(s, i, automatedActor(s, actor)) : null;
       return { ...this.save(actor,op,i,{ runId: run?.id }), run };
     }
     if (op === 'qa_check_run' || op === 'qa_report_submit') {
@@ -1343,7 +1357,7 @@ export class Workflow {
       if (op === 'work_dispatch') {
         if (s.list<Run>('run', w.id).some(r => r.issueId === i.id && ownsIssueExecution(r))) throw new DomainError('RUN_EXISTS', 'A live or uncertain dispatch already owns this task');
         const base = this.reworkBase(i, w, a.start);
-        const run: Run = { id: randomUUID(), issueId: i.id, workspaceId: w.id, actorId: i.assignee!, harness: i.harness!,kind: 'implementation',state: 'QUEUED', version: 1, createdAt: new Date(this.now()).toISOString(), designId: a.designId, scopeRevision: a.scopeRevision, base };
+        const run: Run = { id: randomUUID(), issueId: i.id, workspaceId: w.id, actorId: i.assignee!, harness: i.harness!,kind: 'implementation',state: 'QUEUED', version: 1, createdAt: new Date(this.now()).toISOString(), designId: a.designId, scopeRevision: a.scopeRevision, base, ...(automatedActor(s, actor) ? { automation: true as const } : {}) };
         s.put('run', run, w.id); this.save(actor, op, i, { runId: run.id, base });
         return { run, issue: this.display(i) };
       }
@@ -1408,7 +1422,7 @@ export class Workflow {
       const review = { id: randomUUID(), issueId: i.id, workspaceId: w.id, actorId: actor.id, sessionId: actor.sessionId, candidateId: i.candidate.id, snapshotId: i.candidate.snapshotId, stage: i.stage ?? 'QA', verdict: a.verdict, reason: a.reason, at: new Date(this.now()).toISOString() };
       s.put('review', review, w.id);
       if (a.verdict === 'FAIL') { i.state = 'LEAD_REJECTED'; i.stage = null; }
-      else if (i.stage === 'PRE_QA') { i.initialReview = review.id; i.state = 'QA_TEST'; i.stage = null; const run = queueQa(s,i); if (run) s.event(w.id,actor,'qa_dispatched',run.id,{ candidateId: i.candidate.id }); }
+      else if (i.stage === 'PRE_QA') { i.initialReview = review.id; i.state = 'QA_TEST'; i.stage = null; const run = queueQa(s, i, automatedActor(s, actor)); if (run) s.event(w.id,actor,'qa_dispatched',run.id,{ candidateId: i.candidate.id }); }
       else { i.finalReview = review.id; i.state = 'USER_ACCEPTANCE'; i.stage = null; }
       return this.save(actor, op, i, { reviewId: review.id, verdict: review.verdict, reason: review.reason });
     }

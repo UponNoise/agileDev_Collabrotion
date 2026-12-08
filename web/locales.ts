@@ -827,6 +827,8 @@ export const sentencePairs: [string, string][] = [
   ['Not recorded', '未记录'],
   ["Join request","加入申请"],
   ['Check command', '检查命令'],
+  ['Automation paused', '自动化已暂停'],
+  ['See why automation stopped', '查看自动化停下的原因'],
   ['Command', '命令'],
   ['Timeout', '超时'],
   ['Approve only a command you recognize. Once approved, QA and workers can ask the service to run it.', '只批准你认得的命令。批准后，QA 和 worker 可以让服务运行它。'],

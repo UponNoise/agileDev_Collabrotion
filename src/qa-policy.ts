@@ -43,7 +43,7 @@ export function validateIntegration(store: Store, issue: Issue) {
   if (current && (!issue.candidate?.integration || issue.candidate.integration.hash !== current.hash || issue.candidate.integration.planScopeHash !== current.planScopeHash || hash(canonical({ planScopeHash: issue.candidate.integration.planScopeHash,children: issue.candidate.integration.children,...(issue.candidate.integration.excluded ? { excluded: issue.candidate.integration.excluded } : {}) })) !== current.hash)) throw new DomainError('INTEGRATION_STALE','Integration must reference the current accepted child manifest and ready plan');
   return current;
 }
-export function queueQa(store: Store, issue: Issue) {
+export function queueQa(store: Store, issue: Issue, automated = false) {
   if (!issue.qaAssignee || !issue.qaHarness || !issue.checkProfileIds?.length || isDisabled(store, issue.qaAssignee)) return null;
   const snapshot = candidateSnapshot(store,issue);
   validateIntegration(store,issue);
@@ -54,7 +54,7 @@ export function queueQa(store: Store, issue: Issue) {
     if (!profileApproved(profile)) throw new DomainError('PROFILE_NOT_APPROVED','Use an approved check command',409,{ profileId });
   }
   prepareAcceptance(store,store.get<Workspace>('workspace',issue.workspaceId),issue,issue.candidate!.designId);
-  const run: Run = { id: randomUUID(), issueId: issue.id, workspaceId: issue.workspaceId, actorId: issue.qaAssignee, harness: issue.qaHarness, kind: 'qa', candidateId: issue.candidate!.id, snapshotId: snapshot.id, state: 'QUEUED', version: 1, createdAt: new Date().toISOString(), designId: issue.candidate!.designId, scopeRevision: issue.scopeRevision, checkProfileIds: [...issue.checkProfileIds] };
+  const run: Run = { id: randomUUID(), issueId: issue.id, workspaceId: issue.workspaceId, actorId: issue.qaAssignee, harness: issue.qaHarness, kind: 'qa', candidateId: issue.candidate!.id, snapshotId: snapshot.id, state: 'QUEUED', version: 1, createdAt: new Date().toISOString(), designId: issue.candidate!.designId, scopeRevision: issue.scopeRevision, checkProfileIds: [...issue.checkProfileIds], ...(automated ? { automation: true as const } : {}) };
   store.put('run',run,issue.workspaceId); return run;
 }
 export function qaChecksPending(checks: Pick<CheckRun, 'state'>[]) {

@@ -302,6 +302,7 @@ const kindKeys: Record<InboxKind, string> = {
   AGENT_QUESTION: 'Agent question',
   JOIN_REQUEST: 'Join request',
   RUNNER_PROPOSAL: 'Check command',
+  AUTOMATION_PAUSED: 'Automation paused',
   GRANT_REQUEST: 'Authorization request'
 };
 

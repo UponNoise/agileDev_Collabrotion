@@ -62,7 +62,7 @@ export class IssueMessages {
         }
         throw new DomainError('MESSAGE_RECIPIENT_UNAVAILABLE', `The ${input.role} seat's agent cannot receive messages on this issue`, undefined, { seat: input.role });
       }
-      const candidates = this.store.list<Actor>('actor').filter(actor => actor.role === input.role && !actor.runId &&
+      const candidates = this.store.list<Actor>('actor').filter(actor => actor.role === input.role && !actor.automation && !actor.runId &&
         !actor.principalId && !actor.disabledAt && actor.workspaceIds.includes(issue.workspaceId));
       if (candidates.length > 1) throw new DomainError('MESSAGE_RECIPIENT_AMBIGUOUS', `Several agents hold this role and the workspace has no ${input.role} seat; name the actor`, undefined, { role: input.role });
       id = candidates[0]?.id;

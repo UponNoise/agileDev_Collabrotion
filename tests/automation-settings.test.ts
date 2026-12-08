@@ -50,7 +50,7 @@ test('automation settings default to off with no seats and the provider matrix',
   const f = fixture(t);
   const expected = {
     settings: { workspaceId, enabled: false, seats: emptySeats, limits, version: 0 },
-    seatProblems: emptyProblems, verification: f.provider.matrix(),
+    seatProblems: emptyProblems, verification: f.provider.matrix(), pauses: [],
   };
   assert.deepEqual(f.read(), expected);
   assert.equal(expected.verification.length, 20);

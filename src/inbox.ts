@@ -1,4 +1,4 @@
-import { Actor, Design, DomainError, InboxKind, Issue, Run, Workspace, inboxKinds, type AcknowledgedMinor, type AgentRole, type JoinHarness } from './contracts.js';
+import { Actor, Design, DomainError, InboxKind, Issue, Run, Workspace, inboxKinds, type AcknowledgedMinor, type AgentRole, type AutomationPause, type JoinHarness } from './contracts.js';
 import type { GrantRequest } from './contracts.js';
 import { grantRequestStatus } from './grant-requests.js';
 import { scopeState, taskScopeHash } from './scope.js';
@@ -9,6 +9,7 @@ import { briefText } from './issue-brief.js';
 
 import { pendingJoinRequests } from './join.js';
 import { listCheckProfiles } from './acceptance.js';
+import { activePauses, automationSettings } from './automation.js';
 
 export { inboxKinds } from './contracts.js';
 export type { InboxKind } from './contracts.js';
@@ -29,12 +30,13 @@ export interface InboxPolicy {
 }
 export interface InboxEntry {
   id: string; kind: InboxKind; workspaceId: string; workspaceName: string; issueId: string; key: string; title: string; url: string;
-  target: { issueVersion: number; revisionHash: string | null; designId?: string; designHash?: string; candidateId?: string | null; digest?: string | null; runId?: string; runVersion?: number; fence?: number; parentId?: string; parentVersion?: number; decisionId?: string | null; messageId?: string; defectId?: string; defectVersion?: number; requestId?: string; requestVersion?: number };
+  target: { issueVersion: number; revisionHash: string | null; designId?: string; designHash?: string; candidateId?: string | null; digest?: string | null; runId?: string; runVersion?: number; fence?: number; parentId?: string; parentVersion?: number; decisionId?: string | null; messageId?: string; defectId?: string; defectVersion?: number; requestId?: string; requestVersion?: number; pauseId?: string };
   join?: { requestId: string; name: string; role: AgentRole; harness: JoinHarness; entry: boolean; requestedAt: string; expiresAt: string; existing: Pick<Actor, 'id' | 'name' | 'role'>[] };
   runner?: { profileId: string; name: string; command: string; args: string[]; timeoutMs: number; reason: string; proposerId: string; proposerName: string; proposedAt: string };
   grantRequest?: { requestId: string; action: 'abandon'; requesterId: string; requesterName: string; requesterRole: AgentRole; reason: string; requestedAt: string; expiresAt: string };
   question?: { body: string; senderId: string; senderName: string };
   defect?: { key: string; proposedSeverity: DefectSeverity; reporterId: string | null; reporterName: string | null; summary: string; confirmable: boolean };
+  automation?: { reason: AutomationPause['reason']; detail: Record<string, unknown> };
   pendingBy: ActorIdentity | null;
   abandonment?: { by: ActorIdentity; at: string; reason: string; granted: boolean } | null;
   blocking: boolean; status: 'WAITING' | 'BLOCKED' | 'READY_TO_COMPLETE'; blockers: string[]; nextAction: string;
@@ -225,7 +227,7 @@ function collect(store: Store, workspace: Workspace, policy: InboxPolicy, now: n
   const append = (issue: Issue | null, kind: InboxKind, target: InboxEntry['target'], epoch: Epoch | null, blocking: boolean, nextAction: string, blockers: string[] = [], status: InboxEntry['status'] = 'WAITING') => {
     const since = epoch?.at ?? null; const clockSkew = since !== null && Date.parse(since) > now;
     const title = issue?.parentId ? `${store.get<Issue>('issue', issue.parentId).title}——${issue.title}` : issue?.title ?? '';
-    const entry: InboxEntry = { id: hash(canonical({ workspaceId: workspace.id, issueId: issue?.id ?? '', kind, identity: target.requestId ?? target.runId ?? target.messageId ?? target.defectId ?? target.revisionHash ?? null, pendingSequence: epoch?.sequence ?? null })), kind, workspaceId: workspace.id, workspaceName: workspace.name, issueId: issue?.id ?? '', key: issue?.key ?? '', title, url: issue ? `/w/${workspace.id}/issues/${issue.id}` : `/?workspace=${encodeURIComponent(workspace.id)}&view=decisions`, target, blocking, status, blockers: [...new Set(blockers)], nextAction, pendingSince: since, pendingSequence: epoch?.sequence ?? null, pendingBy: issue ? actorIdentity(store, epoch?.actorId) : null, ageMs: since === null ? null : Math.max(0, now - Date.parse(since)), ageProvenance: since === null ? 'UNAVAILABLE' : 'AUDIT_EVENT', clockSkew };
+    const entry: InboxEntry = { id: hash(canonical({ workspaceId: workspace.id, issueId: issue?.id ?? '', kind, identity: target.requestId ?? target.runId ?? target.messageId ?? target.defectId ?? target.pauseId ?? target.revisionHash ?? null, pendingSequence: epoch?.sequence ?? null })), kind, workspaceId: workspace.id, workspaceName: workspace.name, issueId: issue?.id ?? '', key: issue?.key ?? '', title, url: issue ? `/w/${workspace.id}/issues/${issue.id}` : `/?workspace=${encodeURIComponent(workspace.id)}&view=decisions`, target, blocking, status, blockers: [...new Set(blockers)], nextAction, pendingSince: since, pendingSequence: epoch?.sequence ?? null, pendingBy: issue ? actorIdentity(store, epoch?.actorId) : null, ageMs: since === null ? null : Math.max(0, now - Date.parse(since)), ageProvenance: since === null ? 'UNAVAILABLE' : 'AUDIT_EVENT', clockSkew };
     entries.push(entry);
     return entry;
   };
@@ -263,10 +265,21 @@ function collect(store: Store, workspace: Workspace, policy: InboxPolicy, now: n
   }
   const byId = new Map(issues.map(issue => [issue.id, issue]));
   if (includeOwnerItems) {
+    if (automationSettings(store, workspace.id).enabled) {
+      for (const pause of activePauses(store, workspace.id)) {
+        const issue = pause.issueId ? byId.get(pause.issueId) : null;
+        if (pause.issueId && !issue) continue;
+        const audit = history().for(pause.issueId ?? workspace.id).find(event =>
+          event.operation === 'automation_paused' && event.data?.pauseId === pause.id);
+        const entry = append(issue ?? null, 'AUTOMATION_PAUSED', { issueVersion: issue?.version ?? 0, revisionHash: null, pauseId: pause.id },
+          history().epoch(audit), true, issue ? 'automation_resume' : 'automation_update', [pause.reason]);
+        entry.automation = { reason: pause.reason, detail: pause.detail };
+      }
+    }
     for (const request of pendingJoinRequests(store, workspace.id, now)) {
       const audit = history().for(request.id).find(event => event.operation === 'agent_join_requested');
       const entry = append(null, 'JOIN_REQUEST', { issueVersion: 0, revisionHash: null, requestId: request.id, requestVersion: request.version }, history().epoch(audit), false, 'join_request_decide');
-      const existing = store.list<Actor>('actor').filter(actor => actor.role !== 'human' && !actor.principalId && !actor.runId && !actor.disabledAt &&
+      const existing = store.list<Actor>('actor').filter(actor => actor.role !== 'human' && !actor.principalId && !actor.runId && !actor.disabledAt && !actor.automation &&
         actor.workspaceIds.includes(workspace.id) && (actor.role === request.role || actor.name.toLowerCase() === request.name.toLowerCase()))
         .slice(0, 5).map(({ id, name, role }) => ({ id, name, role }));
       entry.title = request.name;

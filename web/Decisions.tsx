@@ -105,7 +105,8 @@ export const kindIcon: Record<InboxKind, UiIconName> = {
   AGENT_QUESTION: 'chat',
   JOIN_REQUEST: 'agent',
   RUNNER_PROPOSAL: 'test',
-  GRANT_REQUEST: 'archive'
+  GRANT_REQUEST: 'archive',
+  AUTOMATION_PAUSED: 'alert'
 };
 
 export interface DecisionTarget {

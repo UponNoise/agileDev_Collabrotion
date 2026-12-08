@@ -608,6 +608,8 @@ export function decisionActionVerb(kind: InboxKind, status?: InboxEntry['status'
       return 'Review the check command';
     case 'GRANT_REQUEST':
       return 'Review the request';
+    case 'AUTOMATION_PAUSED':
+      return 'See why automation stopped';
   }
 }
 
