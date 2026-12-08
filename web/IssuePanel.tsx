@@ -15,6 +15,7 @@ import type { AppRoute, WorkMode } from './routes';
 import { wakeReasonSentence } from './sentences';
 import {
   activeRunForIssue,
+  ownsIssueRun,
   actorInitials,
   enrichHistoryEvents,
   historyAuditRow,
@@ -450,7 +451,7 @@ export function IssuePanel({
     () =>
       packet.runs.find(
         (run) =>
-          run.kind !== 'consult' &&
+          ownsIssueRun(run) &&
           ['QUEUED', 'STARTING', 'RUNNING', 'STOPPING', 'UNCERTAIN'].includes(run.state)
       ) ?? activeRunForIssue(workspace.activeRuns, issue.id),
     [packet.runs, workspace.activeRuns, issue.id]

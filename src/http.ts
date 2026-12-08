@@ -121,9 +121,10 @@ export function createServer(
   app.get('/api/session', request => {
     const actor = request.actor;
     const consult = workflow.consultRun(actor);
-    const run = consult ?? (actor.runId ? store.get<Run>('run', actor.runId) : undefined);
+    const seat = workflow.seatRun(actor);
+    const run = consult ?? seat ?? (actor.runId ? store.get<Run>('run', actor.runId) : undefined);
     return { actor,
-      ...(consult ? { profile: 'consult' } : {}),
+      ...(consult ? { profile: 'consult' } : seat ? { profile: `${seat.kind}-run` } : {}),
       ...(actor.role !== 'human' ? { playbook: playbook(guideSubject(actor, run)) } : {}),
       ...(request.browserSession ? { csrf: sessions.csrf(request.browserSession) } : {}) };
   });

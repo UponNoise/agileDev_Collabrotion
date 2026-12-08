@@ -70,8 +70,10 @@ export function workspaceAttentionCount(id: string, inbox: InboxData | null): nu
     inbox?.entries.filter(entry => entry.workspaceId === id && isNeedsYou(entry)).length ?? 0;
 }
 
+export function ownsIssueRun(run: Pick<Run, 'kind'>) { return run.kind !== 'consult' && run.kind !== 'lead' && run.kind !== 'pm'; }
+
 export function activeRunForIssue(runs: readonly ActiveRunLike[], issueId: string): ActiveRunLike | null {
-  return runs.find((run) => run.issueId === issueId && run.kind !== 'consult') ?? null;
+  return runs.find((run) => run.issueId === issueId && ownsIssueRun(run)) ?? null;
 }
 
 export function requirementProgress(
@@ -193,7 +195,7 @@ export function issueStatusForPacket(
   const liveRun =
     packet.runs.find(
       (run) =>
-        run.kind !== 'consult' &&
+        ownsIssueRun(run) &&
         ['QUEUED', 'STARTING', 'RUNNING', 'STOPPING', 'UNCERTAIN'].includes(run.state)
     ) ?? activeRunForIssue(workspace.activeRuns, issue.id);
   const mine = entries.filter((entry) => entry.issueId === issue.id);
@@ -511,7 +513,7 @@ export function issueActionsForPacket(
   const isTask = Boolean(issue.parentId);
   const terminal = isTerminal(issue);
   const live = [...workspace.activeRuns, ...packet.runs]
-    .filter(run => run.kind !== 'consult' && ['QUEUED', 'STARTING', 'RUNNING', 'STOPPING', 'UNCERTAIN'].includes(run.state));
+    .filter(run => ownsIssueRun(run) && ['QUEUED', 'STARTING', 'RUNNING', 'STOPPING', 'UNCERTAIN'].includes(run.state));
   const runs = [...new Map(live.map(run => [run.id, run])).values()];
   const children = isTask ? [] : workspace.issues.filter(child => child.parentId === issue.id);
   const childIds = new Set(children.map(child => child.id));

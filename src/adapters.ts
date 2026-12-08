@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
-import { Harness, DomainError, type RunModelSettings, type RunModelValue } from './contracts.js';
+import { Harness, DomainError, type RunModelSettings, type RunModelValue, type SeatRunStart } from './contracts.js';
 import { HarnessEntry, discoverHarnesses, harnessEnvironment } from './harness.js';
 import { consultLauncherIdentity, matchesConsultVerification, type ConsultVerification } from './consult-verification.js';
 import { dispatchOpen, matchesDispatchVerification, type DispatchVerification } from './dispatch-verification.js';
@@ -15,7 +15,9 @@ import { collectDshMcpRows } from './mcp-isolation.js';
 export interface AdapterResult { outcome: 'succeeded' | 'failed' | 'cancelled' | 'uncertain'; errorCode?: string; summary?: string }
 export interface AdapterContext {
   harness: Harness; cwd: string; directory: string; prompt: string; endpoint: string; token: string; bridgeScript: string;
-  kind?: 'qa' | 'consult';
+  kind?: 'qa' | 'consult' | 'lead' | 'pm';
+  tools?: 'read' | 'none';
+  seat?: Pick<SeatRunStart, 'model' | 'effort'>;
   checkBeforeSpawn?(): void;
   onModelSettings?(settings: RunModelSettings): void;
   onPid(pid: number): void; onProvider(id: string): void; onOutput(text: string): void;
@@ -28,6 +30,10 @@ export interface ExecutionAdapter {
 }
 const settingPattern = /^[A-Za-z0-9_@][A-Za-z0-9_.:/@+\[\]-]{0,159}$/;
 interface DshRoute { provider: string; model: string; reasoningEffort?: string }
+
+function readOnly(kind: AdapterContext['kind']) {
+  return kind === 'consult' || kind === 'lead' || kind === 'pm';
+}
 
 function ownerSetting(name: string) {
   const value = process.env[name];
@@ -56,6 +62,7 @@ function selectedSetting(override?: string, fallback?: string, source: 'managed-
     source: override !== undefined ? 'launch' : fallback !== undefined ? source : 'harness-default',
   };
 }
+function seatSetting(value: string): RunModelValue { return { value, source: 'seat' }; }
 export function decodeNativeEvent(harness: Harness, event: any) {
   if (harness === 'codex') {
     if (event.type === 'thread.started') return { sessionId: event.thread_id as string };
@@ -118,11 +125,11 @@ function processSession(entry: HarnessEntry, args: string[], context: AdapterCon
     if (!event || typeof event !== 'object') return;
     const decoded = decodeNativeEvent(entry.id, event);
     if (decoded.sessionId && typeof decoded.sessionId === 'string') {
-      if (context.kind === 'consult' && sessionId && sessionId !== decoded.sessionId) { malformed = true; return; }
+      if (readOnly(context.kind) && sessionId && sessionId !== decoded.sessionId) { malformed = true; return; }
       sessionId = decoded.sessionId;
       context.onProvider(sessionId);
     }
-    if (decoded.model && decoded.sessionId && decoded.model !== context.token) context.onModelSettings?.({ model: { value: decoded.model, source: 'harness' } });
+    if (decoded.model && decoded.sessionId && decoded.model !== context.token && context.seat?.model == null) context.onModelSettings?.({ model: { value: decoded.model, source: 'harness' } });
     if (decoded.terminal) terminal = decoded.terminal;
     if (decoded.text) { summary = redact(decoded.text).slice(-16000); context.onOutput(summary); }
     listener?.(event);
@@ -174,23 +181,33 @@ export function ownerDshPatchArgs() {
   throw new DomainError('INVALID_DSH_PATCH', 'AGILEDEV_DSH_PATCH must name an accessible absolute patch file');
 }
 function dshSettings(c: AdapterContext) {
-  const ownerProvider = ownerSetting('AGILEDEV_DSH_PROVIDER');
-  const ownerModel = ownerSetting('AGILEDEV_DSH_MODEL');
-  const ownerEffort = ownerSetting('AGILEDEV_DSH_REASONING_EFFORT');
+  const seatModel = c.seat?.model?.split('/');
+  if (seatModel && (seatModel.length !== 2 || !seatModel[0] || !seatModel[1])) {
+    throw new DomainError('INVALID_MODEL_SETTING', 'The DSH seat model must be <provider>/<model>');
+  }
+  const ownerProvider = seatModel ? undefined : ownerSetting('AGILEDEV_DSH_PROVIDER');
+  const ownerModel = seatModel ? undefined : ownerSetting('AGILEDEV_DSH_MODEL');
+  const ownerEffort = c.seat?.effort == null ? ownerSetting('AGILEDEV_DSH_REASONING_EFFORT') : undefined;
   const extras = ownerDshPatchArgs();
   if (!!ownerProvider !== !!ownerModel) throw new DomainError('PROVIDER_CONFIGURATION_REQUIRED', 'Set AGILEDEV_DSH_PROVIDER and AGILEDEV_DSH_MODEL together');
-  const provider = ownerProvider ?? 'deepseek-official';
-  const model = ownerModel ?? 'deepseek-flash';
+  const provider = seatModel?.[0] ?? ownerProvider ?? 'deepseek-official';
+  const model = seatModel?.[1] ?? ownerModel ?? 'deepseek-flash';
   const gemini = provider === 'google' && model === 'gemini-4-hydrogen';
   const deepseek = provider === 'deepseek-official' && model === 'deepseek-flash';
   if (gemini && !extras.length) throw new DomainError('DSH_PATCH_REQUIRED', 'Set AGILEDEV_DSH_PATCH to the Google provider overlay for Gemini Hydrogen');
-  const effort = selectedSetting(ownerEffort, gemini ? 'high' : deepseek ? 'max' : undefined);
+  const effort = c.seat?.effort == null
+    ? selectedSetting(ownerEffort, gemini ? 'high' : deepseek ? 'max' : undefined)
+    : seatSetting(c.seat.effort);
   const allowedEfforts = gemini ? ['low', 'medium', 'high'] : deepseek ? ['off', 'low', 'high', 'max'] : undefined;
   if (allowedEfforts && effort.value && !allowedEfforts.includes(effort.value)) {
     throw new DomainError('INVALID_MODEL_SETTING', `AGILEDEV_DSH_REASONING_EFFORT for the selected model must be one of ${allowedEfforts.join(', ')}`);
   }
   const route = { provider, model, reasoningEffort: effort.value ?? undefined };
-  c.onModelSettings?.({ provider: selectedSetting(ownerProvider, provider), model: selectedSetting(ownerModel, model), reasoningEffort: effort });
+  c.onModelSettings?.({
+    provider: seatModel ? seatSetting(provider) : selectedSetting(ownerProvider, provider),
+    model: seatModel ? seatSetting(model) : selectedSetting(ownerModel, model),
+    reasoningEffort: effort,
+  });
   return { extras, route };
 }
 function dshPatchArgs(c: AdapterContext, profile: 'sdk' | 'headless', { extras, route }: ReturnType<typeof dshSettings>, clientRowIds: string[]) {
@@ -230,14 +247,14 @@ async function dshSdk(entry: HarnessEntry, c: AdapterContext, args: string[], ro
   return p;
 }
 function agySettings(c: AdapterContext) {
-  const consult = c.kind === 'consult';
-  const envName = consult ? 'AGILEDEV_AGY_CONSULT_MODEL' : c.kind === 'qa' ? 'AGILEDEV_AGY_QA_MODEL' : 'AGILEDEV_AGY_WORKER_MODEL';
-  const fallback = consult || c.kind === 'qa' ? 'gemini-4-neon-high' : 'gemini-4-hydrogen-high';
-  const override = ownerSetting(envName);
-  const model = selectedSetting(override, fallback);
+  const readonly = readOnly(c.kind);
+  const envName = readonly ? 'AGILEDEV_AGY_CONSULT_MODEL' : c.kind === 'qa' ? 'AGILEDEV_AGY_QA_MODEL' : 'AGILEDEV_AGY_WORKER_MODEL';
+  const fallback = readonly || c.kind === 'qa' ? 'gemini-4-neon-high' : 'gemini-4-hydrogen-high';
+  const model = c.seat?.model == null ? selectedSetting(ownerSetting(envName), fallback) : seatSetting(c.seat.model);
   const slug = model.value!;
   const effort = slug.match(/-(low|medium|high|xhigh|max)$/);
-  const reasoningEffort: RunModelValue = effort ? { value: effort[1]!, source: model.source } : { value: null, source: 'harness-default' };
+  const reasoningEffort: RunModelValue = c.seat?.effort != null ? seatSetting(c.seat.effort)
+    : effort ? { value: effort[1]!, source: model.source } : { value: null, source: 'harness-default' };
   return { slug, model, reasoningEffort };
 }
 export class NativeAdapter implements ExecutionAdapter {
@@ -278,9 +295,13 @@ export class NativeAdapter implements ExecutionAdapter {
   }
   async start(c: AdapterContext): Promise<RunningSession> {
     const consult = c.kind === 'consult';
+    const readonly = readOnly(c.kind);
     const entry = this.entries().find(e => e.id === c.harness);
     if (!entry) throw new DomainError('HARNESS_UNAVAILABLE', 'Selected harness executable was not found');
-    if (c.harness === 'agy') {
+    if (c.seat?.effort === 'off' && c.harness !== 'dsh') {
+      throw new DomainError('INVALID_MODEL_SETTING', 'This harness has no off reasoning effort');
+    }
+    if (c.harness === 'agy' && c.kind !== 'lead' && c.kind !== 'pm') {
       const verified = this.dispatchStale.has('agy') ? undefined : this.dispatchVerification.get('agy');
       if (!verified || !dispatchOpen(verified)) {
         throw new DomainError('HARNESS_NOT_VERIFIED', 'Antigravity has not been verified on this computer; the owner runs verify-agy first');
@@ -330,7 +351,7 @@ export class NativeAdapter implements ExecutionAdapter {
       const normalizedHome = home.replaceAll('\\', '/').replace(/^[A-Za-z]:/, '');
       const allow = ['mcp(agiledev/*)', `read_file(${normalizedHome}/.gemini/antigravity-cli/mcp)`];
       const settingsPath = join(c.directory, 'agy-settings.json');
-      writeFileSync(settingsPath, JSON.stringify(consult ? {
+      writeFileSync(settingsPath, JSON.stringify(readonly ? {
         agentMode: '',
         toolPermission: 'request-review',
         allowNonWorkspaceAccess: false,
@@ -346,7 +367,8 @@ export class NativeAdapter implements ExecutionAdapter {
       const agyArgs = [
         '--input-format', 'stream-json', '--output-format', 'stream-json',
         '--model', settings.slug, '--settings', settingsPath, '--disable-slash-commands',
-        ...(consult ? [] : ['--mode', 'accept-edits', '--sandbox']),
+        ...(c.seat?.effort == null ? [] : ['--effort', c.seat.effort]),
+        ...(readonly ? [] : ['--mode', 'accept-edits', '--sandbox']),
       ];
       const agyEntry: HarnessEntry = { ...entry, env: { ...entry.env, USERPROFILE: home, HOME: home } };
       const p = processSession(agyEntry, agyArgs, c);
@@ -390,7 +412,7 @@ export class NativeAdapter implements ExecutionAdapter {
     let args: string[];
     if (c.harness === 'dsh') {
       const settings = dshSettings(c);
-      if (!consult) {
+      if (!readonly) {
         const check = await this.runDirectoryCheck(c.cwd);
         if (check.state === 'MISSING') {
           const { missing } = check;
@@ -399,7 +421,7 @@ export class NativeAdapter implements ExecutionAdapter {
           throw new DomainError('DSH_DIRECTORY_RIGHTS_REQUIRED', message, 409, { directory: c.cwd, missing });
         }
       }
-      const profile = consult ? 'headless' : 'sdk';
+      const profile = readonly ? 'headless' : 'sdk';
       const isolation = await collectDshMcpRows(entry, profile, settings.extras, c.cwd);
       if ('reason' in isolation) {
         const message = `Could not keep your other MCP servers out of this DSH run (${isolation.reason}). The run was not started.`;
@@ -407,27 +429,31 @@ export class NativeAdapter implements ExecutionAdapter {
       }
       if (consult) c.checkBeforeSpawn?.();
       const patchArgs = dshPatchArgs(c, profile, settings, isolation.clientRowIds);
-      if (!consult) return dshSdk(entry, c, patchArgs, settings.route);
+      if (!readonly) return dshSdk(entry, c, patchArgs, settings.route);
       args = [...patchArgs, '--permission-mode', 'read-only', '--approval-policy', 'never', '--json', '-'];
     } else if (c.harness === 'codex') {
       const windowsSandbox = process.platform === 'win32' ? ['-c', 'windows.sandbox="elevated"'] : [];
-      args = ['exec', '--json', '--ignore-user-config', ...windowsSandbox, '--sandbox', consult ? 'read-only' : 'workspace-write', '--cd', c.cwd, '--skip-git-repo-check', '-c', `mcp_servers.agiledev.command=${JSON.stringify(process.execPath)}`, '-c', `mcp_servers.agiledev.args=${JSON.stringify([c.bridgeScript, 'mcp'])}`, '-c', 'mcp_servers.agiledev.env_vars=["AGILEDEV_TOKEN","AGILEDEV_ENDPOINT"]', '-c', 'mcp_servers.agiledev.required=true', '-c', 'mcp_servers.agiledev.default_tools_approval_mode="approve"'];
-      const override = ownerSetting('AGILEDEV_CODEX_MODEL');
-      const model = selectedSetting(override, override ? undefined : cachedCodexSol(entry), 'codex-cache');
-      const effort = selectedSetting(ownerSetting('AGILEDEV_CODEX_REASONING_EFFORT'), model.value ? 'high' : undefined);
+      args = ['exec', '--json', '--ignore-user-config', ...windowsSandbox, '--sandbox', readonly ? 'read-only' : 'workspace-write', '--cd', c.cwd, '--skip-git-repo-check', '-c', `mcp_servers.agiledev.command=${JSON.stringify(process.execPath)}`, '-c', `mcp_servers.agiledev.args=${JSON.stringify([c.bridgeScript, 'mcp'])}`, '-c', 'mcp_servers.agiledev.env_vars=["AGILEDEV_TOKEN","AGILEDEV_ENDPOINT"]', '-c', 'mcp_servers.agiledev.required=true', '-c', 'mcp_servers.agiledev.default_tools_approval_mode="approve"'];
+      const override = c.seat?.model == null ? ownerSetting('AGILEDEV_CODEX_MODEL') : undefined;
+      const model = c.seat?.model == null ? selectedSetting(override, override ? undefined : cachedCodexSol(entry), 'codex-cache') : seatSetting(c.seat.model);
+      const effort = c.seat?.effort == null
+        ? selectedSetting(ownerSetting('AGILEDEV_CODEX_REASONING_EFFORT'), model.value ? 'high' : undefined)
+        : seatSetting(c.seat.effort);
       if (model.value) args.push('-c', `model=${JSON.stringify(model.value)}`);
       if (effort.value) args.push('-c', `model_reasoning_effort=${JSON.stringify(effort.value)}`);
       c.onModelSettings?.({ model, reasoningEffort: effort });
-      if (consult) args.push('-c', 'approval_policy="never"');
+      if (readonly) args.push('-c', 'approval_policy="never"');
       args.push('-');
     } else {
       const config = join(c.directory, 'mcp.json');
       writeFileSync(config, JSON.stringify({ mcpServers: { agiledev: { type: 'stdio', command: process.execPath, args: [c.bridgeScript, 'mcp'], env: { AGILEDEV_ENDPOINT: c.endpoint, AGILEDEV_TOKEN: '${AGILEDEV_TOKEN}' } } } }), { mode: 0o600 });
-      args = ['--print', '--verbose', '--output-format', 'stream-json', '--permission-mode', consult ? 'dontAsk' : 'acceptEdits', '--permission-prompts', 'none', '--strict-mcp-config', '--mcp-config', config, '--session-id', randomUUID(), '--allowedTools', 'mcp__agiledev__*'];
-      const model = selectedSetting(ownerSetting('AGILEDEV_CLAUDE_MODEL'));
+      args = ['--print', '--verbose', '--output-format', 'stream-json', '--permission-mode', readonly ? 'dontAsk' : 'acceptEdits', '--permission-prompts', 'none', '--strict-mcp-config', '--mcp-config', config, '--session-id', randomUUID(), '--allowedTools', 'mcp__agiledev__*'];
+      const model = c.seat?.model == null ? selectedSetting(ownerSetting('AGILEDEV_CLAUDE_MODEL')) : seatSetting(c.seat.model);
+      const effort = c.seat?.effort == null ? selectedSetting() : seatSetting(c.seat.effort);
       if (model.value) args.push('--model', model.value);
-      c.onModelSettings?.({ model, reasoningEffort: selectedSetting() });
-      if (consult) args.push('--tools', '', '--disable-slash-commands');
+      if (effort.value) args.push('--effort', effort.value);
+      c.onModelSettings?.({ model, reasoningEffort: effort });
+      if (readonly) args.push('--tools', !consult && c.tools === 'read' ? 'Read,Grep,Glob' : '', '--disable-slash-commands');
     }
     const p = processSession(entry, args, c); p.child.stdin.end(c.prompt);
     return p;

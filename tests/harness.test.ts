@@ -163,7 +163,7 @@ test('DSH SDK defaults to DeepSeek Flash and supports the selected Gemini route 
   }
 });
 
-test('fresh consult adapters preserve capability gates and parse all three native transports', { timeout: 10000 }, async () => {
+test('fresh consult and seat adapters launch read-only sessions on Codex, Claude Code and DSH', { timeout: 10000 }, async () => {
   const root = mkdtempSync(join(tmpdir(), 'agiledev-consult-adapter-'));
   const ownerPatch = join(root, 'owner.yml');
   const previousEnv = process.env;
@@ -233,6 +233,44 @@ test('fresh consult adapters preserve capability gates and parse all three nativ
         assert.deepEqual(settings, { provider: { value: 'fixture-route', source: 'launch' }, model: { value: 'fixture-dsh', source: 'launch' }, reasoningEffort: { value: 'medium', source: 'launch' } });
         const mismatch = await tested.start({ ...context, prompt: 'mismatch' });
         assert.equal((await mismatch.result).outcome, 'failed');
+      }
+      for (const [kind, tools] of [['lead', 'read'], ['lead', 'none'], ['pm', 'none']] as const) {
+        const model = harness === 'dsh' ? 'seat-provider/seat-model' : 'seat-model';
+        const seatContext = { ...context, kind, tools, seat: { model, effort: 'low' as const } };
+        settings = {};
+        assert.equal((await (await unverified.start(seatContext)).result).outcome, 'succeeded');
+        const { args } = JSON.parse(readFileSync(join(root, 'fixture-invocation.json'), 'utf8')) as { args: string[] };
+        const valueOf = (flag: string) => args[args.indexOf(flag) + 1];
+        assert.deepEqual(settings.model, { value: 'seat-model', source: 'seat' });
+        assert.deepEqual(settings.reasoningEffort, { value: 'low', source: 'seat' });
+        if (harness === 'codex') {
+          assert.equal(valueOf('--sandbox'), 'read-only');
+          assert.ok(args.includes('approval_policy="never"'));
+          assert.ok(args.includes('model="seat-model"'));
+          assert.ok(args.includes('model_reasoning_effort="low"'));
+        } else if (harness === 'claude-code') {
+          assert.equal(valueOf('--permission-mode'), 'dontAsk');
+          assert.equal(valueOf('--tools'), tools === 'read' ? 'Read,Grep,Glob' : '');
+          assert.equal(valueOf('--allowedTools'), 'mcp__agiledev__*');
+          assert.ok(args.includes('--disable-slash-commands'));
+          assert.equal(valueOf('--model'), 'seat-model');
+          assert.equal(valueOf('--effort'), 'low');
+        } else {
+          assert.equal(valueOf('--profile'), 'headless');
+          assert.equal(valueOf('--permission-mode'), 'read-only');
+          assert.equal(valueOf('--approval-policy'), 'never');
+          assert.deepEqual(args.slice(-2), ['--json', '-']);
+          const patch = readFileSync(args[args.lastIndexOf('--patch') + 1]!, 'utf8');
+          assert.match(patch, /provider: "seat-provider"/);
+          assert.match(patch, /model: "seat-model"/);
+          assert.match(patch, /reasoningEffort: "low"/);
+          assert.deepEqual(settings.provider, { value: 'seat-provider', source: 'seat' });
+        }
+      }
+      if (harness === 'dsh') {
+        await assert.rejects(unverified.start({ ...context, kind: 'pm', seat: { model: 'seat-model', effort: null } }), { code: 'INVALID_MODEL_SETTING' });
+      } else {
+        await assert.rejects(unverified.start({ ...context, kind: 'lead', seat: { model: null, effort: 'off' } }), { code: 'INVALID_MODEL_SETTING' });
       }
     }
   } finally {

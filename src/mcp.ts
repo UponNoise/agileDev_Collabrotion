@@ -2,7 +2,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { DomainError, schemas, type Operation } from './contracts.js';
-import { describedInput, isReadOperation, permitsConsultOperation, toolDescription, toolsForRole } from './agent-profiles.js';
+import { describedInput, isReadOperation, permitsConsultOperation, permitsSeatRunOperation, toolDescription, toolsForRole } from './agent-profiles.js';
 import { commandFailure } from './issue-brief.js';
 import { LocalClient } from './client.js';
 
@@ -12,12 +12,14 @@ export async function connectMcp(client: LocalClient) {
   const { actor, profile, playbook: instructions } = await client.request('/api/session');
   if (actor.role === 'human') throw new DomainError('HUMAN_CREDENTIAL_DENIED', 'Enroll a scoped agent; owner credentials cannot be used by MCP', 403);
   const consult = profile === 'consult';
-  const operations = toolsForRole(actor.role).filter(operation => !consult || permitsConsultOperation(operation));
+  const seat = profile === 'lead-run' ? 'lead' : profile === 'pm-run' ? 'pm' : null;
+  const operations = toolsForRole(actor.role).filter(operation =>
+    (!consult || permitsConsultOperation(operation)) && (!seat || permitsSeatRunOperation(seat, operation)));
   const server = new Server({ name: 'agiledev', version: '0.1.0' }, { capabilities: { tools: {} }, instructions });
   let registration = Promise.resolve();
   server.oninitialized = () => {
     const clientInfo = server.getClientVersion();
-    if (clientInfo && !consult) {
+    if (clientInfo && !consult && !seat) {
       registration = client.request('/api/connection', { name: clientInfo.name, version: clientInfo.version }, undefined, connectionMetadataTimeoutMs)
         .then(() => {}, () => { process.stderr.write('Could not record MCP initialization metadata.\n'); });
     }

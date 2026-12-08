@@ -7,7 +7,7 @@ export const roles = ['human', 'lead', 'pm', 'worker', 'qa'] as const;
 export type Role = typeof roles[number];
 export const agentRoles = ['lead', 'pm', 'worker', 'qa'] as const;
 export type AgentRole = typeof agentRoles[number];
-export const guideSubjects = ['lead', 'pm', 'worker', 'qa', 'worker-run', 'qa-run', 'consult-run'] as const;
+export const guideSubjects = ['lead', 'pm', 'worker', 'qa', 'worker-run', 'qa-run', 'consult-run', 'lead-run', 'pm-run'] as const;
 export type GuideSubject = typeof guideSubjects[number];
 export const guideTopics = ['playbook', 'overview', 'connect', 'start', 'brief', 'loop', 'messages', 'versions', 'evidence', 'never', 'refusals', 'troubleshooting'] as const;
 export type GuideTopic = typeof guideTopics[number];
@@ -89,7 +89,7 @@ export interface QaReport { id: string; workspaceId: string; issueId: string; ru
 export const liveRunStates = ['QUEUED', 'STARTING', 'RUNNING', 'STOPPING', 'UNCERTAIN'] as const;
 export interface RunModelValue {
   value: string | null;
-  source: 'launch' | 'profile' | 'harness' | 'codex-cache' | 'managed-default' | 'harness-default';
+  source: 'launch' | 'profile' | 'harness' | 'codex-cache' | 'managed-default' | 'harness-default' | 'seat';
 }
 export interface RunModelSettings { provider?: RunModelValue; model?: RunModelValue; reasoningEffort?: RunModelValue }
 export const runBaseReasons = ['NOT_REJECTED', 'REQUESTED', 'NO_CANDIDATE', 'NOT_SEALED', 'DESIGN_CHANGED', 'SCOPE_CHANGED', 'ARTIFACT_MODE'] as const;
@@ -106,12 +106,20 @@ interface RunFields {
   messageIds?: string[];
   lastHeartbeatAt?: string; summary?: string; errorCode?: string; stopReason?: string;
 }
+export interface SeatRunStart {
+  issueVersion: number;
+  offered: Operation[];
+  review: { candidateId: string; snapshotId: string; stage: 'PRE_QA' | 'FINAL' } | null;
+  model: string | null;
+  effort: typeof seatEfforts[number] | null;
+}
 export type Run = RunFields & (
   | { kind?: 'implementation' | 'qa'; designId: string }
   | { kind: 'consult'; designId: string | null; consult: { questionId: string; mode: 'fresh' } }
+  | { kind: 'lead' | 'pm'; designId: string | null; seat: SeatRunStart }
 );
 export function ownsIssueExecution(run: Run) {
-  return run.kind !== 'consult' && (liveRunStates as readonly string[]).includes(run.state);
+  return (run.kind === undefined || run.kind === 'implementation' || run.kind === 'qa') && (liveRunStates as readonly string[]).includes(run.state);
 }
 export interface Issue {
   id: string; workspaceId: string; key: string; parentId: string | null; title: string; description: string;

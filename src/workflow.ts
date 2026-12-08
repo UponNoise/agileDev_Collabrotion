@@ -1,4 +1,4 @@
-import { permitsConsultOperation, permitsOperation } from './agent-profiles.js';
+import { permitsConsultOperation, permitsOperation, permitsSeatRunOperation } from './agent-profiles.js';
 import { guide, guideSubject } from './guide.js';
 import { DefectRegistry } from './defects.js';
 import { IssueMessages } from './messages.js';
@@ -66,11 +66,22 @@ export class Workflow {
     consultQuestion(this.store, run, this.store.get<Issue>('issue', run.issueId));
     return run;
   }
+  seatRun(actor: Actor): Extract<Run, { kind: 'lead' | 'pm' }> | null {
+    if (!actor.runId) return null;
+    const run = this.store.get<Run>('run', actor.runId);
+    if (run.kind !== 'lead' && run.kind !== 'pm') return null;
+    if (run.executionActorId !== actor.id || run.actorId !== actor.principalId || run.state !== 'RUNNING') {
+      throw new DomainError('SEAT_CREDENTIAL_INACTIVE', 'This run is no longer authorized', 403);
+    }
+    return run;
+  }
   execute(actor: Actor, operation: string, input: unknown, signal?: AbortSignal): unknown {
     if (!Object.hasOwn(schemas, operation)) throw new DomainError('UNKNOWN_OPERATION', 'Unknown operation', 404);
     const op = operation as Operation;
     if (!permitsOperation(actor.role, op)) throw new DomainError('ROLE_DENIED', 'Operation is outside this role profile', 403);
     if (this.consultRun(actor) && !permitsConsultOperation(op)) throw new DomainError('ROLE_DENIED', 'Consult credentials can read scoped context and reply to their source question', 403);
+    const seat = this.seatRun(actor);
+    if (seat && !permitsSeatRunOperation(seat.kind, op)) throw new DomainError('ROLE_DENIED', 'This run can use only the operations of its step', 403);
     return this.executeAuthorized(actor, op, input, signal);
   }
   claimReservedWork(actor: Actor, input: unknown): unknown {
@@ -336,9 +347,11 @@ export class Workflow {
       } };
     });
     const consult = this.consultRun(actor);
+    const seat = this.seatRun(actor);
     const nextActions = this.nextActions(actor, issue, workspace, design, activeRun,
       readiness.blocking, deliveryDigest, closureBlocked, submission, qaChecks, decisionRisks?.hash ?? designRisks?.hash);
     if (consult) nextActions.splice(0, nextActions.length, ...nextActions.filter(action => permitsConsultOperation(action.operation)));
+    if (seat) nextActions.splice(0, nextActions.length, ...nextActions.filter(action => permitsSeatRunOperation(seat.kind, action.operation)));
     const waitingOn = waitingParty(issue, design, activeRun, blockers, nextActions.length > 0);
     if (!consult && permitsOperation(actor.role, 'defect_propose')) {
       nextActions.push({ operation: 'defect_propose', args: { workspaceId: workspace.id, issueId: issue.id, expectedVersion: issue.version } });

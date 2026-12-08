@@ -975,6 +975,8 @@ const RUN_STATE_LABEL: Record<Run['state'], [string, string]> = {
 };
 
 function runKindLabel(kind: Run['kind'], t: (key: string) => string) {
+  if (kind === 'lead') return t('Lead decision');
+  if (kind === 'pm') return t('Planning and dispatch');
   return kind === 'consult' ? t('Answering') : kind === 'qa' ? t('Independent QA') : t('Development');
 }
 
