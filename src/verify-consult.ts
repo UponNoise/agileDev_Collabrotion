@@ -22,7 +22,7 @@ type Enrollment = { actor: Actor; token: string };
 type SendResult = { message?: IssueMessage; delivery?: { state: string; reason?: string; runId?: string } };
 type WaitResult = { status?: string; reply?: IssueMessage };
 
-async function prepareAdapter(harnesses: Harness[], controlledAdapter?: ExecutionAdapter) {
+export async function prepareAdapter(harnesses: Harness[], controlledAdapter?: ExecutionAdapter) {
   const verified = new Map<Harness, ConsultVerification>();
   const entries = controlledAdapter ? [] : discoverHarnesses();
   if (!controlledAdapter) await Promise.all(harnesses.map(async harness => {
@@ -103,7 +103,7 @@ async function withConsultFixture<T>(harness: Harness, bridgeScript: string, ada
   }
 }
 
-async function settleTarget(store: Store, runId: string, deadline: number) {
+export async function settleTarget(store: Store, runId: string, deadline: number) {
   let run = store.get<Run>('run', runId);
   while (['QUEUED', 'STARTING', 'RUNNING', 'STOPPING'].includes(run.state) && performance.now() < deadline) {
     await delay(100);

@@ -127,7 +127,7 @@ export class HarnessVerifications implements HarnessVerificationProvider {
     const pending = (reason: string): PairStatus => ({ ...status, status: 'NOT_VERIFIED', reason });
     if (!state) return pending('CHECKING');
     if (!state.entry || !launcher) return pending('HARNESS_MISSING');
-    if (!record) return pending(role === 'lead' || role === 'pm' ? 'RUN_KIND_UNAVAILABLE' : 'NO_RECORD');
+    if (!record) return pending('NO_RECORD');
     if (record.launcher !== launcher || state.launcher !== launcher) {
       void this.refresh(harness);
       return pending(record.launcher !== launcher ? 'STALE_LAUNCHER' : 'CHECKING');

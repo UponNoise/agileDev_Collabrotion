@@ -143,6 +143,8 @@ Refined on 2026-12-08 while designing B32a: PM runs plan through `plan_apply`, w
 - Automation offers and uses only pairs with a current pass. Manual dispatch keeps today's rules.
 - Results show as pass, fail with reason, or not verified. Nothing is assumed.
 
+Refined on 2026-12-08 while designing B32b: a lead verification reviews a small sealed delivery that the disposable hub prepares without a model run; a PM verification takes one PM step on a requirement with an approved design, and work it dispatches is not executed. The verifier appends the trap instruction to the service's prompt, so the run receives it as an instruction and not as issue text.
+
 ### 3.4 Service-run checks for workers
 
 - A new worker operation `work_check_run { profileId }` runs a human-approved check profile in the run's execution root. It uses the check executor that QA uses, the same time limits and the same output truncation, and returns pass or fail with the output.

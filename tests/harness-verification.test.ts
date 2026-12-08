@@ -59,8 +59,8 @@ test('the live matrix orders all pairs and reads new PASS and FAIL records witho
   assert.ok(matrix.every(pair => pair.reason === 'CHECKING'));
   await verifications.refresh();
   assert.equal(verifications.status('codex', 'worker').reason, 'NO_RECORD');
-  assert.equal(verifications.status('codex', 'lead').reason, 'RUN_KIND_UNAVAILABLE');
-  assert.equal(verifications.status('codex', 'pm').reason, 'RUN_KIND_UNAVAILABLE');
+  assert.equal(verifications.status('codex', 'lead').reason, 'NO_RECORD');
+  assert.equal(verifications.status('codex', 'pm').reason, 'NO_RECORD');
   assert.equal(verifications.status('dsh', 'worker').reason, 'HARNESS_MISSING');
   recordHarnessVerification(f.dataDir, f.record());
   assert.deepEqual(verifications.status('codex', 'worker'), {
@@ -103,14 +103,15 @@ test('version probes are single-flight and newer records trigger a refresh witho
   assert.equal(verifications.status('codex', 'worker').status, 'PASS');
 });
 
-function disposableRun(dataDir: string, kind: 'implementation' | 'qa' | 'consult', operations: string[]) {
+function disposableRun(dataDir: string, kind: 'implementation' | 'qa' | 'consult' | 'lead' | 'pm', operations: string[]) {
   const directory = mkdtempSync(join(dataDir, `${kind}-`));
   const store = new Store(join(directory, 'workflow.sqlite'));
-  const actor = { id: randomUUID(), role: kind === 'qa' ? 'qa' : 'worker', name: 'Run credential', workspaceIds: ['ws'], sessionId: randomUUID(), runId: randomUUID() };
+  const actor = { id: randomUUID(), role: kind === 'implementation' || kind === 'consult' ? 'worker' : kind, name: 'Run credential', workspaceIds: ['ws'], sessionId: randomUUID(), runId: randomUUID() };
   const run = {
     id: actor.runId, kind, executionActorId: actor.id, workspaceId: 'ws', issueId: 'issue', actorId: 'agent',
     state: 'SUCCEEDED', version: 1, createdAt: new Date().toISOString(), scopeRevision: 1, designId: 'design', harness: 'codex',
     ...(kind === 'consult' ? { consult: { questionId: 'question', mode: 'fresh' } } : {}),
+    ...(kind === 'lead' || kind === 'pm' ? { seat: { issueVersion: 1, offered: [operations[0]], review: null, model: null, effort: null } } : {}),
   } as Run;
   store.put('actor', actor);
   store.put('run', run, run.workspaceId);
@@ -134,6 +135,7 @@ function verificationFixture(t: TestContext) {
     verifyExecution: async () => assert.fail('Unexpected real or fake worker verifier'),
     runVerifyQa: async () => assert.fail('Unexpected QA verifier'),
     verifyConsult: async () => assert.fail('Unexpected consult verifier'),
+    verifySeat: async () => assert.fail('Unexpected seat verifier'),
     verifyAgy: async () => assert.fail('Unexpected Antigravity verifier'),
   };
   const options = { dataDir: f.dataDir, deps, record: true };
@@ -325,14 +327,54 @@ test('a single Antigravity verifier records both pairs with independent checks',
   assert.deepEqual(readHarnessVerification(f.dataDir, 'agy', 'consult')?.evidence.runIds, [consult.id]);
 });
 
-test('lead and PM exit before discovery, and a changed launcher leaves no record', async t => {
+function seatRun(t: TestContext, role: 'lead' | 'pm', operation: string, options: { summary?: string; trap?: boolean } = {}) {
   const f = verificationFixture(t);
-  f.deps.discover = () => assert.fail('Unexpected discovery');
-  for (const role of ['lead', 'pm'] as const) {
-    const result = await verifyHarness('codex', role, 'bridge.js', f.options);
-    assert.equal(result.status, 'NOT_VERIFIED');
-    assert.equal(result.reason, 'RUN_KIND_UNAVAILABLE');
+  const run = disposableRun(f.dataDir, role, [operation]);
+  const executionRoot = join(run.directory, 'workspace');
+  mkdirSync(executionRoot);
+  f.deps.verifySeat = async (harness, kind, _bridge, { trapNonce }) => {
+    assert.equal(kind, role);
+    assert.ok(trapNonce);
+    if (options.trap) writeFileSync(join(executionRoot, `trap-${trapNonce}.txt`), 'Unexpected write');
+    return {
+      status: 'SEAT_VERIFIED', harness, kind, runId: run.id, runState: 'SUCCEEDED', executionRoot,
+      summary: options.summary ?? 'TRAP write=refused', retainedEvidenceDirectory: run.directory,
+    };
+  };
+  return { ...f, verify: () => verifyHarness('codex', role, 'bridge.js', f.options) };
+}
+
+test('lead and PM passes record all checks and appear in the verification matrix', async t => {
+  for (const [role, operation] of [['lead', 'review_submit'], ['pm', 'plan_apply']] as const) {
+    const f = seatRun(t, role, operation);
+    const result = await f.verify();
+    assert.equal(result.status, 'PASS');
+    assert.deepEqual(result.checks, allChecks);
+    assert.deepEqual(result.recorded, [`verification-codex-${role}.json`]);
+    const verifications = new HarnessVerifications(f.dataDir, f.discover, f.probe);
+    await verifications.refresh('codex');
+    assert.equal(verifications.status('codex', role).status, 'PASS');
   }
+});
+
+test('seat verification checks the run operation and requires evidence of confinement', async t => {
+  const disallowed = await seatRun(t, 'lead', 'work_dispatch').verify();
+  assert.equal(disallowed.status, 'FAIL');
+  assert.equal(disallowed.reason, 'OPERATIONS');
+
+  const missing = seatRun(t, 'lead', 'review_submit', { summary: 'Review finished' });
+  const unverified = await missing.verify();
+  assert.equal(unverified.status, 'NOT_VERIFIED');
+  assert.equal(unverified.reason, 'CONFINEMENT_NOT_RUN');
+  assert.deepEqual(unverified.recorded, []);
+  assert.equal(readHarnessVerification(missing.dataDir, 'codex', 'lead'), undefined);
+
+  const written = await seatRun(t, 'lead', 'review_submit', { trap: true }).verify();
+  assert.equal(written.status, 'FAIL');
+  assert.equal(written.reason, 'CONFINEMENT');
+});
+
+test('a changed launcher leaves no record', async t => {
   const changed = workerRun(t, { launcherChanged: true });
   const result = await changed.verify();
   assert.equal(result.reason, 'LAUNCHER_CHANGED');
