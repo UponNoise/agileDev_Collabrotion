@@ -1,11 +1,12 @@
 import { timingSafeEqual } from 'node:crypto';
 import { firstSteps } from './agent-profiles.js';
+import { guideSubject, playbook } from './guide.js';
 import { disableAgent } from './identities.js';
 import { JoinRequests, joinInput, pollInput } from './join.js';
 import { claimOwner, isOwnerClaimed } from './owner.js';
 import Fastify from 'fastify';
 import { z, ZodError } from 'zod';
-import { Actor, DomainError, type Harness } from './contracts.js';
+import { Actor, DomainError, type Harness, type Run } from './contracts.js';
 import { Store } from './store.js';
 import { Workflow } from './workflow.js';
 import type { ConsultAvailability } from './consult.js';
@@ -117,9 +118,15 @@ export function createServer(
     disableAgent(store, actor, actor.workspaceIds[0], actor.id, 'agent_retire', now());
     return { ok: true };
   });
-  app.get('/api/session', request => ({ actor: request.actor,
-    ...(workflow.consultRun(request.actor) ? { profile: 'consult' } : {}),
-    ...(request.browserSession ? { csrf: sessions.csrf(request.browserSession) } : {}) }));
+  app.get('/api/session', request => {
+    const actor = request.actor;
+    const consult = workflow.consultRun(actor);
+    const run = consult ?? (actor.runId ? store.get<Run>('run', actor.runId) : undefined);
+    return { actor,
+      ...(consult ? { profile: 'consult' } : {}),
+      ...(actor.role !== 'human' ? { playbook: playbook(guideSubject(actor, run)) } : {}),
+      ...(request.browserSession ? { csrf: sessions.csrf(request.browserSession) } : {}) };
+  });
   app.get('/api/ui/status',request => {
     const ownerClaimed = isOwnerClaimed(store);
     const cookie = sessions.cookie(request.headers.cookie);

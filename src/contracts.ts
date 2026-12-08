@@ -1,4 +1,3 @@
-import { advertisedOperations } from './agent-profiles.js';
 import { defectCoreSchemas, defectFindingSchema } from './defect-contracts.js';
 import { iterationSchemas, iterationMembershipPreconditionSchema } from './iteration-contracts.js';
 import { messageSchemas } from './message-contracts.js';
@@ -8,6 +7,10 @@ export const roles = ['human', 'lead', 'pm', 'worker', 'qa'] as const;
 export type Role = typeof roles[number];
 export const agentRoles = ['lead', 'pm', 'worker', 'qa'] as const;
 export type AgentRole = typeof agentRoles[number];
+export const guideSubjects = ['lead', 'pm', 'worker', 'qa', 'worker-run', 'qa-run', 'consult-run'] as const;
+export type GuideSubject = typeof guideSubjects[number];
+export const guideTopics = ['playbook', 'overview', 'connect', 'start', 'brief', 'loop', 'messages', 'versions', 'evidence', 'never', 'refusals', 'troubleshooting'] as const;
+export type GuideTopic = typeof guideTopics[number];
 export const joinHarnesses = ['codex', 'claude-code', 'dsh', 'other'] as const;
 export type JoinHarness = typeof joinHarnesses[number];
 export const channels = ['desktop', 'browser', 'confirmed', 'agent', 'run', 'system', 'owner_credential', 'applicant'] as const;
@@ -159,6 +162,7 @@ export const schemas = {
   defect_get: defectCoreSchemas.get,
   workspace_register: z.object({ ...mutation, root: text, name: z.string().min(1).max(120), prefix: z.string().regex(/^[A-Z][A-Z0-9]{1,9}$/), bindRemote: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$/).optional() }).strict(),
   workspace_list: z.object({}).strict(),
+  guide_get: z.object({ topic: z.enum(guideTopics).optional() }).strict(),
   inbox_list: z.object({ workspaceId: id.optional(),kind: z.enum(inboxKinds).optional(),offset: z.number().int().nonnegative().default(0),limit: z.number().int().min(1).max(100).default(20) }).strict(),
   inbox_settings_get: z.object(scoped).strict(),
   inbox_settings_update: z.object({ ...scoped,...mutation,expectedVersion: z.number().int().nonnegative(),agingThresholdHours: z.number().int().min(1).max(168) }).strict(),
@@ -242,4 +246,4 @@ export const schemas = {
   event_list: z.object({ ...scoped, after: z.number().int().nonnegative().default(0), limit: z.number().int().min(1).max(100).default(50) }).strict(),
 } as const;
 export type Operation = keyof typeof schemas;
-export const agentOperations = advertisedOperations;
+export { advertisedOperations as agentOperations } from './agent-profiles.js';

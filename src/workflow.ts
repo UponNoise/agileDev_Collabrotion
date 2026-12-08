@@ -1,4 +1,5 @@
 import { permitsConsultOperation, permitsOperation } from './agent-profiles.js';
+import { guide, guideSubject } from './guide.js';
 import { DefectRegistry } from './defects.js';
 import { IssueMessages } from './messages.js';
 import { consultQuestion, updateWakeSettings, wakeSettings, type ConsultAvailability } from './consult.js';
@@ -30,7 +31,7 @@ import { verifiedRoles, type GrantRequest, type PairStatus } from './contracts.j
 import { grantRequestLifetimeMs, grantRequestStatus, requestedGrantLifetimeMs } from './grant-requests.js';
 import { acceptanceFiles, BUILTIN_RUNNER_PREFIX, copyAcceptanceBack, getCheckProfile, listCheckProfiles, prepareAcceptance, profileApproved, resolveCheckEntry, usesCheckEntry } from './acceptance.js';
 
-const readOps = new Set<string>([...iterationReadOperations,'workspace_list', 'agent_list', 'connection_list', 'issue_get', 'design_get', 'issue_list', 'run_get', 'run_list', 'gap_list', 'event_list','check_profile_list','qa_check_get','work_check_get','evidence_get','ui_workspace','ui_issue','ui_runs','grant_list','grant_request_list','plan_get','integration_get','artifact_read','scope_get','inbox_list','inbox_settings_get','wake_settings_get','automation_get','defect_list','defect_get','message_list','message_wait']);
+const readOps = new Set<string>([...iterationReadOperations,'workspace_list', 'guide_get', 'agent_list', 'connection_list', 'issue_get', 'design_get', 'issue_list', 'run_get', 'run_list', 'gap_list', 'event_list','check_profile_list','qa_check_get','work_check_get','evidence_get','ui_workspace','ui_issue','ui_runs','grant_list','grant_request_list','plan_get','integration_get','artifact_read','scope_get','inbox_list','inbox_settings_get','wake_settings_get','automation_get','defect_list','defect_get','message_list','message_wait']);
 const unavailablePairs = harnesses.flatMap(harness => verifiedRoles.map((role): PairStatus => ({
   harness, role, status: 'NOT_VERIFIED', reason: 'VERIFICATION_UNAVAILABLE',
   version: null, currentVersion: null, verifiedAt: null, checks: null,
@@ -109,6 +110,7 @@ export class Workflow {
     if (op === 'message_list') return new IssueMessages(s, this.now).list(actor, a as MessageList);
     if (op === 'message_wait') return new IssueMessages(s, this.now).wait(actor, a as MessageWait, signal);
     if (op === 'workspace_list') return { workspaces: s.list<Workspace>('workspace').filter(w => actor.role === 'human' || actor.workspaceIds.includes(w.id)) };
+    if (op === 'guide_get') return guide(guideSubject(actor, actor.runId ? s.get<Run>('run', actor.runId) : undefined), a.topic);
     if (op === 'inbox_list') return inboxList(s, actor, a, this.inboxPolicy(), this.now());
     if (op === 'defect_list') {
       const page = this.defects().list(actor, a as any);

@@ -10,8 +10,9 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { Store, canonical } from '../src/store.js';
 import { Workflow } from '../src/workflow.js';
 import { createServer } from '../src/http.js';
-import { DomainError, schemas, type Role } from '../src/contracts.js';
-import { agentReference, roleInstructions, toolsForRole } from '../src/agent-profiles.js';
+import { DomainError, schemas, type Actor, type Issue, type Role, type Run } from '../src/contracts.js';
+import { agentReference, toolsForRole } from '../src/agent-profiles.js';
+import { guide, playbook } from '../src/guide.js';
 
 function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'b23-profile-'));
@@ -196,9 +197,10 @@ test('real stdio MCP advertises complete described role profiles and rejects for
     try {
       await client.connect(transport); const tools = (await client.listTools()).tools; const names = tools.map(tool => tool.name);
       assert.deepEqual(new Set(names), new Set(toolsForRole(role))); assert.ok(client.getInstructions()?.includes(role === 'worker' ? 'coordinator' : role === 'qa' ? 'Independently' : role === 'pm' ? 'Plan scope' : 'initial/final'));
-      assert.equal(client.getInstructions(), roleInstructions(role));
+      assert.equal(client.getInstructions(), playbook(role));
       assert.match(client.getInstructions()!, /Common errors: ROLE_DENIED.*SCOPE_DENIED.*INVALID_INPUT.*VERSION_CONFLICT/);
-      for (const name of ['defect_get', 'defect_list', 'defect_propose', 'workspace_list', 'issue_get', 'design_get']) assert.ok(names.includes(name));
+      for (const name of ['defect_get', 'defect_list', 'defect_propose', 'workspace_list', 'issue_get', 'design_get', 'guide_get']) assert.ok(names.includes(name));
+      assert.equal(tools.find(tool => tool.name === 'guide_get')?.annotations?.readOnlyHint, true);
       for (const name of ['delivery_decide', 'defect_triage', 'work_claim', 'inbox_list']) assert.equal(names.includes(name), false);
       if (role === 'worker' || role === 'qa') for (const name of ['iteration_get', 'iteration_list', 'issue_create', 'review_submit']) assert.equal(names.includes(name), false);
       if (role === 'pm') assert.equal(names.includes('design_set'), false);
@@ -232,6 +234,42 @@ test('real stdio MCP advertises complete described role profiles and rejects for
       assert.equal((result.structuredContent as any).workspaces[0].id, f.workspace.id);
     } finally { await client.close(); }
   }
+});
+
+test('real stdio MCP serves the consult playbook and guide', { timeout: 15000 }, async t => {
+  const f = fixture(t);
+  const workspaceId = f.workspace.id;
+  const flow = new Workflow(f.store, Date.now, () => true);
+  const write = (actor: Actor, op: string, input: object) =>
+    flow.execute(actor, op, { workspaceId, idempotencyKey: randomUUID(), ...input });
+  const { issue } = write(f.human.actor, 'issue_create', { title: 'Consult guide fixture' }) as { issue: Issue };
+  write(f.human.actor, 'issue_assign', { issueId: issue.id, expectedVersion: issue.version, actorId: f.agents.worker.actor.id, harness: 'codex' });
+  write(f.human.actor, 'wake_settings_update', { enabled: true, expectedVersion: 0 });
+  const { delivery } = write(f.agents.lead.actor, 'message_send', {
+    issueId: issue.id, recipient: { kind: 'actor', actorId: f.agents.worker.actor.id }, kind: 'QUESTION', body: 'Consult fixture question', wake: true,
+  }) as { delivery: { runId: string } };
+  const run = f.store.get<Run>('run', delivery.runId);
+  const actor: Actor = { ...f.agents.worker.actor, id: randomUUID(), sessionId: randomUUID(), runId: run.id, principalId: run.actorId };
+  const token = f.store.token(actor);
+  f.store.put('run', { ...run, state: 'RUNNING', executionActorId: actor.id }, workspaceId);
+
+  const app = createServer(f.store);
+  const endpoint = await app.listen({ host: '127.0.0.1', port: 0 });
+  t.after(() => app.close());
+  const client = new Client({ name: 'Synthetic consult transport test', version: '1' });
+  const transport = new StdioClientTransport({
+    command: process.execPath, args: [resolve('dist/cli.js'), 'mcp'], stderr: 'pipe',
+    env: { AGILEDEV_ENDPOINT: endpoint, AGILEDEV_TOKEN: token },
+  });
+  try {
+    await client.connect(transport);
+    assert.equal(client.getInstructions(), playbook('consult-run'));
+    const { tools } = await client.listTools();
+    assert.equal(tools.find(tool => tool.name === 'guide_get')?.annotations?.readOnlyHint, true);
+    const result = await client.callTool({ name: 'guide_get', arguments: { topic: 'playbook' } });
+    assert.equal(result.isError, undefined);
+    assert.deepEqual(result.structuredContent, guide('consult-run', 'playbook'));
+  } finally { await client.close(); }
 });
 
 test('HTTP delivery_complete refusal returns 409 with blockers and caller issue_get remedy', async t => {

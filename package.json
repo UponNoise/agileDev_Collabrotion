@@ -7,6 +7,7 @@
     "node": ">=24.9.0 <27"
   },
   "scripts": {
+    "guide": "node --import tsx scripts/write-agent-guide.ts",
     "build": "tsc -p tsconfig.json && npm run build:web",
     "build:web": "vite build --config vite.config.ts --configLoader native",
     "build:qa": "tsc -p tsconfig.json --outDir .qa/build && npm run build:web -- --outDir ../.qa/build/web",

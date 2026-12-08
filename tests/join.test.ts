@@ -6,7 +6,8 @@ import { Workflow } from '../src/workflow.js';
 import { decideJoinRequest, JoinRequests, pendingJoinRequests } from '../src/join.js';
 import { executeFixture } from './fixtures.js';
 import { agentRoles } from '../src/contracts.js';
-import { firstSteps, reportRule, roleInstructions, sessionRule, toolsForRole } from '../src/agent-profiles.js';
+import { firstSteps, toolsForRole } from '../src/agent-profiles.js';
+import { guideRule, playbookParts, reportRule, sessionRule } from '../src/guide.js';
 
 function fixture(t: TestContext, register = true) {
   const store = new Store(':memory:');
@@ -115,10 +116,14 @@ test('first steps reuse the role catalog and only point to readable actionable i
     const claim = f.joins.poll(request, (actor, workspace) => firstSteps(f.flow, actor, workspace, connect));
     if (!('firstSteps' in claim) || !claim.firstSteps) throw new Error('Expected first steps');
     const steps = claim.firstSteps;
-    assert.equal(steps.summary, roleInstructions(role));
+    const { summary, loop } = playbookParts(role);
+    assert.equal(steps.summary, summary);
+    assert.deepEqual(steps.loop, loop);
     assert.deepEqual(steps.operations, toolsForRole(role));
     assert.equal(steps.report, reportRule);
     assert.equal(steps.session, sessionRule);
+    assert.equal(steps.guide, guideRule);
+    assert.doesNotMatch(JSON.stringify(steps), /docs\//);
     assert.deepEqual(steps.readFirst.map(row => row.issueId), role === 'lead' ? [issue.id] : []);
   }
 
