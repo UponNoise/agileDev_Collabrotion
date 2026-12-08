@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { LocalClient } from '../src/client.js';
-import { DomainError, type Actor, type Issue } from '../src/contracts.js';
+import { DomainError, type Actor, type AutomationSettings, type Issue } from '../src/contracts.js';
 import { createServer } from '../src/http.js';
 import { Store, canonical } from '../src/store.js';
 import { Workflow } from '../src/workflow.js';
@@ -103,6 +103,36 @@ test('thread pages, references and direct addressing preserve worker and QA inde
   assert.throws(() => f.send(f.worker.actor, role('lead')), failure('MESSAGE_RECIPIENT_AMBIGUOUS'));
   assert.equal(f.send(f.worker.actor, actorTarget(f.lead.actor.id)).message.recipient.actorId, f.lead.actor.id);
   assert.equal(f.store.list('issue_message').length, 5);
+});
+
+test('lead and PM role messages respect workspace seats and issue assignments', t => {
+  const f = fixture(t);
+  const { workspaceId } = f.thread;
+  const secondLead = f.enroll('lead').actor;
+  const secondPm = f.enroll('pm').actor;
+  const settings: AutomationSettings & { id: string } = {
+    id: workspaceId, workspaceId, enabled: false,
+    seats: { lead: { actorId: secondLead.id, harness: 'codex' }, pm: null, worker: null, qa: null },
+    limits: { reworkRounds: 2, dailyRuns: 30 }, version: 1,
+  };
+  f.store.put('automation_settings', settings, workspaceId);
+
+  assert.deepEqual(f.send(f.worker.actor, role('lead')).message.recipient,
+    { kind: 'actor', actorId: secondLead.id, role: 'lead' });
+  assert.throws(() => f.send(f.worker.actor, role('pm')),
+    { code: 'MESSAGE_RECIPIENT_AMBIGUOUS', details: { role: 'pm' } });
+
+  f.flow.execute(f.owner.actor, 'agent_disable', { workspaceId, actorId: secondLead.id, idempotencyKey: randomUUID() });
+  const unavailable = { code: 'MESSAGE_RECIPIENT_UNAVAILABLE', details: { seat: 'lead' } };
+  assert.throws(() => f.send(f.worker.actor, role('lead')), unavailable);
+  settings.seats.lead = { actorId: secondPm.id, harness: 'codex' };
+  f.store.put('automation_settings', settings, workspaceId);
+  assert.throws(() => f.send(f.worker.actor, role('lead')), unavailable);
+
+  assert.deepEqual(f.send(f.lead.actor, role('worker')).message.recipient,
+    { kind: 'actor', actorId: f.worker.actor.id, role: 'worker' });
+  assert.deepEqual(f.send(f.lead.actor, role('qa')).message.recipient,
+    { kind: 'actor', actorId: f.qa.actor.id, role: 'qa' });
 });
 
 test('real stdio sends to an enrolled issue role and receives only its visible HTTP thread', async t => {

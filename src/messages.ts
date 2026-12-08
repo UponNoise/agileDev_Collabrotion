@@ -5,6 +5,7 @@ import type { MessageList, MessageSend, MessageWait } from './message-contracts.
 import type { Store } from './store.js';
 import { briefText } from './issue-brief.js';
 import { admitConsult, consultDelivery, consultQuestion, type ConsultAvailability } from './consult.js';
+import { automationSettings } from './automation.js';
 
 type AgentRole = Exclude<Role, 'human'>;
 type Reader = Pick<Actor, 'id' | 'principalId' | 'role'>;
@@ -51,9 +52,19 @@ export class IssueMessages {
     else if (input.role === 'worker') id = issue.assignee;
     else if (input.role === 'qa') id = issue.qaAssignee;
     else {
+      const seat = automationSettings(this.store, issue.workspaceId).seats[input.role];
+      if (seat) {
+        try {
+          const actor = this.logicalAgent(issue, seat.actorId);
+          if (actor.role === input.role) return { kind: 'actor', actorId: actor.id, role: input.role };
+        } catch (error) {
+          if (!(error instanceof DomainError && error.code === 'MESSAGE_RECIPIENT_UNAVAILABLE')) throw error;
+        }
+        throw new DomainError('MESSAGE_RECIPIENT_UNAVAILABLE', `The ${input.role} seat's agent cannot receive messages on this issue`, undefined, { seat: input.role });
+      }
       const candidates = this.store.list<Actor>('actor').filter(actor => actor.role === input.role && !actor.runId &&
         !actor.principalId && !actor.disabledAt && actor.workspaceIds.includes(issue.workspaceId));
-      if (candidates.length > 1) throw new DomainError('MESSAGE_RECIPIENT_AMBIGUOUS', 'Choose a named agent for this role');
+      if (candidates.length > 1) throw new DomainError('MESSAGE_RECIPIENT_AMBIGUOUS', `Several agents hold this role and the workspace has no ${input.role} seat; name the actor`, undefined, { role: input.role });
       id = candidates[0]?.id;
     }
     if (!id) throw new DomainError('MESSAGE_RECIPIENT_UNAVAILABLE', 'This issue has no matching recipient');
