@@ -29,7 +29,7 @@ type ActorIdentity = Pick<Actor, 'id' | 'name'>;
 export interface InboxEntry {
   id: string; kind: InboxKind; workspaceId: string; workspaceName: string; issueId: string; key: string; title: string; url: string;
   target: { issueVersion: number; revisionHash: string | null; designId?: string; designHash?: string; candidateId?: string | null; digest?: string | null; runId?: string; runVersion?: number; fence?: number; parentId?: string; parentVersion?: number; decisionId?: string | null; messageId?: string; defectId?: string; defectVersion?: number; requestId?: string; requestVersion?: number };
-  join?: { requestId: string; name: string; role: AgentRole; harness: JoinHarness; requestedAt: string; expiresAt: string; existing: Pick<Actor, 'id' | 'name' | 'role'>[] };
+  join?: { requestId: string; name: string; role: AgentRole; harness: JoinHarness; entry: boolean; requestedAt: string; expiresAt: string; existing: Pick<Actor, 'id' | 'name' | 'role'>[] };
   runner?: { profileId: string; name: string; command: string; args: string[]; timeoutMs: number; reason: string; proposerId: string; proposerName: string; proposedAt: string };
   grantRequest?: { requestId: string; action: 'abandon'; requesterId: string; requesterName: string; requesterRole: AgentRole; reason: string; requestedAt: string; expiresAt: string };
   question?: { body: string; senderId: string; senderName: string };

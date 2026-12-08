@@ -34,6 +34,13 @@ test('the checked-in agent guide matches the service', () => {
   assert.equal(renderAgentGuide(), checkedIn.replaceAll('\r\n', '\n'));
 });
 
+test('the guide describes connection entries and directs agents to the connect topic', () => {
+  const [connect] = guide('worker', 'connect').sections;
+  assert.match(connect!.text, /node <release>\/dist\/cli\.js connect /);
+  assert.match(connect!.text, /current-service/);
+  assert.match(renderAgentGuide(), /^- Never edit a harness's configuration[^\n]+agiledev connect[^\n]+\(topic connect\)\.$/m);
+});
+
 test('guide_get selects logical and managed subjects without a workspace argument', t => {
   const store = new Store(':memory:');
   t.after(() => store.close());

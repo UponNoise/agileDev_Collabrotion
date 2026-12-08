@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { ensureService, processExists, readDescriptor, requireService, serviceAvailable, stopService } from '../src/service-launcher.js';
 import { LocalClient } from '../src/client.js';
 import { DomainError } from '../src/contracts.js';
+import { tokenPlaceholder } from '../src/connection.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { createServer } from 'node:http';
@@ -80,8 +81,17 @@ test('owner daemon publishes lock and descriptor on EXDEV and reconnects after r
 test('offline agent entries and ordinary owner commands never start a service', { timeout: 20000 }, async () => {
   const directory = mkdtempSync(join(tmpdir(), 'agiledev-service-offline-'));
   const env = fixtureEnvironment(directory);
-  for (const args of [['mcp'], ['command', 'workspace_list'], ...['codex', 'claude-code', 'dsh'].map(format => ['connection', format])]) {
+  for (const args of [['mcp'], ['command', 'workspace_list']]) {
     await ownerStartRequired(args, { ...env, AGILEDEV_TOKEN: 'private-offline-agent-fixture' });
+  }
+  for (const harness of ['codex', 'claude-code', 'dsh', 'agy']) {
+    await assert.rejects(exec(process.execPath, [script, 'connection', harness], { env, windowsHide: true, timeout: 5000 }),
+      (error: { code?: number; stdout?: string; stderr?: string }) => {
+        assert.equal(error.code, 1);
+        assert.equal(error.stdout, '');
+        assert.match(error.stderr ?? '', /^CURRENT_SERVICE_UNAVAILABLE:/);
+        return true;
+      });
   }
   await ownerStartRequired(['command', 'workspace_list'], env);
   await delay(100);
@@ -149,7 +159,11 @@ test('owner launchers share one daemon; bridge disconnect preserves it and a cra
     assert.equal(interrupted.isError, true);
     await ownerStartRequired(['mcp'], { ...env, AGILEDEV_TOKEN: credentials[0]!.token });
     await ownerStartRequired(['command', 'workspace_list'], { ...env, AGILEDEV_TOKEN: credentials[0]!.token });
-    await ownerStartRequired(['connection', 'codex'], { ...env, AGILEDEV_TOKEN: credentials[0]!.token });
+    const generated = await exec(process.execPath, [script, 'connection', 'codex'], {
+      env: { ...env, AGILEDEV_TOKEN: credentials[0]!.token }, windowsHide: true, timeout: 5000,
+    });
+    assert.ok(generated.stdout.includes(tokenPlaceholder));
+    assert.ok(!generated.stdout.includes(credentials[0]!.token));
     assert.deepEqual(readDescriptor(directory), restarted);
     assert.equal(processExists(restarted.pid), false);
     await Promise.all(entries.map(client => client.close())); entries.length = 0;
@@ -222,7 +236,7 @@ test('generated local connection discovers an explicit owner restart while expli
     const workspace = (await owner.command('workspace_register', { root: directory, name: 'Generated config fixture', prefix: 'CFG', idempotencyKey: 'workspace' })).workspace;
     const credential = await owner.command('actor_enroll', { workspaceId: workspace.id, role: 'lead', name: 'Configured lead', idempotencyKey: 'lead' });
     let connection: any;
-    for (const format of ['codex', 'claude-code', 'dsh']) {
+    for (const format of ['codex', 'claude-code', 'dsh', 'agy']) {
       const generated = await exec(process.execPath, [script, 'connection', format], { env: { ...env, AGILEDEV_TOKEN: credential.token }, windowsHide: true });
       assert.ok(generated.stdout.includes('AGILEDEV_DATA_DIR'));
       assert.ok(!generated.stdout.includes('AGILEDEV_ENDPOINT'));
@@ -233,6 +247,7 @@ test('generated local connection discovers an explicit owner restart while expli
       assert.ok(!explicit.stdout.includes('AGILEDEV_DATA_DIR'));
     }
     assert.equal(connection.env.AGILEDEV_DATA_DIR, directory);
+    assert.equal(connection.env.AGILEDEV_TOKEN, tokenPlaceholder);
     const defined = Object.fromEntries(Object.entries(env).filter((p): p is [string, string] => p[1] !== undefined));
     client = new Client({ name: 'generated-config-before-restart', version: '0.1.0' });
     await client.connect(new StdioClientTransport({ command: connection.command, args: connection.args, env: { ...defined, ...connection.env, AGILEDEV_TOKEN: credential.token }, stderr: 'pipe' }));
@@ -345,13 +360,19 @@ test('refused CLI commands print one-line JSON with code and remedy on stderr wh
       }
     );
 
+    const workspaceListFile = join(directory, 'workspace-list.json');
+    writeFileSync(workspaceListFile, '{}');
     await assert.rejects(
-      exec(process.execPath, [script, 'connection', 'codex'], { env: { ...env, AGILEDEV_ENDPOINT: descriptor.endpoint, AGILEDEV_TOKEN: 'invalid-token-fixture' }, windowsHide: true, timeout: 5000 }),
+      exec(process.execPath, [script, 'command', 'workspace_list', workspaceListFile], { env: { ...env, AGILEDEV_ENDPOINT: descriptor.endpoint, AGILEDEV_TOKEN: 'invalid-token-fixture' }, windowsHide: true, timeout: 5000 }),
       (error: any) => {
         assert.equal(error.code, 1);
         assert.equal(error.stdout, '');
-        assert.ok(!error.stderr.trim().startsWith('{'));
-        assert.match(error.stderr, /Invalid credential|Unauthorized|credential/i);
+        const line = error.stderr.trim();
+        assert.ok(!line.includes('\n'));
+        const payload = JSON.parse(line);
+        assert.equal(payload.error.code, 'UNAUTHENTICATED');
+        assert.match(payload.error.message, /credential/i);
+        assert.ok(payload.error.remedy);
         return true;
       }
     );
