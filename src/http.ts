@@ -112,7 +112,7 @@ export function createServer(
   });
   app.post('/api/join/retire', request => {
     const actor = request.actor;
-    if (actor.role === 'human' || actor.runId || actor.principalId || actor.joinedVia !== 'join_request' || !actor.workspaceIds[0])
+    if (actor.role === 'human' || actor.runId || actor.principalId || (actor.joinedVia !== 'join_request' && actor.joinedVia !== 'connect') || !actor.workspaceIds[0])
       throw new DomainError('ROLE_DENIED', 'Only a joined agent can retire its own identity', 403);
     z.object({}).strict().parse(request.body);
     disableAgent(store, actor, actor.workspaceIds[0], actor.id, 'agent_retire', now());

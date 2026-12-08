@@ -12,6 +12,7 @@ import { NativeAdapter } from './adapters.js';
 import { loadConsultVerifications } from './consult-verification.js';
 import { loadDispatchVerifications } from './dispatch-verification.js';
 import { assertServiceStopped, processExists, readDescriptor, ServiceError } from './service-launcher.js';
+import { currentServicePath, linkCurrentService } from './connection.js';
 
 import { isOwnerClaimed, issueOwnerCredential, resetOwner } from './owner.js';
 
@@ -67,6 +68,13 @@ export async function serve(dataDir: string) {
       publishMetadata(lockFile, instance, { pid: process.pid, instance });
     }).immediate();
   } catch (error) { control.close(); throw error; }
+  try {
+    if (linkCurrentService(dataDir) === 'BLOCKED') {
+      console.error(`CURRENT_SERVICE_BLOCKED: ${currentServicePath(dataDir)} is not a link. Remove it so that harness entries follow this service.`);
+    }
+  } catch (error) {
+    console.error(`CURRENT_SERVICE_FAILED: ${error instanceof Error ? error.message : String(error)}`);
+  }
   let store: Store | undefined;
   let coordinator: Coordinator | undefined;
   let verifier: GitVerifier | undefined;

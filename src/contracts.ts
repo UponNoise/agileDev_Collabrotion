@@ -11,7 +11,7 @@ export const guideSubjects = ['lead', 'pm', 'worker', 'qa', 'worker-run', 'qa-ru
 export type GuideSubject = typeof guideSubjects[number];
 export const guideTopics = ['playbook', 'overview', 'connect', 'start', 'brief', 'loop', 'messages', 'versions', 'evidence', 'never', 'refusals', 'troubleshooting'] as const;
 export type GuideTopic = typeof guideTopics[number];
-export const joinHarnesses = ['codex', 'claude-code', 'dsh', 'other'] as const;
+export const joinHarnesses = ['codex', 'claude-code', 'dsh', 'agy', 'other'] as const;
 export type JoinHarness = typeof joinHarnesses[number];
 export const channels = ['desktop', 'browser', 'confirmed', 'agent', 'run', 'system', 'owner_credential', 'applicant'] as const;
 export type Channel = typeof channels[number];
@@ -42,7 +42,7 @@ export const states = ['NOT_STARTED', 'IN_PROGRESS', 'LEAD_REVIEW', 'LEAD_REJECT
 export type State = typeof states[number];
 export const inboxKinds = ['DESIGN_REVIEW', 'DELIVERY_ACCEPTANCE', 'SCOPE_DECISION', 'RUN_RECONCILE', 'CLOSURE_BLOCKED', 'AGENT_QUESTION', 'DEFECT_TRIAGE', 'JOIN_REQUEST', 'GRANT_REQUEST', 'RUNNER_PROPOSAL'] as const;
 export type InboxKind = typeof inboxKinds[number];
-export interface Actor { id: string; role: Role; name: string; workspaceIds: string[]; sessionId: string; principalId?: string; runId?: string; channel?: Channel; harness?: JoinHarness; joinedVia?: 'owner' | 'join_request'; joinedAt?: string; disabledAt?: string }
+export interface Actor { id: string; role: Role; name: string; workspaceIds: string[]; sessionId: string; principalId?: string; runId?: string; channel?: Channel; harness?: JoinHarness; joinedVia?: 'owner' | 'join_request' | 'connect'; joinedAt?: string; disabledAt?: string }
 export interface Workspace { id: string; name: string; root: string; prefix: string; sequence: number; commonDir: string | null; gitBindingId?: string }
 export interface GitBinding { id: string; workspaceId: string; repository: string; subdirectory: string; remote: string; actorId: string; createdAt: string }
 export interface GitRepositoryEntry { repository: string; subdirectory: string; sha: string; url: string }

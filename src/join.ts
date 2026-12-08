@@ -5,14 +5,14 @@ import { hash, type Store } from './store.js';
 
 export const joinInput = z.object({
   workspaceId: z.string().min(1).max(150).optional(), name: z.string().min(1).max(120),
-  role: z.enum(agentRoles), harness: z.enum(joinHarnesses),
+  role: z.enum(agentRoles), harness: z.enum(joinHarnesses), entry: z.boolean().default(false),
 }).strict();
 export const pollInput = z.object({ requestId: z.string(), secret: z.string() }).strict();
 
 type JoinState = 'PENDING' | 'APPROVED' | 'REFUSED' | 'CLAIMED' | 'EXPIRED';
 interface JoinRequest {
   id: string; workspaceId: string; name: string; role: AgentRole; harness: JoinHarness;
-  state: JoinState; version: number; secretHash: string; createdAt: string; expiresAt: string;
+  state: JoinState; version: number; secretHash: string; createdAt: string; expiresAt: string; entry?: boolean;
   decidedAt?: string; decidedBy?: string; decidedChannel?: Channel; claimBy?: string;
   claimedAt?: string; actorId?: string;
 }
@@ -47,7 +47,7 @@ export function decideJoinRequest(store: Store, actor: Actor, input: {
   request.version++;
   store.put('join_request', request, request.workspaceId);
   const { name, role, harness, secretHash, ...rest } = request;
-  store.event(request.workspaceId, actor, 'join_request_decide', request.id, { decision: input.decision, role, name, harness }, now);
+  store.event(request.workspaceId, actor, 'join_request_decide', request.id, { decision: input.decision, role, name, harness, entry: request.entry === true }, now);
   return { request: { ...rest, name, role, harness } };
 }
 
@@ -57,7 +57,10 @@ export class JoinRequests {
 
   create(input: z.infer<typeof joinInput>) {
     const now = this.now();
-    const { name, role, harness } = input;
+    const { name, role, harness, entry } = input;
+    if (entry === true && harness === 'other') {
+      throw new DomainError('INVALID_INPUT', 'An entry needs one of the harnesses codex, claude-code, dsh or agy', 400);
+    }
     let workspaceId = input.workspaceId;
     if (workspaceId !== undefined) this.store.get<Workspace>('workspace', workspaceId);
     else {
@@ -83,10 +86,10 @@ export class JoinRequests {
       const secret = randomBytes(32).toString('base64url');
       const request: JoinRequest = {
         id: randomUUID(), workspaceId, name, role, harness, state: 'PENDING', version: 1,
-        secretHash: hash(secret), createdAt: iso(now), expiresAt: iso(now + windowMs),
+        secretHash: hash(secret), createdAt: iso(now), expiresAt: iso(now + windowMs), entry,
       };
       this.store.put('join_request', request, workspaceId);
-      this.store.event(workspaceId, { id: request.id, channel: 'applicant' }, 'agent_join_requested', request.id, { name, role, harness }, now);
+      this.store.event(workspaceId, { id: request.id, channel: 'applicant' }, 'agent_join_requested', request.id, { name, role, harness, entry }, now);
       return { ok: true, requestId: request.id, secret, state: 'PENDING' as const, expiresAt: request.expiresAt, pollAfterMs };
     }).immediate();
     this.creations.push(now);
@@ -109,15 +112,16 @@ export class JoinRequests {
       if (state === 'PENDING') return { ok: true, state, expiresAt: request.expiresAt, pollAfterMs };
       if (state !== 'APPROVED') return { ok: true, state };
       const { workspaceId, role, name, harness } = request;
+      const via = request.entry === true ? 'connect' : 'join_request';
       const actor: Actor & { role: AgentRole } = {
         id: randomUUID(), role, name, workspaceIds: [workspaceId], sessionId: randomUUID(), harness,
-        joinedVia: 'join_request', joinedAt: iso(now),
+        joinedVia: via, joinedAt: iso(now),
       };
       const token = this.store.token(actor);
       Object.assign(request, { state: 'CLAIMED', claimedAt: iso(now), actorId: actor.id, version: request.version + 1 });
       this.store.put('join_request', request, workspaceId);
       this.store.event(workspaceId, { id: request.decidedBy!, channel: 'confirmed' }, 'actor_enroll', actor.id, {
-        role, name, harness, requestId: request.id, via: 'join_request', decidedChannel: request.decidedChannel,
+        role, name, harness, requestId: request.id, via, decidedChannel: request.decidedChannel,
       }, now);
       const firstSteps = buildFirstSteps(actor, this.store.get<Workspace>('workspace', workspaceId));
       return { ok: true, state, actor: { id: actor.id, name, role, harness, workspaceId }, token, firstSteps };

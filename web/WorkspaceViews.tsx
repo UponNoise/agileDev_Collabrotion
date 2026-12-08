@@ -900,7 +900,9 @@ function AgentsSection({
       <AuditDetails
         rows={[
           ...agents.map((actor): [string, string] => {
-            const via = t(actor.joinedVia === 'owner' ? 'Added by you' : actor.joinedVia === 'join_request' ? 'Joined by request' : 'Added before join requests');
+            const via = t(actor.joinedVia === 'connect' ? 'Connected by agiledev connect'
+              : actor.joinedVia === 'owner' ? 'Added by you'
+                : actor.joinedVia === 'join_request' ? 'Joined by request' : 'Added before join requests');
             return [`${actor.name} · ${actor.id}`, [actor.id, `${via} · ${dateText(actor.joinedAt)}`,
               actor.disabledAt ? `${t('Disabled')} ${dateText(actor.disabledAt)}` : null].filter(Boolean).join(' · ')];
           }),

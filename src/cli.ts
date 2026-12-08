@@ -2,6 +2,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { joinInput } from './join.js';
@@ -16,7 +17,8 @@ import { verifyExecution,verifyGit } from './verify-execution.js';
 import { verifyConsult, verifyConsultExchange } from './verify-consult.js';
 import { verifyAgy } from './verify-agy.js';
 import { consultLauncherIdentity, readConsultVerification } from './consult-verification.js';
-import { DomainError, harnesses, verifiedRoles, type Harness, type VerifiedRole } from './contracts.js';
+import { agentRoles, DomainError, harnesses, verifiedRoles, type AgentRole, type Harness, type VerifiedRole } from './contracts.js';
+import { formatEntry, mcpEntry, tokenPlaceholder, writeEntry } from './connection.js';
 import { HarnessVerifications } from './harness-verification.js';
 import { runVerifyQa, verifyHarness } from './verify-harness.js';
 
@@ -51,19 +53,8 @@ async function commandClient() {
   if (!token) throw new ServiceError('AGENT_CREDENTIAL_REQUIRED', agentCredentialRequired);
   return new LocalClient(endpoint, token);
 }
-async function joinSession(args: string[]) {
-  const separator = args.indexOf('--');
-  const usage = 'Usage: join --name <text> --role <lead|pm|worker|qa> --harness <codex|claude-code|dsh|other> [--workspace <id>] -- <command> [args...]';
-  if (separator < 0 || !args[separator + 1]) throw new ServiceError('INVALID_INPUT', usage);
-  let values;
-  try { ({ values } = parseArgs({ args: args.slice(0, separator), options: {
-    name: { type: 'string' }, role: { type: 'string' }, harness: { type: 'string' }, workspace: { type: 'string' },
-  } })); }
-  catch { throw new ServiceError('INVALID_INPUT', usage); }
-  const parsed = joinInput.safeParse({ name: values.name, role: values.role, harness: values.harness, workspaceId: values.workspace });
-  if (!parsed.success) throw new ServiceError('INVALID_INPUT', usage);
-  const endpoint = process.env.AGILEDEV_ENDPOINT ?? (await requireService(dataDir)).endpoint;
-  const pending = await postPublic(endpoint, '/api/join', parsed.data);
+async function requestJoin(endpoint: string, input: ReturnType<typeof joinInput.parse>) {
+  const pending = await postPublic(endpoint, '/api/join', input);
   console.error(`${pending.requestId.slice(0, 8)} expires ${pending.expiresAt}; waiting for the owner in the desktop app`);
   const proof = { requestId: pending.requestId, secret: pending.secret };
   let result = pending;
@@ -75,6 +66,27 @@ async function joinSession(args: string[]) {
     const message = { REFUSED: 'The owner refused the request.', EXPIRED: 'The request expired; apply again.', CLAIMED: 'The credential was already claimed.' }[result.state as string];
     throw new ServiceError(`JOIN_REQUEST_${result.state}`, message ?? 'Join request did not grant access.');
   }
+  return result;
+}
+
+async function retireJoin(endpoint: string, token: string) {
+  try { await new LocalClient(endpoint, token).request('/api/join/retire', {}); }
+  catch (error) { console.error(error instanceof DomainError ? error.code : 'SERVICE_UNAVAILABLE'); }
+}
+
+async function joinSession(args: string[]) {
+  const separator = args.indexOf('--');
+  const usage = 'Usage: join --name <text> --role <lead|pm|worker|qa> --harness <codex|claude-code|dsh|agy|other> [--workspace <id>] -- <command> [args...]';
+  if (separator < 0 || !args[separator + 1]) throw new ServiceError('INVALID_INPUT', usage);
+  let values;
+  try { ({ values } = parseArgs({ args: args.slice(0, separator), options: {
+    name: { type: 'string' }, role: { type: 'string' }, harness: { type: 'string' }, workspace: { type: 'string' },
+  } })); }
+  catch { throw new ServiceError('INVALID_INPUT', usage); }
+  const parsed = joinInput.safeParse({ name: values.name, role: values.role, harness: values.harness, workspaceId: values.workspace });
+  if (!parsed.success) throw new ServiceError('INVALID_INPUT', usage);
+  const endpoint = process.env.AGILEDEV_ENDPOINT ?? (await requireService(dataDir)).endpoint;
+  const result = await requestJoin(endpoint, parsed.data);
   console.error(JSON.stringify(result.firstSteps));
   const [childCommand, ...childArgs] = args.slice(separator + 1);
   const ignoreInterrupt = () => {};
@@ -92,11 +104,57 @@ async function joinSession(args: string[]) {
   } catch {
     console.error('JOIN_COMMAND_FAILED: The command could not be started.');
   } finally {
-    try { await new LocalClient(endpoint, result.token).request('/api/join/retire', {}); }
-    catch (error) { console.error(error instanceof DomainError ? error.code : 'SERVICE_UNAVAILABLE'); }
+    await retireJoin(endpoint, result.token);
     process.off('SIGINT', ignoreInterrupt);
   }
   process.exitCode = exitCode;
+}
+
+async function connect(args: string[]) {
+  if (process.env.AGILEDEV_TOKEN !== undefined || process.env.AGILEDEV_ENDPOINT !== undefined) {
+    throw new Error('Run agiledev connect locally outside an agent connection.');
+  }
+  const usage = 'Usage: connect <codex|claude-code|dsh|agy> --role <lead|pm|worker|qa> [--name <text>] [--workspace <id>]';
+  const harness = args[0] as Harness;
+  let values;
+  try { ({ values } = parseArgs({ args: args.slice(1), options: {
+    role: { type: 'string' }, name: { type: 'string' }, workspace: { type: 'string' },
+  } })); }
+  catch { throw new ServiceError('INVALID_INPUT', usage); }
+  const role = values.role as AgentRole;
+  if (!harnesses.includes(harness) || !agentRoles.includes(role)) throw new ServiceError('INVALID_INPUT', usage);
+  const names = { codex: 'Codex', 'claude-code': 'Claude Code', dsh: 'DSH', agy: 'Antigravity' };
+  const native = harness === 'codex' || harness === 'claude-code'
+    ? discoverHarnesses().find(candidate => candidate.id === harness)
+    : undefined;
+  if ((harness === 'codex' || harness === 'claude-code') && !native) {
+    throw new DomainError('HARNESS_MISSING', `${names[harness]} was not found`, 409);
+  }
+  mcpEntry(dataDir, tokenPlaceholder);
+  const name = values.name ?? `${names[harness]} · ${role}`;
+  const { endpoint } = await requireService(dataDir);
+  const result = await requestJoin(endpoint, { name, role, harness, workspaceId: values.workspace, entry: true });
+  try {
+    const written = await writeEntry(harness, mcpEntry(dataDir, result.token), {
+      home: homedir(),
+      env: process.env,
+      run: async (_harness, cliArgs) => {
+        if (!native) return 1;
+        return new Promise<number>(resolveExit => {
+          const child = spawn(native.command, [...native.args, ...cliArgs], {
+            env: { ...process.env, ...native.env }, windowsHide: true, stdio: 'ignore', timeout: 30_000, killSignal: 'SIGKILL',
+          });
+          child.once('error', () => resolveExit(1));
+          child.once('exit', code => resolveExit(code ?? 1));
+        }).catch(() => 1);
+      },
+    });
+    console.log(JSON.stringify({ harness, ...written, actor: result.actor }, null, 2));
+  } catch (error) {
+    await retireJoin(endpoint, result.token);
+    console.error(error instanceof DomainError ? error.code : 'ENTRY_WRITE_FAILED');
+    process.exitCode = 1;
+  }
 }
 
 async function main() {
@@ -108,6 +166,7 @@ async function main() {
     console.log(JSON.stringify({ url: config.endpoint,code: pairing.code,expiresAt: new Date(pairing.expiresAt).toISOString(),instruction: 'Open the local URL and enter this one-use code. Keep it private; do not add it to the URL.' },null,2)); return;
   }
   if (command === 'join') { await joinSession(args); return; }
+  if (command === 'connect') { await connect(args); return; }
   if (command === 'owner-reset') {
     resetStoppedOwner(dataDir);
     console.log(JSON.stringify({ reset: true }));
@@ -228,26 +287,12 @@ async function main() {
     return;
   }
   if (command === 'connection') {
-    const token = process.env.AGILEDEV_TOKEN;
-    if (!token) throw new Error('Enroll an agent and set AGILEDEV_TOKEN first.');
-    const endpoint = process.env.AGILEDEV_ENDPOINT ?? (await requireService(dataDir)).endpoint;
-    const client = new LocalClient(endpoint, token);
-    if ((await client.request('/api/session')).actor.role === 'human') throw new Error('Connection configuration requires an agent credential.');
-    const script = resolve(dirname(fileURLToPath(import.meta.url)), '../dist/cli.js');
-    const nodeArgs = [script, 'mcp'];
-    const target = process.env.AGILEDEV_ENDPOINT ? { AGILEDEV_ENDPOINT: endpoint } : { AGILEDEV_DATA_DIR: dataDir };
-    const format = args[0] ?? 'claude-code';
-    if (format === 'codex') {
-      console.log(`[mcp_servers.agiledev]\ncommand = ${JSON.stringify(process.execPath)}\nargs = ${JSON.stringify(nodeArgs)}\nenv_vars = ["AGILEDEV_TOKEN"]\n\n[mcp_servers.agiledev.env]\n${Object.entries(target).map(([key,value]) => `${key} = ${JSON.stringify(value)}`).join('\n')}`);
-    } else if (format === 'dsh') {
-      console.log(`- insert:\n    - id: agiledev-mcp\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: agiledev\n        transport: stdio\n        command: ${JSON.stringify(process.execPath)}\n        args: ${JSON.stringify(nodeArgs)}\n        env:\n          AGILEDEV_TOKEN: !!js process.env.AGILEDEV_TOKEN\n${Object.entries(target).map(([key,value]) => `          ${key}: ${JSON.stringify(value)}`).join('\n')}`);
-    } else if (format === 'claude-code') {
-      const connection = { type: 'stdio', command: process.execPath, args: nodeArgs, env: { ...target, AGILEDEV_TOKEN: '${AGILEDEV_TOKEN}' } };
-      console.log(JSON.stringify({ mcpServers: { agiledev: connection } }, null, 2));
-    } else throw new Error('Connection format must be codex, claude-code, or dsh.');
+    const harness = (args[0] ?? 'claude-code') as Harness;
+    if (!harnesses.includes(harness) || args.length > 1) throw new Error('Usage: connection <codex|claude-code|dsh|agy>');
+    console.log(formatEntry(harness, mcpEntry(dataDir, tokenPlaceholder, process.env.AGILEDEV_ENDPOINT)));
     return;
   }
-  console.log('agiledev: serve | service-start | stop | ui | owner-reset | join | doctor | probe-hosts | verify-harness <harness> <role> [--record] [--worker <harness>] | verify-harness status | verify-agy [--record] | verify-consult <harness> [--record] | verify-consult-exchange <source harness> <target harness> | verify-execution <harness> | verify-qa <worker harness> <QA harness> | verify-git [repository root] | command <operation> [JSON file|-] | mcp | connection [codex|claude-code|dsh]');
+  console.log('agiledev: serve | service-start | stop | ui | owner-reset | join | doctor | probe-hosts | verify-harness <harness> <role> [--record] [--worker <harness>] | verify-harness status | verify-agy [--record] | verify-consult <harness> [--record] | verify-consult-exchange <source harness> <target harness> | verify-execution <harness> | verify-qa <worker harness> <QA harness> | verify-git [repository root] | command <operation> [JSON file|-] | mcp | connection [codex|claude-code|dsh|agy] | connect <harness> --role <role>');
 }
 if (process.argv[1] && realpathSync(resolve(process.argv[1])) === fileURLToPath(import.meta.url)) {
   main().catch(error => { console.error(error instanceof ServiceError || error instanceof DomainError ? `${error.code}: ${error.message}` : error instanceof Error ? error.message : 'Command failed'); process.exitCode = 1; });

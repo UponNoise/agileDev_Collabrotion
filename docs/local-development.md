@@ -10,7 +10,7 @@ Run `npm run desktop` to build and open the desktop workspace. It starts or atta
 
 The project's hub runs a Windows portable release. After a merge to main, build the exact merge commit in the isolated `.agents/worktrees/main-release` checkout. Verify that its `release/latest.json` records the expected commit and keep the unique package directory for the operator. The packager records a commit when the Git worktree is clean at the start and finish of the build. Other builds record a null commit. The hub operator verifies the new package, stops the current service, switches the runtime, and starts it with the existing data directory and configured port.
 
-The packaged MCP/CLI entry uses `resources/service/runtime/node.exe` with `resources/service/dist/cli.js`. Start the service through the desktop or the explicit owner `service-start` command before enrollment/configuration. Enroll the scoped agent using the owner workflow, set `AGILEDEV_TOKEN` to that agent credential, and run the existing `connection codex`, `connection claude-code`, or `connection dsh` command through the bundled Node/CLI paths. It prints configuration without embedding the credential. Local configurations bind `AGILEDEV_DATA_DIR` so the bridge can discover the current owner-running service; they do not pin a stale port. If the command is invoked with an explicit `AGILEDEV_ENDPOINT`, the emitted configuration preserves that direct-connection intent instead and requires an explicit token. No global harness configuration is rewritten automatically.
+The packaged MCP/CLI entry uses `resources/service/runtime/node.exe` with `resources/service/dist/cli.js`. Start the service through the desktop or the explicit owner `service-start` command before connecting a harness. `agiledev connect <harness> --role <role>` writes the harness's one `agiledev` entry after the owner allows it (see "Connect the same store from different harnesses").
 
 Persistent service startup belongs to the desktop or explicit owner `serve`, `service-start`, and `ui` entries. Ordinary `command`, `connection`, and `mcp` entries only discover and attach; an absent/dead service returns `SERVICE_OWNER_START_REQUIRED` without spawning a process. MCP requires an explicit agent token and never inherits owner authority. Native Codex testing showed that a service born under an MCP host could disappear when that host exited gracefully; an independently owner-prestarted service survived the same host lifecycle. This is why harnesses do not own persistent startup. After a service crash, explicitly restart it through an owner entry before reconnecting. Generated data-directory configurations discover the replacement endpoint without being rewritten.
 
@@ -122,41 +122,11 @@ The supported roles are human owner, product lead, PM, worker, and QA. Workers c
 
 ## Connect the same store from different harnesses
 
-Build first and use absolute paths to `node` and `dist/cli.js`, or use the bundled runtime/CLI paths. Supply a separate enrolled credential per agent/role and the same installation data directory across entries. The `connection` command emits the selected host's TOML, MCP JSON, or DSH patch format. Prefer its actual output over copying these illustrative paths; host packaging and variable expansion differ.
+Each harness has at most one MCP server named `agiledev` (D34). `agiledev connect <codex|claude-code|dsh|agy> --role <lead|pm|worker|qa>` asks the owner on one card in the desktop app. On Allow it writes that entry with the new identity's token inside it, through `codex mcp add`, `claude mcp add-json --scope user`, a marked block in DSH's desktop profile patch (`~/.dsh/profiles/desktop/cordis.patch.yml`), or Antigravity's `~/.gemini/config/mcp_config.json`. An existing `agiledev` entry is replaced. No AgileDev variable is set in the user's environment.
 
-Codex uses its TOML MCP configuration. Example, with paths adjusted for the installation:
+The entry runs `<data dir>/current-service/dist/cli.js mcp`. The service points `current-service` at its own install each time it starts, so entries survive upgrades. `agiledev connection <harness>` prints the same entry with a placeholder in place of the token; with an explicit `AGILEDEV_ENDPOINT` it binds that endpoint instead of the data directory.
 
-```toml
-[mcp_servers.agiledev]
-command = "C:/Program Files/nodejs/node.exe"
-args = ["D:/Git/agileDev_Collabrotion/dist/cli.js", "mcp"]
-env_vars = ["AGILEDEV_TOKEN"]
-
-[mcp_servers.agiledev.env]
-AGILEDEV_DATA_DIR = "C:/Users/you/AppData/Local/AgileDev"
-```
-
-Set the agent token in the launching host's environment and adjust the installation paths above. Start the desktop or owner service first; local discovery reads its current endpoint from the data directory. Explicit `AGILEDEV_ENDPOINT` configurations are supported for an already managed service and require an explicit token. This project does not edit the user's global Codex settings automatically.
-
-Claude Code MCP JSON example:
-
-```json
-{
-  "mcpServers": {
-    "agiledev": {
-      "type": "stdio",
-      "command": "C:/Program Files/nodejs/node.exe",
-      "args": ["D:/Git/agileDev_Collabrotion/dist/cli.js", "mcp"],
-      "env": {
-        "AGILEDEV_DATA_DIR": "C:/Users/you/AppData/Local/AgileDev",
-        "AGILEDEV_TOKEN": "${AGILEDEV_TOKEN}"
-      }
-    }
-  }
-}
-```
-
-DSH uses a patch/profile configuration rather than this JSON format. `connection dsh` prints a patch containing the MCP client, absolute runtime paths, local data-directory binding (or an explicitly requested endpoint), and an environment reference for the token. Save it to a private local file and launch a chosen profile with `--patch <file>`. The 2026-11-09 fresh portable package's generated data-directory patch initialized in the actual DSH 0.2.2-rc.1 SDK profile both before and after explicit owner restart on a different port, using the unchanged saved configuration. Codex and Claude's generated configurations passed the same reconnect scenario. No-inference connection evidence does not prove all native tool calls or model execution. The generator does not mutate an existing profile or bundle; native plugin installation is optional under desktop-first delivery.
+Managed runs never use these entries. Each run starts with its own connection.
 
 ## No-inference host verification
 
