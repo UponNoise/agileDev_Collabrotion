@@ -65,7 +65,7 @@ export function workspaceView(
       const { id, issueId, kind = 'implementation', state, actorId, harness, createdAt, startedAt = null } = JSON.parse(data) as Run;
       return { id, issueId, kind, state, actorId, harness, createdAt, startedAt };
     }),
-    actors: store.list<Actor>('actor').filter((actor) => !actor.runId && actor.workspaceIds.includes(workspace.id))
+    actors: store.list<Actor>('actor').filter((actor) => !actor.automation && !actor.runId && actor.workspaceIds.includes(workspace.id))
       .map(actor => ({ ...actor, joinedAt: actor.joinedAt ?? enrolledAt.get(actor.id) })),
     profiles: listCheckProfiles(store, workspace.id),
     connections: store.list('connection', workspace.id),

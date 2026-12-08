@@ -43,6 +43,7 @@ const entries = {
   wake_settings_update: humans,
   automation_get: humans,
   automation_update: humans,
+  automation_resume: humans,
   ui_workspace: humans,
   ui_issue: humans,
   ui_runs: humans,

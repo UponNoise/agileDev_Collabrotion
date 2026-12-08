@@ -39,6 +39,10 @@ Decisions for the owner, with proposed defaults:
 | D34 | How a harness connects (owner, 2026-12-07) | One `agiledev` MCP entry per harness, with its token inside the entry. No AgileDev plugin, skill, sub-agent, hook or role rule in any harness. A new role or model is a seat setting in AgileDev |
 | D35 | Where contracts and usage live (owner, 2026-12-07) | In the service, from one source: MCP instructions, `guide_get` and managed-run prompts. No agent needs a repository file to start |
 | D36 | How an agent learns that its step has come (owner, 2026-12-07) | The service starts the seat's run (3.5). No playbook tells an agent to poll, and no agent keeps a session open to wait for work |
+| D37 | Which requirements automation drives (owner, 2026-12-08) | Only those the owner acts on while automation is on: creating one, approving its design, rejecting a delivery, or handing it over with `automation_resume`. Turning automation on starts nothing on existing work |
+| D38 | Which model worker and QA runs use (owner, 2026-12-08) | The worker or QA seat's model and effort, for runs of that seat's agent on that seat's harness, manual dispatch included |
+| D39 | What the daily limit counts (owner, 2026-12-08) | Runs started in the last 24 hours by automation, by its lead and PM runs, and QA runs that their reviews started |
+| D40 | Which stops get a card (owner, 2026-12-08) | One Needs you card per paused requirement or task, and one per workspace problem (daily limit, unavailable seat). An uncertain run keeps its reconcile card. Turning automation off or putting an issue on hold shows no card |
 
 ## 2. Evidence
 
@@ -179,6 +183,8 @@ Rules:
 - History shows each automatic step with its trigger, seat, harness and model.
 
 "Hook" in the owner's direction means this transition trigger inside the service. Harness-side hooks (Claude Code, Codex) are not used to move state.
+
+Refined on 2026-12-08 while designing B33 (D37–D40): the driver dispatches as a stored automation actor that can only read briefs and call `work_dispatch`, and it starts lead and PM steps through `queueSeatRun`. A step key is the issue, its version and the role, and each key starts once. An issue pause ends when the owner resumes the issue or the issue changes; a workspace pause ends when its condition clears. The owner's `automation_resume` changes the issue's version, so the paused step can start once more.
 
 ### 3.7 Acceptance folder and agent-prepared checks
 

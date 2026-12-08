@@ -23,7 +23,7 @@ export function agentView(store: Store, workspaceId: string, actor: Actor) {
 export function listAgents(store: Store, workspaceId: string, input: { agentRole?: AgentRole; includeDisabled: boolean; limit: number; offset: number }) {
   const { agentRole, includeDisabled, limit, offset } = input;
   const agents = store.list<Actor>('actor').filter(actor =>
-    inWorkspace(actor, workspaceId) && (includeDisabled || !actor.disabledAt) && (!agentRole || actor.role === agentRole));
+    !actor.automation && inWorkspace(actor, workspaceId) && (includeDisabled || !actor.disabledAt) && (!agentRole || actor.role === agentRole));
   return { agents: agents.slice(offset, offset + limit).map(actor => agentView(store, workspaceId, actor)),
     total: agents.length, nextOffset: offset + limit < agents.length ? offset + limit : null };
 }

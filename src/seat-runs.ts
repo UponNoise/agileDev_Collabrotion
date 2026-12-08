@@ -58,6 +58,7 @@ export function queueSeatRun(
       id: randomUUID(), issueId: issue.id, workspaceId: issue.workspaceId,
       actorId: seat.actorId, harness: seat.harness, kind,
       state: 'QUEUED', version: 1, createdAt: new Date(flow.now()).toISOString(),
+      ...(actor.automation ? { automation: true as const } : {}),
       scopeRevision: issue.scopeRevision, designId: flow.design(issue)?.id ?? null,
       seat: {
         issueVersion: issue.version, offered,

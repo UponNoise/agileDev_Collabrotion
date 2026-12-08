@@ -19,6 +19,7 @@ import { copyAcceptanceIn, getCheckProfile, listCheckProfiles, profileApproved, 
 import { automationSettings } from './automation.js';
 import type { HarnessVerificationProvider } from './harness-verification.js';
 import { seatRunDecided } from './seat-runs.js';
+import { FlowDriver } from './flow-driver.js';
 
 interface OwnedExecution { actor: Actor; token: string; session?: RunningSession; promise?: Promise<void>; stopping: boolean; started: number; heartbeat: number; errorCode?: string }
 export interface RunnerOptions { endpoint: string; directory: string; bridgeScript: string; concurrency?: number; maxRunMs?: number; executionDependencies?: string; adapter?: ExecutionAdapter; now?: () => number; verification?: HarnessVerificationProvider }
@@ -34,6 +35,7 @@ export class Coordinator {
   private readonly concurrency: number;
   private readonly executionDependencies?: string;
   private readonly checks: CheckExecutor;
+  private readonly driver?: FlowDriver;
   constructor(private store: Store, private options: RunnerOptions) {
     this.now = options.now ?? Date.now;
     this.adapter = options.adapter ?? new NativeAdapter();
@@ -41,6 +43,7 @@ export class Coordinator {
     this.concurrency = options.concurrency ?? 2;
     this.executionDependencies = resolveExecutionDependencies(options.executionDependencies);
     this.checks = new CheckExecutor(store);
+    if (options.verification) this.driver = new FlowDriver(store, this.flow, options.verification, this.now);
     if (!Number.isInteger(this.concurrency) || this.concurrency < 1 || this.concurrency > 4) throw new DomainError('INVALID_CAPACITY', 'Concurrent run capacity must be 1 through 4');
     if (!Number.isFinite(options.maxRunMs ?? 1800000) || (options.maxRunMs ?? 1800000) <= 0) throw new DomainError('INVALID_BUDGET', 'Run time budget must be a positive finite number');
   }
@@ -106,6 +109,7 @@ export class Coordinator {
           owned.promise = this.execute(queued.id, owned);
         }
       }
+      this.driver?.tick();
     } finally { this.ticking = false; }
   }
   private ownsExecution(run: Run, issue: Issue, actor: Actor) {
@@ -271,6 +275,8 @@ export class Coordinator {
   }
   private async launch(run: Run, owned: OwnedExecution, cwd: string, prompt: string) {
     const id = run.id;
+    const implementationOrQa = run.kind === undefined || run.kind === 'implementation' || run.kind === 'qa';
+    const seat = implementationOrQa ? automationSettings(this.store, run.workspaceId).seats[run.kind === 'qa' ? 'qa' : 'worker'] : null;
     const context: AdapterContext = {
       harness: run.harness, cwd, directory: join(this.options.directory, id), prompt,
       token: owned.token, endpoint: this.options.endpoint, bridgeScript: this.options.bridgeScript,
@@ -285,6 +291,7 @@ export class Coordinator {
         tools: run.kind === 'lead' && run.seat.review ? 'read' as const : 'none' as const,
         seat: { model: run.seat.model, effort: run.seat.effort },
       } : run.kind === 'qa' ? { kind: 'qa' as const } : {}),
+      ...(seat?.actorId === run.actorId && seat.harness === run.harness ? { seat: { model: seat.model ?? null, effort: seat.effort ?? null } } : {}),
       onPid: pid => { if (this.store.db.open) this.update(id, { pid }); },
       onProvider: providerSessionId => { if (this.store.db.open) this.update(id, { providerSessionId }); },
       onModelSettings: settings => {
@@ -418,6 +425,7 @@ export class Coordinator {
         issue.lease = null; if (issue.state === 'IN_PROGRESS') issue.state = 'NOT_STARTED'; issue.version++;
         this.store.put('issue', issue, issue.workspaceId);
       }
+      this.driver?.runFinished(run);
       this.store.event(run.workspaceId, owned.actor, 'run_finished', run.id, { state: run.state, issueState: this.store.get<Issue>('issue',issue.id).state, errorCode: run.errorCode, providerSessionId: run.providerSessionId });
     }).immediate();
   }

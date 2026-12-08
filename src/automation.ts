@@ -1,4 +1,5 @@
-import { DomainError, seatRoles, type Actor, type AutomationSettings, type Harness, type PairStatus, type Seat, type SeatRole } from './contracts.js';
+import { randomUUID } from 'node:crypto';
+import { DomainError, seatRoles, type Actor, type AutomationPause, type AutomationSettings, type Harness, type Issue, type PairStatus, type Run, type Seat, type SeatRole } from './contracts.js';
 import type { Store } from './store.js';
 
 type SeatStatus = (harness: Harness, role: SeatRole) => PairStatus;
@@ -15,13 +16,41 @@ export function automationSettings(store: Store, workspaceId: string): Automatio
   return { workspaceId, enabled, seats, limits, version };
 }
 
+export function automationActor(store: Store, workspaceId: string): Actor {
+  const stored = store.list<Actor>('actor').find(actor => actor.automation && actor.workspaceIds.includes(workspaceId));
+  if (stored) return stored;
+  const actor: Actor = { id: randomUUID(), role: 'pm', name: 'Automation', workspaceIds: [workspaceId], sessionId: randomUUID(), automation: true };
+  store.put('actor', actor);
+  return actor;
+}
+
+export function automatedActor(store: Store, actor: Actor): boolean {
+  return actor.automation === true || (!!actor.runId && store.get<Run>('run', actor.runId).automation === true);
+}
+
+export function automationEnabledSince(store: Store, workspaceId: string): { sequence: number; at: string; actorId: string } | null {
+  if (!automationSettings(store, workspaceId).enabled) return null;
+  return store.db.prepare(`
+    SELECT sequence, at, actor_id AS actorId
+    FROM events
+    WHERE workspace_id = ? AND operation = 'automation_update'
+      AND json_extract(data, '$.enabled') = 1 AND json_extract(data, '$.previousEnabled') = 0
+    ORDER BY sequence DESC LIMIT 1
+  `).get(workspaceId) as { sequence: number; at: string; actorId: string } | undefined ?? null;
+}
+
+export function activePauses(store: Store, workspaceId: string): AutomationPause[] {
+  return store.list<AutomationPause>('automation_pause', workspaceId).filter(pause =>
+    pause.endedAt === null && (pause.issueId === null || store.get<Issue>('issue', pause.issueId).version === pause.issueVersion));
+}
+
 function inspectSeat(store: Store, workspaceId: string, role: SeatRole, seat: Seat, status: SeatStatus) {
   const row = store.db.prepare("SELECT data FROM records WHERE kind = 'actor' AND id = ?").get(seat.actorId) as { data: string } | undefined;
   const actor = row ? JSON.parse(row.data) as Actor : null;
   const problems: string[] = [];
   if (!actor) problems.push('ACTOR_MISSING');
   else {
-    if (actor.role !== role || actor.runId || !actor.workspaceIds.includes(workspaceId)) problems.push('SEAT_ACTOR_INVALID');
+    if (actor.role !== role || actor.runId || !actor.workspaceIds.includes(workspaceId) || actor.automation) problems.push('SEAT_ACTOR_INVALID');
     if (actor.disabledAt) problems.push('ACTOR_DISABLED');
   }
   const pair = status(seat.harness, role);
