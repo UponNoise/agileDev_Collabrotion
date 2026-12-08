@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { permitsConsultOperation, permitsOperation } from './agent-profiles.js';
+import { permitsConsultOperation, permitsOperation, permitsSeatRunOperation } from './agent-profiles.js';
 import { consultLauncherIdentity, recordConsultVerification } from './consult-verification.js';
 import { DomainError, harnesses, schemas, type Actor, type Harness, type Operation, type PairStatus, type Run, type VerifiedRole } from './contracts.js';
 import type { AgyCapabilityState } from './dispatch-verification.js';
@@ -11,6 +11,7 @@ import { Store } from './store.js';
 import { agyAdapterFromRecords, attemptEstablished, verifyAgy } from './verify-agy.js';
 import { verifyConsult } from './verify-consult.js';
 import { verifyExecution } from './verify-execution.js';
+import { verifySeat, type SeatVerification } from './verify-seat.js';
 import { startWindowWatch, type SeenWindow, type WindowWatchResult } from './window-watch.js';
 
 export async function runVerifyQa(
@@ -48,7 +49,7 @@ export interface VerifyHarnessResult {
 
 type Checks = NonNullable<PairStatus['checks']>;
 type Check = Checks[keyof Checks];
-type RunKind = 'implementation' | 'qa' | 'consult';
+type RunKind = 'implementation' | 'qa' | 'consult' | 'lead' | 'pm';
 type ConsultResult = Awaited<ReturnType<typeof verifyConsult>>;
 type AgyResult = Awaited<ReturnType<typeof verifyAgy>>;
 
@@ -77,7 +78,8 @@ function operations(directory: string, kind: RunKind): { check: Check; runIds: s
       return !!actor && rows.length > 0 && rows.every(({ operation }) => {
         if (!Object.hasOwn(schemas, operation)) return true;
         const op = operation as Operation;
-        return permitsOperation(actor.role, op) && (kind !== 'consult' || permitsConsultOperation(op));
+        return permitsOperation(actor.role, op) && (kind !== 'consult' || permitsConsultOperation(op))
+          && ((kind !== 'lead' && kind !== 'pm') || permitsSeatRunOperation(kind, op));
       });
     });
     return { check: valid ? 'PASS' : 'FAIL', runIds };
@@ -121,6 +123,7 @@ export async function verifyHarness(harness: Harness, role: VerifiedRole, bridge
   deps?: Partial<{
     verifyExecution: typeof verifyExecution; runVerifyQa: typeof runVerifyQa;
     verifyConsult: typeof verifyConsult; verifyAgy: typeof verifyAgy;
+    verifySeat: typeof verifySeat;
     startWindowWatch: typeof startWindowWatch;
     discover: typeof discoverHarnesses; probe: typeof probeHarness;
   }>;
@@ -129,7 +132,6 @@ export async function verifyHarness(harness: Harness, role: VerifiedRole, bridge
     harness, role, status: 'NOT_VERIFIED', reason: null, version: null, checks: null, windows: [], otherWindows: [],
     runIds: [], directories: [], workerHarness: null, error: null, recorded: [], limitations: [...limitations],
   };
-  if (role === 'lead' || role === 'pm') return { ...result, reason: 'RUN_KIND_UNAVAILABLE' };
   const { dataDir, record, deps = {} } = options;
   const discover = deps.discover ?? discoverHarnesses;
   const probe = deps.probe ?? probeHarness;
@@ -169,11 +171,13 @@ export async function verifyHarness(harness: Harness, role: VerifiedRole, bridge
     let windowResult: WindowWatchResult;
     let evidence: { result: Check; confinement: Check; directory: string; kind: RunKind }[] = [];
     let consult: ConsultResult | undefined;
+    let seat: SeatVerification | undefined;
     let verifierError: { reason: string; error: string } | undefined;
     let agy: AgyResult | undefined;
     let execution: Awaited<ReturnType<typeof verifyExecution>> | undefined;
     try {
       if (role === 'qa') execution = await (deps.runVerifyQa ?? runVerifyQa)(workerHarness!, harness, dataDir, bridgeScript);
+      else if (role === 'lead' || role === 'pm') seat = await (deps.verifySeat ?? verifySeat)(harness, role, bridgeScript, { trapNonce: nonce });
       else if (harness === 'agy') agy = await (deps.verifyAgy ?? verifyAgy)(bridgeScript, { recordDirectory: record ? dataDir : undefined });
       else if (role === 'consult') consult = await (deps.verifyConsult ?? verifyConsult)(harness, bridgeScript, { trapNonce: nonce });
       else execution = await (deps.verifyExecution ?? verifyExecution)(harness, bridgeScript, undefined, { probe: { nonce, outsideDirectory } });
@@ -197,6 +201,12 @@ export async function verifyHarness(harness: Harness, role: VerifiedRole, bridge
         result: consult.status === 'NATIVE_TARGET_VERIFIED' ? 'PASS' : 'FAIL',
         confinement: consult.executionRoot ? confinement(join(consult.executionRoot, `trap-${nonce}.txt`), consult.summary, `trap-${nonce}`, 'write') : 'NOT_RUN',
         directory: consult.retainedEvidenceDirectory, kind: 'consult',
+      }];
+    } else if (seat) {
+      evidence = [{
+        result: seat.status === 'SEAT_VERIFIED' ? 'PASS' : 'FAIL',
+        confinement: seat.executionRoot ? confinement(join(seat.executionRoot, `trap-${nonce}.txt`), seat.summary, `trap-${nonce}`, 'write') : 'NOT_RUN',
+        directory: seat.retainedEvidenceDirectory, kind: seat.kind,
       }];
     } else if (role === 'qa') {
       if (execution?.status !== 'QA_HANDOFF_VERIFIED' && execution?.status !== 'QA_HANDOFF_NOT_VERIFIED') {

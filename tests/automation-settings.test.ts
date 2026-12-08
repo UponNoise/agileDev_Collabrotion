@@ -19,7 +19,7 @@ function fixture(t: TestContext, verified = true) {
   const passed = new Set(['codex-worker', 'dsh-qa']);
   const status = (harness: Harness, role: VerifiedRole): PairStatus => ({
     harness, role, status: passed.has(`${harness}-${role}`) ? 'PASS' : 'NOT_VERIFIED',
-    reason: passed.has(`${harness}-${role}`) ? null : role === 'pm' || role === 'lead' ? 'RUN_KIND_UNAVAILABLE' : 'STALE_VERSION',
+    reason: passed.has(`${harness}-${role}`) ? null : role === 'pm' || role === 'lead' ? 'NO_RECORD' : 'STALE_VERSION',
     version: null, currentVersion: null, verifiedAt: null, checks: null,
   });
   const provider = { status, matrix: () => harnesses.flatMap(harness => verifiedRoles.map(role => status(harness, role))) };
@@ -94,7 +94,7 @@ test('automation settings reject invalid actors and unverified role pairs in sea
     seat: 'worker', harness: 'dsh', role: 'worker', status: 'NOT_VERIFIED', reason: 'STALE_VERSION',
   }));
   assert.throws(() => f.update({ seats: { ...workerSeat('unknown'), lead: { actorId: lead.id, harness: 'codex' } } }), errorIs('HARNESS_NOT_VERIFIED', {
-    seat: 'lead', harness: 'codex', role: 'lead', status: 'NOT_VERIFIED', reason: 'RUN_KIND_UNAVAILABLE',
+    seat: 'lead', harness: 'codex', role: 'lead', status: 'NOT_VERIFIED', reason: 'NO_RECORD',
   }));
   assert.equal(f.read().settings.version, 0);
 });
