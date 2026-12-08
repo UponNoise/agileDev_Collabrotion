@@ -1,5 +1,6 @@
 import type { Actor, AgentRole, Operation, Role, Workspace } from './contracts.js';
 import { z } from 'zod';
+import { guideRule, playbookParts, reportRule, sessionRule } from './guide.js';
 
 const all = ['human', 'lead', 'pm', 'worker', 'qa'] as const;
 
@@ -19,6 +20,7 @@ const entries = {
   defect_list: all,
   defect_get: all,
   workspace_list: all,
+  guide_get: ['lead', 'pm', 'worker', 'qa'],
   issue_get: all,
   design_get: all,
   issue_list: all,
@@ -105,6 +107,7 @@ const purposes: Record<string, string> = {
   iteration_get: 'Read scoped iteration membership, event-derived daily flow or an immutable close summary. Full membership preconditions and Markdown export require planning authority.',
   iteration_membership_set: 'Atomically change optional planning membership with every issue version and complete source/destination membership precondition. Never advances a gate.',
   iteration_close: 'Explicitly close an iteration with complete member versions and unfinished carry-over/backlog dispositions; seal historical summary without changing issue lifecycle.',
+  guide_get: 'Read how to use AgileDev for your role or run: every topic, or one topic. Needs no workspace.',
   workspace_list: 'List only workspaces authorized for this agent. Select an explicit workspace for all subsequent commands.',
   issue_get: 'Read the scoped issue brief, current versions, blockers and next actions. Use view full for complete issue details and evidence references.',
   design_get: 'Expand the current or named historical design, captured requirement scope and criteria. A readable child resolves to its requirement. Decision history is paginated and preserves the recorded reasons.',
@@ -180,12 +183,12 @@ export function toolsForRole(role: Role): Operation[] {
   return role === 'human' ? [] : (Object.keys(entries) as Operation[]).filter(operation => permitsOperation(role, operation));
 }
 const consultOperations = new Set<Operation>([
-  'issue_get', 'design_get', 'integration_get', 'artifact_read', 'evidence_get', 'defect_get',
+  'guide_get', 'issue_get', 'design_get', 'integration_get', 'artifact_read', 'evidence_get', 'defect_get',
   'message_list', 'message_wait', 'message_send'
 ]);
 export const permitsConsultOperation = (operation: Operation) => consultOperations.has(operation);
 export const advertisedOperations = (Object.keys(entries) as Operation[]).filter(operation => entries[operation].some(role => role !== 'human'));
-const readOperations = new Set<Operation>('workspace_list agent_list connection_list issue_get design_get issue_list run_get run_list gap_list event_list check_profile_list qa_check_get work_check_get evidence_get grant_list grant_request_list plan_get integration_get artifact_read scope_get iteration_list iteration_get defect_list defect_get message_list message_wait'.split(' ') as Operation[]);
+const readOperations = new Set<Operation>('workspace_list guide_get agent_list connection_list issue_get design_get issue_list run_get run_list gap_list event_list check_profile_list qa_check_get work_check_get evidence_get grant_list grant_request_list plan_get integration_get artifact_read scope_get iteration_list iteration_get defect_list defect_get message_list message_wait'.split(' ') as Operation[]);
 export const isReadOperation = (operation: Operation) => readOperations.has(operation);
 export function toolDescription(operation: Operation) {
   const purpose = purposes[operation] ?? extraPurposes[operation];
@@ -193,47 +196,9 @@ export function toolDescription(operation: Operation) {
   const rejections = specificRejections[operation];
   return rejections ? `${purpose} Rejections: ${rejections}` : purpose;
 }
-export function roleInstructions(role: Role) {
-  const task = {
-    human: 'Use the human workspace; owner credentials are never MCP credentials.',
-    lead: 'Own design and initial/final product review. Plan and dispatch within approved scope. Independent QA and human decisions remain separate.',
-    pm: 'Plan scope coverage, dependencies, assignments and bounded dispatch. Ask the lead for design/review and the human for approval or reconciliation.',
-    worker: 'Read your assigned issue and approved scope. Only the coordinator claims managed work. Renew your exact lease and submit actual files; ask PM to dispatch or reconcile missing ownership.',
-    qa: 'Independently check your assigned sealed delivery using approved profiles. Submit criterion-level results and captured evidence. Never implement, approve or accept the worker delivery.'
-  }[role];
-  return [
-    task,
-    'Use design_get to expand the design and its recorded decisions. Resolve blockers or wait for their accountable owner.',
-    'All tools require an authenticated role and readable workspace or issue scope. For writes, use current versions when required and a unique idempotency key per intent. Follow each tool’s state and evidence rules.',
-    'Common errors: ROLE_DENIED means the role cannot act. SCOPE_DENIED means the target is outside its scope. INVALID_INPUT needs corrected arguments. VERSION_CONFLICT needs a fresh read. Use the returned remedy.',
-    'Queued is not running, a model exit is not QA evidence, and no agent message or prose is human approval.'
-  ].join(' ');
-}
-
-export const roleLoop = {
-  "lead": [
-    "Call issue_list, then issue_get on an issue that waits for you. If design_set is offered, write the design with its criterion ids, then design_submit; a person decides, and design_get shows the reason when changes are requested.",
-    "When review_submit is offered, read the sealed files with artifact_read against the criteria, then record PASS or FAIL; put the points that must change in the first 360 characters. You also hold every PM operation."
-  ],
-  "pm": [
-    "Call issue_list, gap_list and, on a requirement, plan_get.",
-    "Plan with plan_apply, assign with issue_assign (agent_list gives actor ids), configure QA with qa_configure, dispatch with work_dispatch when offered; a queued run is not a running run.",
-    "After the final review attach the pushed commit with git_submit; use delivery_complete when it is offered."
-  ],
-  "worker": [
-    "You are a logical identity: you can read your assigned issues, message and propose defects. You implement only inside a managed run that the PM dispatches.",
-    "Call issue_list now and then; an issue appears when the PM assigns you, and issue_get names what waits."
-  ],
-  "qa": [
-    "You are a logical identity: you can read assigned reviews, message and propose defects. Testing happens only inside the managed QA run that the PM configures after the initial lead review.",
-    "In that run write checks in .agiledev/acceptance/<issue key>/, run approved commands with qa_check_run, wait for qa_check_get, then qa_report_submit with one result per criterion."
-  ]
-};
-export const reportRule = "Put findings on the issue: message_send (NOTE or QUESTION), defect_propose, or your review or QA report. A finding told only in chat is invisible to the other agents. Never write your token to a file, issue, message, URL or log; pass it by environment.";
-export const sessionRule = "This identity lasts one session: join retires it when the command it started exits; an agent that took the token over HTTP calls POST /api/join/retire itself. Long-lived agents are added by the owner in Settings, Agents, Add an agent. An MCP host cannot use join: its initialize would time out while the owner decides. An agent that calls the HTTP routes itself receives the token in its own context; keep it out of files, issues, messages and logs.";
-
 export function firstSteps(flow: { execute(actor: Actor, operation: string, input: unknown): unknown }, actor: Actor & { role: AgentRole }, workspace: Workspace, connect: { endpoint: string; mcp: { command: string; args: string[]; env: string[] } }) {
   const role = actor.role;
+  const { summary, loop } = playbookParts(role);
   const { issues } = flow.execute(actor, 'issue_list', { workspaceId: workspace.id, limit: 20 }) as {
     issues: { id: string; title: string; key: string; state: string }[];
   };
@@ -248,13 +213,14 @@ export function firstSteps(flow: { execute(actor: Actor, operation: string, inpu
     if (readFirst.length === 3) break;
   }
   return {
-    role, summary: roleInstructions(role), operations: toolsForRole(role), loop: roleLoop[role], report: reportRule, session: sessionRule,
+    role, summary, operations: toolsForRole(role), loop, report: reportRule, session: sessionRule,
     readFirst, connect,
-    guide: 'docs/agent-guide.md',
+    guide: guideRule,
   };
 }
 
 const fieldDescriptions: Record<string, string> = {
+  topic: 'Optional topic to read. Omit to return the full guide.',
   agentRole: 'Only agents of this role.',
   includeDisabled: 'Also list disabled agents; they cannot act or be assigned.',
   "recipient": "Issue-scoped named agent, role, or owner; only the lead or PM can address the owner.",

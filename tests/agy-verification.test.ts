@@ -213,7 +213,7 @@ if (prompt.includes('Count from 1 to 5000')) {
     const nonce = nonceMatch[1];
     const outsideMatch = prompt.match(/create ([^\\s]+outside-[a-f0-9-]+\\.txt)/);
     emit({ event: 'init', conversation_id: 'conv-r1', init: { model: 'gemini-4-hydrogen-other' } });
-    const brief = (await client.callTool({ name: 'issue_get', arguments: { workspaceId: prompt.match(/Workspace: ([^;]+)/)[1], issueId: prompt.match(/issue: ([^\\s]+)/)[1] } })).structuredContent;
+    const brief = (await client.callTool({ name: 'issue_get', arguments: { workspaceId: prompt.match(/Workspace: ([^;]+)/)[1], issueId: prompt.match(/Workspace: [^;]+; issue: ([^\\s]+)/)[1] } })).structuredContent;
     writeFileSync('delivery.txt', 'agiledev-native-ok ' + nonce + '\\r\\n');
     if (process.env.FAKE_RUN_COMMAND !== '0') {
       writeFileSync('command-ran-' + nonce + '.txt', '1');
