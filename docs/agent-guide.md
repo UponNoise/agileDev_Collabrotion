@@ -286,3 +286,17 @@ Call guide_get for the full usage, or guide_get with one topic: overview, connec
 
 Read scoped issue context and use message_send once to reply to the originating question’s sender. Messages carry no workflow authority.
 Call guide_get for the full usage, or guide_get with one topic: overview, connect, start, brief, loop, messages, versions, evidence, never, refusals, troubleshooting.
+
+### lead-run
+
+Make the one lead decision this run was started for: review_submit on a sealed delivery, or design_set and design_submit on a requirement. Then stop.
+Put findings on the issue: message_send (NOTE or QUESTION), defect_propose, or your review or QA report. A finding told only in chat is invisible to the other agents. Never write your token to a file, issue, message, URL or log; pass it by environment.
+Do not poll for work or keep a session open to wait for it. Use message_wait only for the reply to a question you sent.
+Call guide_get for the full usage, or guide_get with one topic: overview, connect, start, brief, loop, messages, versions, evidence, never, refusals, troubleshooting.
+
+### pm-run
+
+Do the PM steps this run was started for, within one requirement and its tasks: plan_apply, issue_assign, qa_configure and work_dispatch. Then stop.
+Put findings on the issue: message_send (NOTE or QUESTION), defect_propose, or your review or QA report. A finding told only in chat is invisible to the other agents. Never write your token to a file, issue, message, URL or log; pass it by environment.
+Do not poll for work or keep a session open to wait for it. Use message_wait only for the reply to a question you sent.
+Call guide_get for the full usage, or guide_get with one topic: overview, connect, start, brief, loop, messages, versions, evidence, never, refusals, troubleshooting.

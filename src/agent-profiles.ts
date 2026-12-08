@@ -187,6 +187,16 @@ const consultOperations = new Set<Operation>([
   'message_list', 'message_wait', 'message_send'
 ]);
 export const permitsConsultOperation = (operation: Operation) => consultOperations.has(operation);
+
+export const seatStepOperations = {
+  lead: ['review_submit', 'design_set', 'design_submit'],
+  pm: ['plan_apply', 'issue_assign', 'qa_configure', 'work_dispatch'],
+} as const satisfies Record<'lead' | 'pm', readonly Operation[]>;
+const seatRunOperations: Record<'lead' | 'pm', Set<Operation>> = {
+  lead: new Set<Operation>(['guide_get', 'issue_get', 'design_get', 'evidence_get', 'artifact_read', 'integration_get', 'defect_list', 'defect_get', 'message_list', 'message_wait', 'message_send', 'defect_propose', ...seatStepOperations.lead]),
+  pm: new Set<Operation>(['guide_get', 'issue_get', 'design_get', 'evidence_get', 'plan_get', 'scope_get', 'agent_list', 'check_profile_list', 'defect_list', 'defect_get', 'message_list', 'message_wait', 'message_send', 'defect_propose', ...seatStepOperations.pm]),
+};
+export const permitsSeatRunOperation = (kind: 'lead' | 'pm', operation: Operation) => seatRunOperations[kind].has(operation);
 export const advertisedOperations = (Object.keys(entries) as Operation[]).filter(operation => entries[operation].some(role => role !== 'human'));
 const readOperations = new Set<Operation>('workspace_list guide_get agent_list connection_list issue_get design_get issue_list run_get run_list gap_list event_list check_profile_list qa_check_get work_check_get evidence_get grant_list grant_request_list plan_get integration_get artifact_read scope_get iteration_list iteration_get defect_list defect_get message_list message_wait'.split(' ') as Operation[]);
 export const isReadOperation = (operation: Operation) => readOperations.has(operation);

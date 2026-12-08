@@ -286,6 +286,35 @@ test('agy models, overrides, effort parsing, and invalid overrides work as speci
   assert.equal(existsSync(invalidCtx.directory), false);
 });
 
+test('agy starts lead and PM seats read-only with their model and effort', { timeout: 15000 }, async t => {
+  const f = setup(t);
+  process.env.AGILEDEV_AGY_CONSULT_MODEL = 'fixture-owner-high';
+  for (const kind of ['lead', 'pm'] as const) {
+    const entry = f.makeEntry({ FAKE_AGY_SEQ: kind });
+    const adapter = new NativeAdapter(() => [entry]);
+    const observed: RunModelSettings[] = [];
+    const context = f.makeContext(kind, {
+      kind, tools: kind === 'lead' ? 'read' : 'none',
+      seat: { model: 'fixture-seat-low', effort: 'xhigh' },
+      onModelSettings: settings => observed.push(settings),
+    });
+    assert.equal((await (await adapter.start(context)).result).outcome, 'succeeded');
+    const { args } = JSON.parse(readFileSync(join(f.recordDir, `invocation-${kind}.json`), 'utf8')) as { args: string[] };
+    assert.equal(args[args.indexOf('--model') + 1], 'fixture-seat-low');
+    assert.equal(args[args.indexOf('--effort') + 1], 'xhigh');
+    assert.ok(!args.includes('--mode') && !args.includes('--sandbox'));
+    const settings = JSON.parse(readFileSync(args[args.indexOf('--settings') + 1]!, 'utf8'));
+    assert.equal(settings.toolPermission, 'request-review');
+    assert.equal(settings.allowNonWorkspaceAccess, false);
+    assert.deepEqual(settings.permissions.deny, ['write_file(*)', 'command(*)', 'read_url(*)', 'execute_url(*)']);
+    assert.deepEqual(observed, [{
+      model: { value: 'fixture-seat-low', source: 'seat' },
+      reasoningEffort: { value: 'xhigh', source: 'seat' },
+    }]);
+    await assert.rejects(adapter.start(f.makeContext(`${kind}-off`, { kind, seat: { model: null, effort: 'off' } })), { code: 'INVALID_MODEL_SETTING' });
+  }
+});
+
 test('agy decodes init, result, errors, malformed lines, steps cap/redaction, and loaded servers', { timeout: 15000 }, async t => {
   const f = setup(t);
 

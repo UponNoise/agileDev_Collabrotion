@@ -1358,6 +1358,8 @@ const cardPairs: [string, string][] = [
   ['Only these commands count as independent QA evidence.', '只有这里的命令能作为独立测试的证据。'],
   ['Add a command', '添加命令'],
   ['Answering', '回答提问'],
+  ['Lead decision', '组长决定'],
+  ['Planning and dispatch', '规划与派发'],
   ['Completed', '完成'],
   ['Lost', '失联'],
   ['Stopped', '已停止'],

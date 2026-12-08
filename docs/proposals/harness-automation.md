@@ -129,6 +129,8 @@ Rules:
 - Independence is unchanged. A lead run has its own session, so `review_submit` already refuses a session that reviews its own delivery. The lead seat's actor must differ from the issue's assignee.
 - Budgets: like consult (10 minutes) for `pm` and for design drafting; the run time budget for review.
 
+Refined on 2026-12-08 while designing B32a: PM runs plan through `plan_apply`, which creates tasks, so they do not get `issue_create`. A service function queues seat runs; B33 calls it from the flow driver and B32b from `verify-harness`. One lead or PM run per issue can be queued or running at a time, and none starts while a run of the issue is uncertain. A seat run that ends without a decision or a message fails with `SEAT_DECISION_REQUIRED`. A wake requested from a seat run is stored without starting a consult.
+
 ### 3.3 Verification per harness and role
 
 - `verify-harness <harness> <role> [--record]` generalizes `verify-consult` and `verify-agy`. The roles are `worker`, `qa`, `lead`, `pm` and `consult`.

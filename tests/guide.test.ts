@@ -62,14 +62,18 @@ test('guide_get selects logical and managed subjects without a workspace argumen
     id: 'question', workspaceId, issueId, kind: 'QUESTION', recipient: { kind: 'actor', actorId: worker.id, role: worker.role },
   }, workspaceId);
   const runBase = { workspaceId, issueId, designId, actorId: worker.id, harness: 'codex', state: 'RUNNING', version: 1, createdAt: '2026-12-07T00:00:00Z', scopeRevision: 1 } as const;
+  const seat = { issueVersion: 1, offered: [], review: null, model: null, effort: null };
   const runs: [Run, GuideSubject][] = [
     [{ ...runBase, id: 'implementation-run', kind: 'implementation' }, 'worker-run'],
     [{ ...runBase, id: 'legacy-run' }, 'worker-run'],
     [{ ...runBase, id: 'qa-run', kind: 'qa', actorId: 'qa' }, 'qa-run'],
     [{ ...runBase, id: 'consult-run', kind: 'consult', consult: { questionId: 'question', mode: 'fresh' } }, 'consult-run'],
+    [{ ...runBase, id: 'lead-run', kind: 'lead', actorId: 'lead', seat }, 'lead-run'],
+    [{ ...runBase, id: 'pm-run', kind: 'pm', actorId: 'pm', seat }, 'pm-run'],
   ];
   for (const [run, subject] of runs) {
-    const actor: Actor = { ...worker, id: `${run.id}-actor`, role: run.kind === 'qa' ? 'qa' : 'worker', runId: run.id, principalId: run.actorId, workspaceIds: [workspaceId] };
+    const role = !run.kind || run.kind === 'implementation' || run.kind === 'consult' ? 'worker' : run.kind;
+    const actor: Actor = { ...worker, id: `${run.id}-actor`, role, runId: run.id, principalId: run.actorId, workspaceIds: [workspaceId] };
     store.put('run', { ...run, executionActorId: actor.id }, workspaceId);
     assert.deepEqual(flow.execute(actor, 'guide_get', {}), guide(subject));
     assert.deepEqual(flow.execute(actor, 'guide_get', { topic: 'playbook' }), guide(subject, 'playbook'));

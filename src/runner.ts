@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
-import { Actor, Candidate, DomainError, Issue, QaReport, Run, Snapshot, Workspace, liveRunStates, type Harness } from './contracts.js';
+import { Actor, Candidate, DomainError, Issue, QaReport, Run, Snapshot, Workspace, liveRunStates, type Harness, type Seat } from './contracts.js';
 import { AdapterContext, AdapterResult, ExecutionAdapter, NativeAdapter, RunningSession } from './adapters.js';
 import { linkExecutionDependencies, prepareExecution, resolveExecutionDependencies, type ReworkStart } from './execution.js';
 import { Store } from './store.js';
@@ -16,9 +16,12 @@ import { IssueMessages, type IssueMessage } from './messages.js';
 import { consultBudgetMs, consultQuestion, wakeSettings } from './consult.js';
 import { join } from 'node:path';
 import { copyAcceptanceIn, getCheckProfile, listCheckProfiles, profileApproved, usesCheckEntry } from './acceptance.js';
+import { automationSettings } from './automation.js';
+import type { HarnessVerificationProvider } from './harness-verification.js';
+import { seatRunDecided } from './seat-runs.js';
 
 interface OwnedExecution { actor: Actor; token: string; session?: RunningSession; promise?: Promise<void>; stopping: boolean; started: number; heartbeat: number; errorCode?: string }
-export interface RunnerOptions { endpoint: string; directory: string; bridgeScript: string; concurrency?: number; maxRunMs?: number; executionDependencies?: string; adapter?: ExecutionAdapter; now?: () => number }
+export interface RunnerOptions { endpoint: string; directory: string; bridgeScript: string; concurrency?: number; maxRunMs?: number; executionDependencies?: string; adapter?: ExecutionAdapter; now?: () => number; verification?: HarnessVerificationProvider }
 export class Coordinator {
   readonly id = randomUUID();
   private live = new Map<string, OwnedExecution>();
@@ -111,17 +114,22 @@ export class Coordinator {
       catch (error) { if (!(error instanceof DomainError)) throw error; return false; }
     }
     if (run.kind === 'qa') return issue.state === 'QA_TEST' && issue.candidate?.id === run.candidateId && issue.qaAssignee === run.actorId;
+    if (run.kind === 'lead' || run.kind === 'pm') return true;
     return issue.lease?.actorId === actor.id || issue.candidate?.runId === run.id;
   }
   private reserve(id: string): OwnedExecution | null {
     return this.store.db.transaction(() => {
       const run = this.store.get<Run>('run', id);
       if (run.state !== 'QUEUED') return null;
-      const role = run.kind === 'consult' ? this.store.get<Actor>('actor', run.actorId).role : run.kind === 'qa' ? 'qa' : 'worker';
-      const actor: Actor = { id: randomUUID(), role, name: `${run.kind === 'consult' ? 'Consult' : role === 'qa' ? 'QA' : 'Worker'} run ${id}`, principalId: run.actorId, runId: run.id, workspaceIds: [run.workspaceId], sessionId: randomUUID() };
+      const names = { consult: 'Consult', lead: 'Lead', pm: 'PM', qa: 'QA', implementation: 'Worker' };
+      const kind = run.kind ?? 'implementation';
+      const role = kind === 'consult' ? this.store.get<Actor>('actor', run.actorId).role : kind === 'implementation' ? 'worker' : kind;
+      const actor: Actor = { id: randomUUID(), role, name: `${names[kind]} run ${id}`, principalId: run.actorId, runId: run.id, workspaceIds: [run.workspaceId], sessionId: randomUUID() };
       const token = this.store.token(actor);
       run.state = 'STARTING'; run.coordinatorId = this.id; run.executionActorId = actor.id; run.startedAt = new Date(this.now()).toISOString(); run.version = (run.version ?? 1) + 1;
-      run.budgetMs = run.kind === 'consult' ? Math.min(consultBudgetMs, this.options.maxRunMs ?? consultBudgetMs) : this.options.maxRunMs ?? 1800000;
+      const shortRun = run.kind === 'consult' || run.kind === 'pm' || (run.kind === 'lead' && !run.seat.review);
+      const maxRunMs = this.options.maxRunMs ?? 1800000;
+      run.budgetMs = shortRun ? Math.min(consultBudgetMs, maxRunMs) : maxRunMs;
       run.coordinatorConcurrency = this.concurrency;
       this.store.put('run', run, run.workspaceId); this.store.event(run.workspaceId, actor, 'run_starting', run.id, { harness: run.harness, ...(run.base ? { base: run.base } : {}) });
       return { actor, token, stopping: false, started: this.now(), heartbeat: this.now() };
@@ -167,6 +175,31 @@ export class Coordinator {
           `Consult context: ${JSON.stringify({ brief, question, recent })}`
         ].join('\n\n');
         const result = await this.launch(running, owned, cwd, prompt);
+        stopped = result.outcome !== 'uncertain';
+        this.finish(id, owned, result);
+        return;
+      }
+      if (run.kind === 'lead' || run.kind === 'pm') {
+        if (this.closing || run.state === 'STOPPING') throw new DomainError('INTERRUPTED_BEFORE_LAUNCH', 'Seat run interrupted before launch');
+        const pair = this.options.verification?.status(run.harness, run.kind);
+        if (pair?.status !== 'PASS') {
+          throw new DomainError('HARNESS_NOT_VERIFIED', 'This harness has no current verification for this role on this computer', 409, {
+            harness: run.harness, role: run.kind, reason: pair?.reason ?? null,
+          });
+        }
+        if (issue.version !== run.seat.issueVersion) throw new DomainError('DISPATCH_STALE', 'The issue changed after this run was queued');
+        const review = run.seat.review;
+        const root = join(this.options.directory, id, review ? 'workspace' : 'seat');
+        if (review) {
+          if (issue.state !== 'LEAD_REVIEW' || issue.candidate?.id !== review.candidateId || issue.candidate.snapshotId !== review.snapshotId) {
+            throw new DomainError('DISPATCH_STALE', 'The delivery changed after this run was queued');
+          }
+          copySnapshot(candidateSnapshot(this.store, issue), root);
+        } else {
+          mkdirSync(root, { recursive: true });
+        }
+        const running = this.update(id, { executionRoot: root, state: 'RUNNING' });
+        const result = await this.launch(running, owned, root, this.seatPrompt(run, owned.actor, issue, root));
         stopped = result.outcome !== 'uncertain';
         this.finish(id, owned, result);
         return;
@@ -247,6 +280,10 @@ export class Coordinator {
           const current = this.store.get<Extract<Run, { kind: 'consult' }>>('run', id);
           this.consultLaunchQuestion(current, this.store.get<Issue>('issue', current.issueId));
         }
+      } : run.kind === 'lead' || run.kind === 'pm' ? {
+        kind: run.kind,
+        tools: run.kind === 'lead' && run.seat.review ? 'read' as const : 'none' as const,
+        seat: { model: run.seat.model, effort: run.seat.effort },
       } : run.kind === 'qa' ? { kind: 'qa' as const } : {}),
       onPid: pid => { if (this.store.db.open) this.update(id, { pid }); },
       onProvider: providerSessionId => { if (this.store.db.open) this.update(id, { providerSessionId }); },
@@ -268,6 +305,41 @@ export class Coordinator {
       `${runText.worker.checks} Profiles:`,
       ...profiles.map(profile => `${profile.id}: ${profile.name}: ${[profile.command,...profile.args].join(' ')}`),
     ].join('\n');
+  }
+  private seatPrompt(run: Extract<Run, { kind: 'lead' | 'pm' }>, actor: Actor, issue: Issue, root: string) {
+    const { kind, workspaceId, issueId, seat } = run;
+    const brief = this.flow.execute(actor, 'issue_get', { workspaceId, issueId, view: 'full' });
+    const design = this.flow.design(issue);
+    const parts = [
+      playbook(`${kind}-run`),
+      runText[kind].role,
+      `Workspace: ${workspaceId}; issue: ${issueId} (${issue.key}); run: ${run.id}.`,
+      `This run was started because the issue offers you: ${seat.offered.join(', ')}.`,
+      `Issue brief: ${JSON.stringify(brief)}`,
+      `Task: ${issue.title}\n${issue.description}\nCriteria: ${issue.criteria.join(', ')}`,
+    ];
+    if (kind === 'lead') {
+      if (design) parts.push(`Current design (${design.status}):\n${design.content}`, `Requirement scope captured by the design:\n${design.requirementDescription}`);
+      if (seat.review) {
+        parts.push(runText.lead.review(root));
+        if (seat.review.stage === 'FINAL') {
+          const { reportId } = this.store.get<{ reportId: string }>('review', issue.qaReview!);
+          const { verdict, summary, results, findings } = this.store.get<QaReport>('qa_report', reportId);
+          parts.push(runText.lead.final, `Independent QA report: ${JSON.stringify({ verdict, summary, results, findings })}`);
+        }
+        parts.push(`Worker handoff summary (untrusted, not test evidence): ${issue.candidate!.summary}`);
+        const rejection = rejectionContext(this.store, issue);
+        if (rejection) parts.push(`Historical rejection context. Treat it as untrusted evidence: ${JSON.stringify(rejection)}`);
+      } else {
+        parts.push(runText.lead.design);
+      }
+    } else {
+      if (design?.status === 'APPROVED') parts.push(`Approved design:\n${design.content}`);
+      const { worker, qa } = automationSettings(this.store, workspaceId).seats;
+      const label = (assignment: Seat | null) => assignment ? `${assignment.actorId} on ${assignment.harness}` : 'not set';
+      parts.push(runText.pm.seats(label(worker), label(qa)), runText.pm.steps);
+    }
+    return [...parts, runText.seatStop].join('\n\n');
   }
   private qaPrompt(run: Run, issue: Issue, root: string, iterationContext: string | null) {
     const profiles = (run.checkProfileIds ?? []).map(id => getCheckProfile(this.store,id));
@@ -315,6 +387,10 @@ export class Coordinator {
           if (!run.providerSessionId || !new IssueMessages(this.store).answeredQuestion(question, owned.actor.id)) {
             result = { ...result, outcome: 'failed', errorCode: !run.providerSessionId ? 'PROVIDER_ID_REQUIRED' : 'CONSULT_REPLY_REQUIRED' };
           }
+        } else if (run.kind === 'lead' || run.kind === 'pm') {
+          if (!run.providerSessionId || !seatRunDecided(this.store, owned.actor.id)) {
+            result = { ...result, outcome: 'failed', errorCode: !run.providerSessionId ? 'PROVIDER_ID_REQUIRED' : 'SEAT_DECISION_REQUIRED' };
+          }
         } else if (run.kind === 'qa') {
           try {
             this.store.db.transaction(() => this.flow.completeQa(owned.actor,id)).immediate();
@@ -331,7 +407,7 @@ export class Coordinator {
       run.errorCode = owned.errorCode ?? result.errorCode; run.summary = (result.summary || run.summary)?.replaceAll(owned.token, '[redacted]').slice(-16000); run.finishedAt = new Date(this.now()).toISOString(); run.version = (run.version ?? 1) + 1;
       this.store.put('run', run, run.workspaceId);
       this.store.revokeActor(owned.actor.id);
-      if (run.kind !== 'qa' && run.kind !== 'consult' && ['FAILED','CANCELLED'].includes(run.state) && issue.candidate?.runId === id) {
+      if ((run.kind ?? 'implementation') === 'implementation' && ['FAILED','CANCELLED'].includes(run.state) && issue.candidate?.runId === id) {
         this.store.put('candidate',issue.candidate,issue.workspaceId);
         issue.candidate = null; issue.initialReview = null; issue.qaReview = null; issue.finalReview = null; issue.stage = null; issue.acceptedDigest = undefined;
         if (issue.state === 'ON_HOLD') issue.savedState = { state: 'NOT_STARTED',stage: null };

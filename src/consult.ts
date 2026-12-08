@@ -48,7 +48,8 @@ function recipientHarness(store: Store, issue: Issue, recipient: Extract<IssueMe
 }
 
 export function admitConsult(store: Store, actor: Actor, issue: Issue, message: IssueMessage, now: number, available?: ConsultAvailability) {
-  if (actor.runId && store.get<Run>('run', actor.runId).kind === 'consult') return { state: 'STORED', reason: 'WAKE_NESTED' } as const;
+  const senderKind = actor.runId ? store.get<Run>('run', actor.runId).kind : undefined;
+  if (senderKind === 'consult' || senderKind === 'lead' || senderKind === 'pm') return { state: 'STORED', reason: 'WAKE_NESTED' } as const;
   if (!wakeSettings(store, issue.workspaceId).enabled) return { state: 'STORED', reason: 'WAKE_DISABLED' } as const;
   if (message.recipient.kind !== 'actor') return { state: 'STORED', reason: 'WAKE_UNAVAILABLE' } as const;
   const recipient = message.recipient;
