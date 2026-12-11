@@ -111,7 +111,7 @@ test('BrandMark renders distinct gradient ids and add-workspace submits bindRemo
   assert.match(readFileSync(new URL('../src/http.ts', import.meta.url), 'utf8'), /path === '\/favicon\.svg'/);
 
   const viewsSource = readFileSync(new URL('../web/WorkspaceViews.tsx', import.meta.url), 'utf8');
-  assert.match(viewsSource, /mutation<\{ workspace: Workspace; binding\?: GitBinding \}>\('workspace_register',[\s\S]*?bindRemote:\s*'origin'/);
+  assert.match(viewsSource, /mutation<\{ workspace: Workspace; binding\?: GitBinding \}>\('workspace_register',[\s\S]*?bindRemote:\s*'origin',[\s\S]*?bindRemoteOptional:\s*true/);
   assert.match(viewsSource, /className="btn sm addws5"/);
   assert.match(viewsSource, /boardData\.notOnBoard\.length/);
 });
