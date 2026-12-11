@@ -183,7 +183,7 @@ export const schemas = {
   defect_withdraw: defectCoreSchemas.withdraw.extend(mutation),
   defect_list: defectCoreSchemas.list,
   defect_get: defectCoreSchemas.get,
-  workspace_register: z.object({ ...mutation, root: text, name: z.string().min(1).max(120), prefix: z.string().regex(/^[A-Z][A-Z0-9]{1,9}$/), bindRemote: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$/).optional() }).strict(),
+  workspace_register: z.object({ ...mutation, root: text, name: z.string().min(1).max(120), prefix: z.string().regex(/^[A-Z][A-Z0-9]{1,9}$/), bindRemote: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$/).optional(), bindRemoteOptional: z.boolean().optional() }).strict(),
   workspace_list: z.object({}).strict(),
   guide_get: z.object({ topic: z.enum(guideTopics).optional() }).strict(),
   inbox_list: z.object({ workspaceId: id.optional(),kind: z.enum(inboxKinds).optional(),offset: z.number().int().nonnegative().default(0),limit: z.number().int().min(1).max(100).default(20) }).strict(),

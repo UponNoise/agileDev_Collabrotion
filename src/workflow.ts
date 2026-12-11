@@ -506,7 +506,7 @@ export class Workflow {
     }
     if (issue.state === 'USER_ACCEPTANCE' && candidate?.snapshotId) {
       if (digest && riskHash) offer('delivery_decide', { candidateId: candidate.id, digest, riskHash });
-      const gitRequired = (issue.artifactMode ?? (workspace.commonDir ? 'git' : 'artifact')) === 'git';
+      const gitRequired = (issue.artifactMode ?? (workspace.commonDir && workspace.gitBindingId ? 'git' : 'artifact')) === 'git';
       if (gitRequired && workspace.gitBindingId) {
         offer('git_submit', { candidateId: candidate.id });
         if (submission?.candidateId === candidate.id && submission.snapshotId === candidate.snapshotId &&
@@ -861,7 +861,7 @@ export class Workflow {
       risk.id === d.id && risk.version === d.version)).map(({ id, version }) => ({ id, version }));
     if (missingMinors.length) blockers.push('MINOR_ACKNOWLEDGEMENT_REQUIRED');
     const workspace = s.get<Workspace>('workspace',issue.workspaceId);
-    if ((issue.artifactMode ?? (workspace.commonDir ? 'git' : 'artifact')) === 'git') {
+    if ((issue.artifactMode ?? (workspace.commonDir && workspace.gitBindingId ? 'git' : 'artifact')) === 'git') {
       if (!issue.gitSubmissionId) blockers.push('GIT_VERIFICATION_REQUIRED');
       else {
         const git = s.get<GitSubmission>('git_submission',issue.gitSubmissionId);
@@ -923,13 +923,23 @@ export class Workflow {
       try { commonDir = realpathSync(resolve(root, execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).trim())); } catch {}
       const w: Workspace = { id: randomUUID(), name: a.name, prefix: a.prefix, root, commonDir, sequence: 0 };
       if (a.bindRemote) {
-        if (!commonDir) throw new DomainError('GIT_WORKSPACE_REQUIRED', 'Select a Git repository with a GitHub origin');
-        const binding = inspectGitBinding(w, a.bindRemote, actor.id);
-        s.put('git_binding', binding, w.id);
-        w.gitBindingId = binding.id;
-        s.put('workspace', w, w.id);
-        s.event(w.id, actor, op, w.id, { name: w.name, bindingId: binding.id });
-        return { workspace: w, binding };
+        if (!commonDir) {
+          if (!a.bindRemoteOptional) throw new DomainError('GIT_WORKSPACE_REQUIRED', 'Select a Git repository with a GitHub origin');
+        } else {
+          let binding: GitBinding | undefined;
+          try {
+            binding = inspectGitBinding(w, a.bindRemote, actor.id);
+          } catch (error) {
+            if (!a.bindRemoteOptional || !(error instanceof DomainError) || !['UNSUPPORTED_PROVIDER', 'GIT_BINDING_UNAVAILABLE', 'REPOSITORY_INVALID'].includes(error.code)) throw error;
+          }
+          if (binding) {
+            s.put('git_binding', binding, w.id);
+            w.gitBindingId = binding.id;
+            s.put('workspace', w, w.id);
+            s.event(w.id, actor, op, w.id, { name: w.name, bindingId: binding.id });
+            return { workspace: w, binding };
+          }
+        }
       }
       s.put('workspace', w, w.id); s.event(w.id, actor, op, w.id, { name: w.name });
       return { workspace: w };
@@ -1058,10 +1068,12 @@ export class Workflow {
       w.sequence++; s.put('workspace', w, w.id);
       const i: Issue = { id: randomUUID(), workspaceId: w.id, key: `${w.prefix}-${String(w.sequence).padStart(4, '0')}`, parentId: a.parentId ?? null, title: a.title, description: a.description, criteria: [...new Set<string>(a.criteria)], version: 1, scopeRevision: 1, state: 'NOT_STARTED', stage: null, assignee: null, harness: null, dependencies: [], priority: 2, plannedStart: null, dueDate: null, designId: null, fence: 0, lease: null, candidate: null, initialReview: null, qaReview: null, finalReview: null, savedState: null };
       const parent = a.parentId ? s.get<Issue>('issue',a.parentId) : null;
-      i.artifactMode = parent?.artifactMode ?? a.artifactMode ?? (w.commonDir ? 'git' : 'artifact'); i.artifactReason = parent?.artifactReason ?? a.artifactReason ?? (!w.commonDir ? 'Non-Git workspace delivery' : undefined);
+      const gitDelivery = !!w.commonDir && !!w.gitBindingId;
+      i.artifactMode = parent?.artifactMode ?? a.artifactMode ?? (gitDelivery ? 'git' : 'artifact');
+      i.artifactReason = parent?.artifactReason ?? a.artifactReason ?? (!gitDelivery ? (w.commonDir ? 'Local Git workspace without GitHub binding' : 'Non-Git workspace delivery') : undefined);
       i.designBindingId = i.artifactMode === 'artifact' ? undefined : parent?.designBindingId ?? w.gitBindingId;
       if (a.artifactMode && parent?.artifactMode && a.artifactMode !== parent.artifactMode) throw new DomainError('ARTIFACT_MODE_MISMATCH','Child delivery mode follows the approved parent scope');
-      if (i.artifactMode === 'artifact' && w.commonDir && !i.artifactReason) throw new DomainError('ARTIFACT_REASON_REQUIRED','Non-Git delivery in a Git workspace needs an explicit reviewed reason');
+      if (i.artifactMode === 'artifact' && gitDelivery && !i.artifactReason) throw new DomainError('ARTIFACT_REASON_REQUIRED','Non-Git delivery in a Git workspace needs an explicit reviewed reason');
       s.put('issue', i, w.id); validateDependencyGraph(s.list<Issue>('issue',w.id)); s.event(w.id, actor, op, i.id, { key: i.key, version: 1 });
       return { issue: this.display(i) };
     }

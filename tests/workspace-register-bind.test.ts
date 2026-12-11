@@ -147,3 +147,81 @@ test('workspace_register without bindRemote keeps existing unbound registration 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('workspace_register with bindRemoteOptional registers UGit, local Git, and plain folders while still binding GitHub', () => {
+  const ugitRoot = mkdtempSync(join(tmpdir(), 'agiledev-reg-ugit-'));
+  const localRoot = mkdtempSync(join(tmpdir(), 'agiledev-reg-localgit-'));
+  const plainRoot = mkdtempSync(join(tmpdir(), 'agiledev-reg-plain-'));
+  const ghRoot = mkdtempSync(join(tmpdir(), 'agiledev-reg-gh-'));
+  const store = new Store(':memory:');
+  const flow = new Workflow(store);
+  const owner = store.bootstrap().actor;
+  try {
+    git(ugitRoot, 'init');
+    git(ugitRoot, 'remote', 'add', 'origin', 'https://git.code.tencent.com/CananA/proj_DF.git');
+    const ugitRes = flow.execute(owner, 'workspace_register', {
+      root: ugitRoot,
+      name: 'DXZW',
+      prefix: 'DXZW',
+      bindRemote: 'origin',
+      bindRemoteOptional: true,
+      idempotencyKey: randomUUID()
+    }) as { workspace: Workspace; binding?: GitBinding };
+    assert.equal(ugitRes.workspace.root, realpathSync(ugitRoot));
+    assert.ok(ugitRes.workspace.commonDir);
+    assert.equal(ugitRes.workspace.gitBindingId, undefined);
+    assert.equal(ugitRes.binding, undefined);
+
+    const issue = (flow.execute(owner, 'issue_create', {
+      workspaceId: ugitRes.workspace.id,
+      title: 'UGit local delivery test',
+      description: 'Verify non-GitHub Git workspaces default to local snapshot delivery',
+      criteria: ['AC1'],
+      idempotencyKey: randomUUID()
+    }) as { issue: { artifactMode?: string; artifactReason?: string } }).issue;
+    assert.equal(issue.artifactMode, 'artifact');
+    assert.equal(issue.artifactReason, 'Local Git workspace without GitHub binding');
+
+    git(localRoot, 'init');
+    const localRes = flow.execute(owner, 'workspace_register', {
+      root: localRoot,
+      name: 'LocalGit',
+      prefix: 'LOC',
+      bindRemote: 'origin',
+      bindRemoteOptional: true,
+      idempotencyKey: randomUUID()
+    }) as { workspace: Workspace; binding?: GitBinding };
+    assert.ok(localRes.workspace.commonDir);
+    assert.equal(localRes.binding, undefined);
+
+    const plainRes = flow.execute(owner, 'workspace_register', {
+      root: plainRoot,
+      name: 'Plain',
+      prefix: 'PLN',
+      bindRemote: 'origin',
+      bindRemoteOptional: true,
+      idempotencyKey: randomUUID()
+    }) as { workspace: Workspace; binding?: GitBinding };
+    assert.equal(plainRes.workspace.commonDir, null);
+    assert.equal(plainRes.binding, undefined);
+
+    git(ghRoot, 'init');
+    git(ghRoot, 'remote', 'add', 'origin', 'https://github.com/acme/demo.git');
+    const ghRes = flow.execute(owner, 'workspace_register', {
+      root: ghRoot,
+      name: 'GitHubRepo',
+      prefix: 'GHR',
+      bindRemote: 'origin',
+      bindRemoteOptional: true,
+      idempotencyKey: randomUUID()
+    }) as { workspace: Workspace; binding?: GitBinding };
+    assert.equal(ghRes.binding?.repository, 'acme/demo');
+    assert.equal(ghRes.workspace.gitBindingId, ghRes.binding?.id);
+  } finally {
+    store.close();
+    rmSync(ugitRoot, { recursive: true, force: true });
+    rmSync(localRoot, { recursive: true, force: true });
+    rmSync(plainRoot, { recursive: true, force: true });
+    rmSync(ghRoot, { recursive: true, force: true });
+  }
+});

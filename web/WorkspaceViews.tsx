@@ -414,7 +414,8 @@ function WorkspaceRegisterForm({
         root: root.trim(),
         name: name.trim(),
         prefix: prefix.trim(),
-        bindRemote: 'origin'
+        bindRemote: 'origin',
+        bindRemoteOptional: true
       });
       key.current = crypto.randomUUID();
       onRegistered(result.workspace, result.binding);
@@ -429,7 +430,7 @@ function WorkspaceRegisterForm({
   const fields = (
     <>
       <p className="notice">
-        {t('Every workspace is bound to a GitHub repository; deliveries are verified against its commits.')}
+        {t('GitHub repositories are bound automatically for commit verification. Other Git repositories (such as UGit or local repos) and plain folders work directly with local snapshot delivery.')}
       </p>
       <Field label={t('Name')}>
         <input
@@ -460,7 +461,7 @@ function WorkspaceRegisterForm({
           }}
         />
       </Field>
-      <Field label={t('Project folder (Git repository)')} hint={t('Use an existing absolute directory. Its contents stay local.')}>
+      <Field label={t('Project folder')} hint={t('Use an existing absolute directory. Its contents stay local.')}>
         <input
           name="root"
           required
