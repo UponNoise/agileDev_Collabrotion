@@ -15,7 +15,7 @@ import { cardShown } from './decision-model';
 import { useText } from './Preferences';
 import { blockerSentence, kindSentence, rejectionSentence } from './sentences';
 
-interface Review { id: string; verdict: 'PASS' | 'FAIL'; reason?: string }
+interface Review { id: string; verdict: 'PASS' | 'FAIL'; reason?: string; humanSummary?: string }
 interface Task { key: string; title: string; state: string }
 interface DeliveryData {
   packet: IssueData;
@@ -306,50 +306,10 @@ export function DeliveryCard({ entry, gone, hasNext, onNext }: CardProps) {
   const changeLines = card.seen && card.previous && card.data
     ? deliveryChanges(deliverySnapshot(card.previous), deliverySnapshot(card.data)).map((item) => formatDeliveryChange(item, t, severity, resultText))
     : [];
-  return (
-    <CardFrame
-      entry={entry}
-      kindLabel={render(kindSentence('DELIVERY_ACCEPTANCE'))}
-      title={entry.title}
-      who={<WhoWhen entry={entry} />}
-      audit={[
-        ...auditRows(entry), ['Issue version', issue.version], ['Candidate', candidate?.id], ['Digest', packet.deliveryDigest],
-        ['Risk hash', packet.decisionRisks?.hash], ['Snapshot', candidate?.snapshotId], ['Snapshot hash', packet.snapshot?.hash],
-        ['Initial review', issue.initialReview], ['QA review', issue.qaReview], ['Final review', issue.finalReview],
-        ['Commit', linkedCommits.map(({ repository, sha }) => `${repository}@${sha}`).join(', ') || undefined]
-      ]}
-      bar={bar}
-    >
-      <ChangeNotice seen={card.seen} lines={changeLines.length ? changeLines : [t('The delivery changed while you were reading it.')]} />
-      <ul className="facts" aria-label={t('Facts')}>
-        <li>{t('{passed} of {total} criteria passed').replace('{passed}', String(passed)).replace('{total}', String(issue.criteria.length))}</li>
-        <li>{t(reviewsPassed ? 'Both lead reviews passed' : 'Lead reviews are not both passed')}</li>
-        <li>{t(commit === 'verified' ? 'Commit verified' : commit === 'artifact' ? 'Delivered as files' : 'Commit not verified')}</li>
-        <li>{severities.length ? severities.map((level) => `${counts.open[level]} ${severity(level)}`).join(' · ') : t('No open problems')}</li>
-        {counts.unconfirmed ? <li>{t('{count} unconfirmed reports').replace('{count}', String(counts.unconfirmed))}</li> : null}
-      </ul>
+  const acceptanceSummary = card.data!.final?.humanSummary ?? candidate?.humanSummary ?? null;
+  const technicalSections = (
+    <>
       {candidate?.summary ? <Section title={t('What the developer says')}><Markdown source={candidate.summary} /></Section> : null}
-      <Section title={t('Criteria')}>
-        <ul className="criteria">
-          {issue.criteria.map((criterion) => {
-            const result = qa?.results.find((value) => value.criterionId === criterion);
-            return (
-              <li key={criterion}>
-                <p><span className={`status ${result?.result === 'PASS' ? 'good' : result ? 'bad' : 'neutral'}`}>{t(result ? resultText[result.result]! : 'No result')}</span> {criterion}</p>
-                {result?.reason ? <p className="muted">{result.reason}</p> : null}
-              </li>
-            );
-          })}
-        </ul>
-      </Section>
-      <Section title={t('Problems')}>
-        <ProblemList problems={problems} />
-      </Section>
-      {card.data!.tasks ? (
-        <Section title={t('Tasks in this delivery')}>
-          <ul>{card.data!.tasks.map((task) => <li key={task.key}>{task.title} · {t(task.state)}</li>)}</ul>
-        </Section>
-      ) : null}
       <Section title={t('Lead reviews')}>
         <ul>
           <li><strong>{t('Initial review')}</strong> {card.data!.initial?.reason ?? t('Not recorded')}</li>
@@ -384,6 +344,58 @@ export function DeliveryCard({ entry, gone, hasNext, onNext }: CardProps) {
           </ul>
         </Section>
       ) : null}
+    </>
+  );
+  return (
+    <CardFrame
+      entry={entry}
+      kindLabel={render(kindSentence('DELIVERY_ACCEPTANCE'))}
+      title={entry.title}
+      who={<WhoWhen entry={entry} />}
+      audit={[
+        ...auditRows(entry), ['Issue version', issue.version], ['Candidate', candidate?.id], ['Digest', packet.deliveryDigest],
+        ['Risk hash', packet.decisionRisks?.hash], ['Snapshot', candidate?.snapshotId], ['Snapshot hash', packet.snapshot?.hash],
+        ['Initial review', issue.initialReview], ['QA review', issue.qaReview], ['Final review', issue.finalReview],
+        ['Commit', linkedCommits.map(({ repository, sha }) => `${repository}@${sha}`).join(', ') || undefined]
+      ]}
+      bar={bar}
+    >
+      <ChangeNotice seen={card.seen} lines={changeLines.length ? changeLines : [t('The delivery changed while you were reading it.')]} />
+      <ul className="facts" aria-label={t('Facts')}>
+        <li>{t('{passed} of {total} criteria passed').replace('{passed}', String(passed)).replace('{total}', String(issue.criteria.length))}</li>
+        <li>{t(reviewsPassed ? 'Both lead reviews passed' : 'Lead reviews are not both passed')}</li>
+        <li>{t(commit === 'verified' ? 'Commit verified' : commit === 'artifact' ? 'Delivered as files' : 'Commit not verified')}</li>
+        <li>{severities.length ? severities.map((level) => `${counts.open[level]} ${severity(level)}`).join(' · ') : t('No open problems')}</li>
+        {counts.unconfirmed ? <li>{t('{count} unconfirmed reports').replace('{count}', String(counts.unconfirmed))}</li> : null}
+      </ul>
+      {acceptanceSummary ? <Section title={t('Acceptance summary')}><Markdown source={acceptanceSummary} /></Section> : null}
+      <Section title={t('Criteria')}>
+        <ul className="criteria">
+          {issue.criteria.map((criterion) => {
+            const result = qa?.results.find((value) => value.criterionId === criterion);
+            return (
+              <li key={criterion}>
+                <p><span className={`status ${result?.result === 'PASS' ? 'good' : result ? 'bad' : 'neutral'}`}>{t(result ? resultText[result.result]! : 'No result')}</span> {criterion}</p>
+                {result?.reason ? <p className="muted">{result.reason}</p> : null}
+              </li>
+            );
+          })}
+        </ul>
+      </Section>
+      <Section title={t('Problems')}>
+        <ProblemList problems={problems} />
+      </Section>
+      {card.data!.tasks ? (
+        <Section title={t('Tasks in this delivery')}>
+          <ul>{card.data!.tasks.map((task) => <li key={task.key}>{task.title} · {t(task.state)}</li>)}</ul>
+        </Section>
+      ) : null}
+      {acceptanceSummary ? (
+        <details className="audit agent-spec-fold">
+          <summary>{t('Technical details (for agents & audit)')}</summary>
+          <div className="agent-spec-body">{technicalSections}</div>
+        </details>
+      ) : technicalSections}
     </CardFrame>
   );
 }

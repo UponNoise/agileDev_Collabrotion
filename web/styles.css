@@ -1401,3 +1401,6 @@ select.sel {
 .csec-act { flex: none; margin-left: auto; }
 .csec-b { padding: 0 0 14px 21px; }
 .req-edit .bar-row { justify-content: flex-end; }
+.agent-spec-fold { margin-top: 12px; }
+.agent-spec-fold > summary { cursor: pointer; font-weight: 500; }
+.agent-spec-body { margin-top: 10px; }

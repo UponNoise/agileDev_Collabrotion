@@ -52,8 +52,17 @@ export function DesignCard({ entry, gone, hasNext, onNext }: CardProps) {
   const base = card.previous?.packet.design ?? lastDecidedRevision(packet?.designHistory ?? [], design?.id ?? '');
   const rows = useMemo(() => {
     if (!design) return [];
-    const full = base ? diffBlocks(parseBlocks(base.content), parseBlocks(design.content)) : null;
-    if (!full) return plainRows(design.content);
+    const primary = design.humanSummary ?? design.content;
+    const basePrimary = base ? (base.humanSummary ?? base.content) : null;
+    const full = basePrimary ? diffBlocks(parseBlocks(basePrimary), parseBlocks(primary)) : null;
+    if (!full) return plainRows(primary);
+    return mode === 'changes' ? viewRows(onlyChanges(full)) : full.map((row) => ({ state: row.state, block: row.block }));
+  }, [design, base, mode]);
+  const specRows = useMemo(() => {
+    if (!design?.agentSpec) return [];
+    const baseSpec = base?.agentSpec ?? null;
+    const full = baseSpec ? diffBlocks(parseBlocks(baseSpec), parseBlocks(design.agentSpec)) : null;
+    if (!full) return plainRows(design.agentSpec);
     return mode === 'changes' ? viewRows(onlyChanges(full)) : full.map((row) => ({ state: row.state, block: row.block }));
   }, [design, base, mode]);
   const request = card.data?.decisions[0]?.decision === 'CHANGES_REQUESTED' ? card.data.decisions[0] : null;
@@ -135,6 +144,12 @@ export function DesignCard({ entry, gone, hasNext, onNext }: CardProps) {
           </div>
         ) : null}
         <Document rows={rows} />
+        {design.agentSpec ? (
+          <details className="audit agent-spec-fold">
+            <summary>{t('Agent specification (technical)')}</summary>
+            <div className="agent-spec-body"><Document rows={specRows} /></div>
+          </details>
+        ) : null}
       </Section>
       <Section title={t('Acceptance criteria')}>
         <ul>{design.criteria.map((criterion) => <li key={criterion}>{criterion}</li>)}</ul>
