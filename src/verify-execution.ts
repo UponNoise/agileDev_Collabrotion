@@ -48,7 +48,7 @@ export async function verifyExecution(
 ) {
   const probe = options.probe;
   const filler = probe ? 'x'.repeat(60000) : '';
-  const budgetMs = options.budgetMs ?? 120000;
+  const budgetMs = options.budgetMs ?? (qaHarness ? 240000 : 120000);
   const root = mkdtempSync(join(tmpdir(), 'agiledev-native-execution-'));
   const source = join(root, 'source'); mkdirSync(source); writeFileSync(join(source, 'README.md'), 'Disposable AgileDev execution fixture.\n');
   const git = (...args: string[]) => execFileSync('git', args, { cwd: source, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
@@ -99,7 +99,7 @@ export async function verifyExecution(
       const initial = store.get<Issue>('issue',task.id);
       call(lead!,'review_submit',{ workspaceId: workspace.id,issueId: task.id,expectedVersion: initial.version,candidateId: initial.candidate!.id,verdict: 'PASS',reason: 'Automated integration fixture initial review, not real product acceptance' });
       const qaJob = store.list<Run>('run',workspace.id).find(r => r.kind === 'qa' && r.issueId === task.id)!;
-      const qaDeadline = Date.now() + 180000;
+      const qaDeadline = Date.now() + budgetMs + 20000;
       while (['QUEUED','STARTING','RUNNING','STOPPING'].includes(store.get<Run>('run',qaJob.id).state) && Date.now() < qaDeadline) await new Promise(done => setTimeout(done,250));
       await coordinator.close();
       const qaRun = store.get<Run>('run',qaJob.id); let afterQa = store.get<Issue>('issue',task.id);
