@@ -212,7 +212,7 @@ Revision R2 decisions, accepted by the user on 2026-11-14 with every proposed de
 | D31 | Only role and harness pairs with a current verification on this computer may fill a seat | Adds FR32, AC61 |
 | D32 | Each workspace keeps its requirements' criteria and QA checks in `.agiledev/acceptance/`, ignored by Git through `info/exclude` | Adds FR34, AC67 |
 | D33 | Every workspace has a built-in `node {check}` runner; agents propose other runners, which the owner approves or rejects on one card; profiles carry no criteria, and each check run names its criteria | Adds FR34, AC67; amends AC11, AC19, AC36 |
-| D34 | One `agiledev` MCP entry per harness, with its token inside the entry; no AgileDev plugin, skill, sub-agent, hook or role rule in any harness; roles and models are seat settings | Adds FR35, AC68; amends AC29 |
+| D34 | One `agiledev` MCP entry per harness, credential-free since 2026-12-12, with explicit per-agent sessions over one shared transport; no AgileDev plugin, skill, sub-agent, hook or role rule in any harness; roles and models are seat settings | Adds FR35, AC68; amends AC29 |
 | D35 | The service serves every contract and usage instruction from one source: MCP instructions, `guide_get` and managed-run prompts; no agent needs a repository file | Adds FR35, AC69 |
 | D36 | An agent learns that its step has come from the run the service starts; no playbook tells an agent to poll | Adds FR35; amends AC64 |
 | D37 | Automation drives a requirement only after the owner acts on it while automation is on: creating it, approving its design, rejecting a delivery or handing it over | Amends AC64 |

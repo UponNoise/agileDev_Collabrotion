@@ -84,6 +84,8 @@ Human acceptance is an immutable decision record. If the human accepts while Git
 
 ## 4. Permission model
 
+Shared MCP amendment, 2026-12-12 (D34, AC28/29/68/69). Installation grants no authority. An enrolled agent exchanges its credential locally for a single-use 60-second code. Each shared bridge binds a private handle to one authenticated session for at most one hour. Calls require that handle and revalidate the original credential and workflow permissions. No default identity, human credentials or run credentials are allowed on this path. Dedicated managed connections retain their existing restrictions. Treat codes and handles as secrets. Harnesses must isolate agent contexts. Previous single-identity connection evidence does not establish this amendment.
+
 | Capability | Human | Product lead | PM | Worker | QA |
 | --- | --- | --- | --- | --- | --- |
 | Read authorized workspace records | Yes | Yes | Yes | Assigned scope | Assigned review scope |

@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { firstSteps } from './agent-profiles.js';
 import { guideSubject, playbook } from './guide.js';
 import { disableAgent } from './identities.js';
@@ -7,7 +7,7 @@ import { claimOwner, isOwnerClaimed } from './owner.js';
 import Fastify from 'fastify';
 import { z, ZodError } from 'zod';
 import { Actor, DomainError, type Harness, type Run } from './contracts.js';
-import { Store } from './store.js';
+import { hash, Store } from './store.js';
 import { Workflow } from './workflow.js';
 import type { ConsultAvailability } from './consult.js';
 import type { HarnessVerificationProvider } from './harness-verification.js';
@@ -31,7 +31,24 @@ export function createServer(
   const workflow = new Workflow(store, now, options.consultAvailable, options.dispatchAvailable, options.harnessVerification);
   const sessions = new WebSessions(store, now);
   const joins = new JoinRequests(store, now);
+  const grants = new Map<string, { digest: string; expiresAt: number; ticket: boolean }>();
+  function grant(digest: string, ticket: boolean) {
+    for (const [key, value] of grants) if (value.expiresAt <= now()) grants.delete(key);
+    if (grants.size >= 1024) throw new DomainError('MCP_BUSY', 'Too many active MCP grants', 429);
+    const secret = 'mcp.' + randomBytes(32).toString('base64url');
+    const expiresAt = now() + (ticket ? 60_000 : 3_600_000);
+    grants.set(hash(secret), { digest, expiresAt, ticket });
+    return { secret, expiresAt };
+  }
   const bearerActor = (token: string, path: string, method: string): Actor => {
+    if (token.startsWith('mcp.')) {
+      const binding = grants.get(hash(token));
+      const allowed = binding?.ticket ? path === '/api/mcp/redeem'
+        : ['/api/session', '/api/connection', '/api/mcp/close'].includes(path) || path.startsWith('/api/command/');
+      if (!binding || binding.expiresAt <= now() || !allowed)
+        throw new DomainError('UNAUTHENTICATED', 'Invalid or expired MCP grant', 401);
+      return { ...store.authenticateHash(binding.digest), channel: 'agent' };
+    }
     const actor = store.authenticate(token);
     const claimed = actor.role === 'human' && isOwnerClaimed(store);
     if (claimed && !((method === 'POST' && ['/api/ui/pairing', '/api/owner/claim'].includes(path)) ||
@@ -116,6 +133,23 @@ export function createServer(
       throw new DomainError('ROLE_DENIED', 'Only a joined agent can retire its own identity', 403);
     z.object({}).strict().parse(request.body);
     disableAgent(store, actor, actor.workspaceIds[0], actor.id, 'agent_retire', now());
+    return { ok: true };
+  });
+  app.post('/api/mcp/pair', request => {
+    if (request.actor.role === 'human' || request.actor.runId || request.browserSession)
+      throw new DomainError('ROLE_DENIED', 'Shared MCP requires an enrolled agent outside a managed run', 403);
+    const { secret: code, expiresAt } = grant(hash(request.headers.authorization!.slice(7)), true);
+    return { code, expiresAt };
+  });
+  app.post('/api/mcp/redeem', request => {
+    const key = hash(request.headers.authorization?.slice(7) ?? '');
+    const binding = grants.get(key);
+    if (!binding?.ticket || binding.expiresAt <= now() || !grants.delete(key))
+      throw new DomainError('UNAUTHENTICATED', 'A fresh pairing code is required', 401);
+    return grant(binding.digest, false);
+  });
+  app.post('/api/mcp/close', request => {
+    grants.delete(hash(request.headers.authorization?.slice(7) ?? ''));
     return { ok: true };
   });
   app.get('/api/session', request => {

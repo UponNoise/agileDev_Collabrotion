@@ -9,7 +9,6 @@ import { randomUUID } from 'node:crypto';
 import { ensureService, processExists, readDescriptor, requireService, serviceAvailable, stopService } from '../src/service-launcher.js';
 import { LocalClient } from '../src/client.js';
 import { DomainError } from '../src/contracts.js';
-import { tokenPlaceholder } from '../src/connection.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { createServer } from 'node:http';
@@ -162,7 +161,7 @@ test('owner launchers share one daemon; bridge disconnect preserves it and a cra
     const generated = await exec(process.execPath, [script, 'connection', 'codex'], {
       env: { ...env, AGILEDEV_TOKEN: credentials[0]!.token }, windowsHide: true, timeout: 5000,
     });
-    assert.ok(generated.stdout.includes(tokenPlaceholder));
+    assert.ok(!generated.stdout.includes('AGILEDEV_TOKEN'));
     assert.ok(!generated.stdout.includes(credentials[0]!.token));
     assert.deepEqual(readDescriptor(directory), restarted);
     assert.equal(processExists(restarted.pid), false);
@@ -247,15 +246,23 @@ test('generated local connection discovers an explicit owner restart while expli
       assert.ok(!explicit.stdout.includes('AGILEDEV_DATA_DIR'));
     }
     assert.equal(connection.env.AGILEDEV_DATA_DIR, directory);
-    assert.equal(connection.env.AGILEDEV_TOKEN, tokenPlaceholder);
+    assert.equal(connection.env.AGILEDEV_TOKEN, undefined);
+    async function list(client: Client) {
+      const pair = await exec(process.execPath, [script, 'mcp-pair'], { env: { ...env, AGILEDEV_TOKEN: credential.token }, windowsHide: true });
+      const { code } = JSON.parse(pair.stdout);
+      const opened = await client.callTool({ name: 'session_open', arguments: { code } });
+      const session = opened.structuredContent?.session;
+      assert.equal(typeof session, 'string');
+      return client.callTool({ name: 'session_call', arguments: { session, operation: 'workspace_list', input: {} } });
+    }
     const defined = Object.fromEntries(Object.entries(env).filter((p): p is [string, string] => p[1] !== undefined));
     client = new Client({ name: 'generated-config-before-restart', version: '0.1.0' });
     await client.connect(new StdioClientTransport({ command: connection.command, args: connection.args, env: { ...defined, ...connection.env, AGILEDEV_TOKEN: credential.token }, stderr: 'pipe' }));
-    assert.equal(((await client.callTool({ name: 'workspace_list', arguments: {} })).structuredContent as any).workspaces[0].id, workspace.id);
+    assert.equal(((await list(client)).structuredContent as any).workspaces[0].id, workspace.id);
     await client.close(); client = undefined;
     assert.equal(await serviceAvailable(descriptor, directory), true);
     assert.equal(await stopService(directory), true);
-    await ownerStartRequired(['mcp'], { ...defined, ...connection.env, AGILEDEV_TOKEN: credential.token });
+    await ownerStartRequired(connection.args.slice(1), { ...defined, ...connection.env, AGILEDEV_TOKEN: credential.token });
     assert.deepEqual(readDescriptor(directory), descriptor);
     oldPortReservation = createServer();
     await new Promise<void>((done, fail) => { oldPortReservation!.once('error', fail); oldPortReservation!.listen(Number(new URL(descriptor.endpoint).port), '127.0.0.1', done); });
@@ -265,7 +272,7 @@ test('generated local connection discovers an explicit owner restart while expli
     assert.notEqual(restarted.endpoint, descriptor.endpoint);
     client = new Client({ name: 'generated-config-fixture', version: '0.1.0' });
     await client.connect(new StdioClientTransport({ command: connection.command, args: connection.args, env: { ...defined, ...connection.env, AGILEDEV_TOKEN: credential.token }, stderr: 'pipe' }));
-    const result = await client.callTool({ name: 'workspace_list', arguments: {} });
+    const result = await list(client);
     assert.equal((result.structuredContent as any).workspaces[0].id, workspace.id);
     await client.close(); client = undefined;
     assert.equal(await serviceAvailable(restarted, directory), true);

@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+import { z } from 'zod';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -41,11 +43,94 @@ export async function connectMcp(client: LocalClient) {
       const result = await client.command(name, request.params.arguments ?? {}, name === 'message_wait' ? extra.signal : undefined);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result) }], structuredContent: result };
     } catch (error) {
-      const code = error instanceof DomainError ? error.code : 'SERVICE_UNAVAILABLE';
-      const failure = error instanceof DomainError
-        ? commandFailure(code, error.message, error.details)
-        : commandFailure(code, 'The local service is unavailable');
-      return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify({ error: failure }) }] };
+      return mcpFailure(error);
+    }
+  });
+  await server.connect(new StdioServerTransport());
+  return server;
+}
+
+function mcpFailure(error: unknown) {
+  const code = error instanceof DomainError ? error.code : 'SERVICE_UNAVAILABLE';
+  const failure = error instanceof DomainError
+    ? commandFailure(code, error.message, error.details)
+    : commandFailure(code, 'The local service is unavailable');
+  return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify({ error: failure }) }] };
+}
+
+const handle = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+const sharedTools = {
+  session_open: {
+    description: 'Use a one-use code from cli.js mcp-pair, never a long-lived token. Returns a private session, role playbook and operation names.',
+    schema: z.strictObject({ code: z.string().regex(/^mcp\.[A-Za-z0-9_-]{43}$/) })
+  },
+  session_describe: {
+    description: 'Inspect the input schema and instructions for one operation allowed in your session.',
+    schema: z.strictObject({ session: handle, operation: z.string() })
+  },
+  session_call: {
+    description: 'Execute one AgileDev operation as your paired identity. Start with guide_get. Supply its arguments in input.',
+    schema: z.strictObject({ session: handle, operation: z.string(), input: z.record(z.string(), z.unknown()) })
+  },
+  session_close: {
+    description: 'End only your shared MCP session. This does not disable your enrolled identity.',
+    schema: z.strictObject({ session: handle })
+  }
+};
+
+export async function connectSharedMcp(endpoint: string) {
+  const pairing = `Run "${process.execPath}" "${process.argv[1]}" mcp-pair with AGILEDEV_ENDPOINT=${endpoint} and your own AGILEDEV_TOKEN in a private process environment.`;
+  const sessions = new Map<string, { client: LocalClient; operations: Operation[]; expiresAt: number }>();
+  const server = new Server({ name: 'agiledev', version: '0.1.0' }, {
+    capabilities: { tools: {} },
+    instructions: `Shared transport. ${pairing} Pass only the one-use code to session_open. Keep your session private. Use session_call for guide_get first. Close your session when done.`
+  });
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: Object.entries(sharedTools).map(([name, tool]) => ({
+      name, description: name === 'session_open' ? `${tool.description} ${pairing}` : tool.description, inputSchema: describedInput(tool.schema) as any,
+      annotations: { readOnlyHint: name === 'session_describe', openWorldHint: false }
+    }))
+  }));
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+    try {
+      const name = request.params.name as keyof typeof sharedTools;
+      if (!Object.hasOwn(sharedTools, name)) throw new DomainError('UNKNOWN_OPERATION', 'Unknown shared tool', 404);
+      const parsed = sharedTools[name].schema.safeParse(request.params.arguments);
+      if (!parsed.success) throw new DomainError('INVALID_INPUT', 'Check the shared tool arguments', 400);
+      const args = parsed.data;
+      const result = (value: Record<string, unknown>) => ({
+        content: [{ type: 'text' as const, text: JSON.stringify(value) }], structuredContent: value
+      });
+      for (const [key, item] of sessions) if (item.expiresAt <= Date.now()) sessions.delete(key);
+      if ('code' in args) {
+        const { secret, expiresAt } = await new LocalClient(endpoint, args.code).request('/api/mcp/redeem', {});
+        const client = new LocalClient(endpoint, secret);
+        const { actor, playbook } = await client.request('/api/session');
+        if (actor.role === 'human' || actor.runId) throw new DomainError('ROLE_DENIED', 'Expected an enrolled agent', 403);
+        const info = server.getClientVersion();
+        if (info) await client.request('/api/connection', { name: info.name, version: info.version }, extra.signal, connectionMetadataTimeoutMs);
+        const session = randomBytes(32).toString('base64url');
+        const operations = toolsForRole(actor.role);
+        sessions.set(session, { client, operations, expiresAt });
+        return result({ session, expiresAt, actorId: actor.id, name: actor.name, role: actor.role, playbook, operations });
+      }
+      const binding = sessions.get(args.session);
+      if (!binding) throw new DomainError('UNAUTHENTICATED', 'Open a new session with a fresh pairing code', 401);
+      const { client, operations } = binding;
+      if (!('operation' in args)) {
+        sessions.delete(args.session);
+        return result(await client.request('/api/mcp/close', {}));
+      }
+      const operation = args.operation as Operation;
+      if (!operations.includes(operation)) throw new DomainError('ROLE_DENIED', 'Operation is outside this role profile', 403);
+      if (!('input' in args)) {
+        await client.request('/api/session');
+        return result({ operation, description: toolDescription(operation), inputSchema: describedInput(schemas[operation]), readOnly: isReadOperation(operation) });
+      }
+      extra.signal.throwIfAborted();
+      return result(await client.command(operation, args.input, operation === 'message_wait' ? extra.signal : undefined));
+    } catch (error) {
+      return mcpFailure(error);
     }
   });
   await server.connect(new StdioServerTransport());

@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { joinInput } from './join.js';
 import { LocalClient, postPublic } from './client.js';
-import { connectMcp } from './mcp.js';
+import { connectMcp, connectSharedMcp } from './mcp.js';
 import { discoverHarnesses, probeHarness } from './harness.js';
 import { harnessDiagnostics } from './diagnostics.js';
 import { probeHosts } from './probe.js';
@@ -17,8 +17,8 @@ import { verifyExecution,verifyGit } from './verify-execution.js';
 import { verifyConsult, verifyConsultExchange } from './verify-consult.js';
 import { verifyAgy } from './verify-agy.js';
 import { consultLauncherIdentity, readConsultVerification } from './consult-verification.js';
-import { agentRoles, DomainError, harnesses, verifiedRoles, type AgentRole, type Harness, type VerifiedRole } from './contracts.js';
-import { formatEntry, mcpEntry, tokenPlaceholder, writeEntry } from './connection.js';
+import { DomainError, harnesses, verifiedRoles, type Harness, type VerifiedRole } from './contracts.js';
+import { formatEntry, mcpEntry, writeEntry } from './connection.js';
 import { HarnessVerifications } from './harness-verification.js';
 import { runVerifyQa, verifyHarness } from './verify-harness.js';
 
@@ -114,15 +114,9 @@ async function connect(args: string[]) {
   if (process.env.AGILEDEV_TOKEN !== undefined || process.env.AGILEDEV_ENDPOINT !== undefined) {
     throw new Error('Run agiledev connect locally outside an agent connection.');
   }
-  const usage = 'Usage: connect <codex|claude-code|dsh|agy> --role <lead|pm|worker|qa> [--name <text>] [--workspace <id>]';
   const harness = args[0] as Harness;
-  let values;
-  try { ({ values } = parseArgs({ args: args.slice(1), options: {
-    role: { type: 'string' }, name: { type: 'string' }, workspace: { type: 'string' },
-  } })); }
-  catch { throw new ServiceError('INVALID_INPUT', usage); }
-  const role = values.role as AgentRole;
-  if (!harnesses.includes(harness) || !agentRoles.includes(role)) throw new ServiceError('INVALID_INPUT', usage);
+  if (!harnesses.includes(harness) || args.length !== 1)
+    throw new ServiceError('INVALID_INPUT', 'Usage: connect <codex|claude-code|dsh|agy>. Enroll identities separately in Settings.');
   const names = { codex: 'Codex', 'claude-code': 'Claude Code', dsh: 'DSH', agy: 'Antigravity' };
   const native = harness === 'codex' || harness === 'claude-code'
     ? discoverHarnesses().find(candidate => candidate.id === harness)
@@ -130,31 +124,21 @@ async function connect(args: string[]) {
   if ((harness === 'codex' || harness === 'claude-code') && !native) {
     throw new DomainError('HARNESS_MISSING', `${names[harness]} was not found`, 409);
   }
-  mcpEntry(dataDir, tokenPlaceholder);
-  const name = values.name ?? `${names[harness]} · ${role}`;
-  const { endpoint } = await requireService(dataDir);
-  const result = await requestJoin(endpoint, { name, role, harness, workspaceId: values.workspace, entry: true });
-  try {
-    const written = await writeEntry(harness, mcpEntry(dataDir, result.token), {
-      home: homedir(),
-      env: process.env,
-      run: async (_harness, cliArgs) => {
-        if (!native) return 1;
-        return new Promise<number>(resolveExit => {
-          const child = spawn(native.command, [...native.args, ...cliArgs], {
-            env: { ...process.env, ...native.env }, windowsHide: true, stdio: 'ignore', timeout: 30_000, killSignal: 'SIGKILL',
-          });
-          child.once('error', () => resolveExit(1));
-          child.once('exit', code => resolveExit(code ?? 1));
-        }).catch(() => 1);
-      },
-    });
-    console.log(JSON.stringify({ harness, ...written, actor: result.actor }, null, 2));
-  } catch (error) {
-    await retireJoin(endpoint, result.token);
-    console.error(error instanceof DomainError ? error.code : 'ENTRY_WRITE_FAILED');
-    process.exitCode = 1;
-  }
+  const written = await writeEntry(harness, mcpEntry(dataDir), {
+    home: homedir(),
+    env: process.env,
+    run: async (_harness, cliArgs) => {
+      if (!native) return 1;
+      return new Promise<number>(resolveExit => {
+        const child = spawn(native.command, [...native.args, ...cliArgs], {
+          env: { ...process.env, ...native.env }, windowsHide: true, stdio: 'ignore', timeout: 30_000, killSignal: 'SIGKILL',
+        });
+        child.once('error', () => resolveExit(1));
+        child.once('exit', code => resolveExit(code ?? 1));
+      }).catch(() => 1);
+    },
+  });
+  console.log(JSON.stringify({ harness, ...written, mode: 'shared' }, null, 2));
 }
 
 async function main() {
@@ -262,7 +246,18 @@ async function main() {
   if (command === 'serve') { await serve(dataDir); return; }
   if (command === 'service-start') { const { endpoint, pid, instance } = await service(); console.log(JSON.stringify({ endpoint, pid, instance })); return; }
   if (command === 'stop') { console.log(JSON.stringify({ stopped: await stopService(dataDir) })); return; }
+  if (command === 'mcp-pair') {
+    if (args.length) throw new Error('Pass AGILEDEV_TOKEN by environment only');
+    console.log(JSON.stringify(await (await commandClient()).request('/api/mcp/pair', {})));
+    return;
+  }
   if (command === 'mcp') {
+    if (args.length === 1 && args[0] === '--shared') {
+      const endpoint = process.env.AGILEDEV_ENDPOINT ?? (await requireService(dataDir)).endpoint;
+      await connectSharedMcp(endpoint);
+      return;
+    }
+    if (args.length) throw new Error('Usage: mcp [--shared]');
     const token = process.env.AGILEDEV_TOKEN;
     if (!token) throw new Error('Set AGILEDEV_TOKEN to an enrolled agent credential. The owner credential is never used automatically for MCP.');
     const endpoint = process.env.AGILEDEV_ENDPOINT ?? (await requireService(dataDir)).endpoint;
@@ -289,10 +284,10 @@ async function main() {
   if (command === 'connection') {
     const harness = (args[0] ?? 'claude-code') as Harness;
     if (!harnesses.includes(harness) || args.length > 1) throw new Error('Usage: connection <codex|claude-code|dsh|agy>');
-    console.log(formatEntry(harness, mcpEntry(dataDir, tokenPlaceholder, process.env.AGILEDEV_ENDPOINT)));
+    console.log(formatEntry(harness, mcpEntry(dataDir, process.env.AGILEDEV_ENDPOINT)));
     return;
   }
-  console.log('agiledev: serve | service-start | stop | ui | owner-reset | join | doctor | probe-hosts | verify-harness <harness> <role> [--record] [--worker <harness>] | verify-harness status | verify-agy [--record] | verify-consult <harness> [--record] | verify-consult-exchange <source harness> <target harness> | verify-execution <harness> | verify-qa <worker harness> <QA harness> | verify-git [repository root] | command <operation> [JSON file|-] | mcp | connection [codex|claude-code|dsh|agy] | connect <harness> --role <role>');
+  console.log('agiledev: serve | service-start | stop | ui | owner-reset | join | doctor | probe-hosts | verify-harness <harness> <role> [--record] [--worker <harness>] | verify-harness status | verify-agy [--record] | verify-consult <harness> [--record] | verify-consult-exchange <source harness> <target harness> | verify-execution <harness> | verify-qa <worker harness> <QA harness> | verify-git [repository root] | command <operation> [JSON file|-] | mcp [--shared] | mcp-pair | connection [codex|claude-code|dsh|agy] | connect <harness>');
 }
 if (process.argv[1] && realpathSync(resolve(process.argv[1])) === fileURLToPath(import.meta.url)) {
   main().catch(error => { console.error(error instanceof ServiceError || error instanceof DomainError ? `${error.code}: ${error.message}` : error instanceof Error ? error.message : 'Command failed'); process.exitCode = 1; });

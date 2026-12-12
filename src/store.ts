@@ -69,7 +69,10 @@ export class Store {
     return { actor, token: this.token(actor) };
   }
   authenticate(token: string): Actor {
-    const row = this.db.prepare('SELECT actor_id FROM credentials WHERE hash=?').get(hash(token)) as { actor_id: string } | undefined;
+    return this.authenticateHash(hash(token));
+  }
+  authenticateHash(digest: string): Actor {
+    const row = this.db.prepare('SELECT actor_id FROM credentials WHERE hash=?').get(digest) as { actor_id: string } | undefined;
     if (!row) throw new DomainError('UNAUTHENTICATED', 'A valid scoped credential is required', 401);
     const actor = this.get<Actor>('actor', row.actor_id);
     if (actor.disabledAt) throw new DomainError('UNAUTHENTICATED', 'A valid scoped credential is required', 401);

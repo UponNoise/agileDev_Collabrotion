@@ -195,3 +195,72 @@ test('accepted mutations survive store restart and concurrent stale requests los
     assert.equal(replay.issue.id, issue.id); assert.equal(replay.replayed, true);
   } finally { await server.close(); store.close(); rmSync(root, { recursive: true, force: true }); }
 });
+
+test('one shared bridge isolates paired identities and rechecks authority on every call', async () => {
+  const store = new Store(':memory:');
+  const owner = store.bootstrap();
+  const flow = new Workflow(store);
+  const { workspace } = flow.execute(owner.actor, 'workspace_register', {
+    root: tmpdir(), name: 'Shared fixture', prefix: 'SHR', idempotencyKey: 'workspace'
+  }) as any;
+  const enroll = (role: string) => flow.execute(owner.actor, 'actor_enroll', {
+    workspaceId: workspace.id, role, name: role, idempotencyKey: 'enroll-' + role
+  }) as any;
+  const lead = enroll('lead');
+  const worker = enroll('worker');
+  let now = Date.now();
+  const server = createServer(store, undefined, { now: () => now });
+  const client = new Client({ name: 'shared-fixture', version: '1' });
+  try {
+    const endpoint = await server.listen({ host: '127.0.0.1', port: 0 });
+    await client.connect(new StdioClientTransport({
+      command: process.execPath, args: [resolve('dist/cli.js'), 'mcp', '--shared'],
+      env: { AGILEDEV_ENDPOINT: endpoint, AGILEDEV_TOKEN: owner.token }, stderr: 'pipe'
+    }));
+    const call = (name: string, args: Record<string, unknown>) => client.callTool({ name, arguments: args });
+    const pair = async (token: string) => (await new LocalClient(endpoint, token).request('/api/mcp/pair', {})).code;
+    const open = (code: string) => call('session_open', { code });
+    const invoke = (session: unknown, operation = 'guide_get', input = {}) =>
+      call('session_call', { session, operation, input });
+    assert.deepEqual((await client.listTools()).tools.map(t => t.name).sort(),
+      ['session_call', 'session_close', 'session_describe', 'session_open']);
+    await assert.rejects(pair(owner.token), { code: 'ROLE_DENIED' });
+    assert.equal((await open(lead.token)).isError, true);
+    assert.equal((await invoke(undefined)).isError, true);
+    const code = await pair(lead.token);
+    const [one, two, other] = await Promise.all([open(code), open(code), open(await pair(worker.token))]);
+    assert.equal([one, two].filter(r => r.isError).length, 1);
+    const a = (one.structuredContent ?? two.structuredContent) as any;
+    const b = other.structuredContent as any;
+    assert.equal(a.actorId, lead.actor.id);
+    assert.equal(b.actorId, worker.actor.id);
+    assert.ok(a.operations.includes('work_dispatch') && !b.operations.includes('work_dispatch'));
+    assert.ok(!JSON.stringify([a, b]).includes(lead.token));
+    const results = await Promise.all([invoke(b.session), invoke(a.session)]);
+    assert.deepEqual(results.map(r => r.structuredContent?.subject), ['worker', 'lead']);
+    assert.equal((await call('session_describe', { session: a.session, operation: 'work_dispatch' })).structuredContent?.operation, 'work_dispatch');
+    assert.equal((await invoke(b.session, 'work_dispatch')).isError, true);
+    assert.equal((await invoke(a.session, 'design_decide')).isError, true);
+    const created = await invoke(a.session, 'issue_create', {
+      workspaceId: workspace.id, title: 'Shared bridge write', idempotencyKey: 'paired-write'
+    });
+    assert.equal((created.structuredContent?.issue as Issue).title, 'Shared bridge write');
+    const denied = await invoke(a.session, 'issue_list', { workspaceId: randomUUID() });
+    assert.match(JSON.stringify(denied.content), /SCOPE_DENIED/);
+    await call('session_close', { session: a.session });
+    assert.equal((await invoke(a.session)).isError, true);
+    assert.equal((await invoke(b.session)).structuredContent?.subject, 'worker');
+    store.revokeActor(worker.actor.id);
+    assert.equal((await invoke(b.session)).isError, true);
+    const expired = await pair(lead.token);
+    const active = await open(await pair(lead.token));
+    now += 60_001;
+    assert.equal((await open(expired)).isError, true);
+    now += 3_600_000;
+    assert.equal((await invoke(active.structuredContent?.session)).isError, true);
+  } finally {
+    await client.close();
+    await server.close();
+    store.close();
+  }
+});

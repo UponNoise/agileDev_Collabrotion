@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { promisify } from 'node:util';
-import { currentServicePath, formatEntry, linkCurrentService, mcpEntry, tokenPlaceholder, writeEntry, type McpEntry, type WriteOptions } from '../src/connection.js';
+import { currentServicePath, formatEntry, linkCurrentService, mcpEntry, writeEntry, type McpEntry, type WriteOptions } from '../src/connection.js';
 import { harnesses, verifiedRoles, type Actor, type Harness, type Issue, type PairStatus, type VerifiedRole } from '../src/contracts.js';
 import { createServer } from '../src/http.js';
 import type { InboxEntry } from '../src/inbox.js';
@@ -14,8 +14,8 @@ import { Workflow } from '../src/workflow.js';
 
 const exec = promisify(execFile);
 const entry: McpEntry = {
-  command: 'node', args: ['path with spaces/cli.js', 'mcp'],
-  env: { AGILEDEV_DATA_DIR: 'test data', AGILEDEV_TOKEN: 'fixture-token' },
+  command: 'node', args: ['path with spaces/cli.js', 'mcp', '--shared'],
+  env: { AGILEDEV_DATA_DIR: 'test data' },
 };
 
 function temporary(t: TestContext) {
@@ -71,52 +71,52 @@ test('MCP entries use the current-service script and bundled Node when available
   const dataDir = join(directory, 'data');
   mkdirSync(dataDir);
   const link = currentServicePath(dataDir);
-  assert.throws(() => mcpEntry(dataDir, 'test'), { code: 'CURRENT_SERVICE_UNAVAILABLE' });
+  assert.throws(() => mcpEntry(dataDir), { code: 'CURRENT_SERVICE_UNAVAILABLE' });
   linkCurrentService(dataDir, root);
-  const local = mcpEntry(dataDir, 'test', undefined, 'node-fixture');
+  const local = mcpEntry(dataDir, undefined, 'node-fixture');
   assert.deepEqual(local, {
     command: 'node-fixture',
-    args: [join(link, 'dist', 'cli.js'), 'mcp'],
-    env: { AGILEDEV_DATA_DIR: dataDir, AGILEDEV_TOKEN: 'test' },
+    args: [join(link, 'dist', 'cli.js'), 'mcp', '--shared'],
+    env: { AGILEDEV_DATA_DIR: dataDir },
   });
-  assert.deepEqual(Object.keys(local.env), ['AGILEDEV_DATA_DIR', 'AGILEDEV_TOKEN']);
+  assert.deepEqual(Object.keys(local.env), ['AGILEDEV_DATA_DIR']);
   mkdirSync(join(root, 'runtime'));
   writeFileSync(join(root, 'runtime', 'node.exe'), '');
   const endpoint = 'http://127.0.0.1:4658';
-  const pinned = mcpEntry(dataDir, 'test', endpoint, 'node-fixture');
+  const pinned = mcpEntry(dataDir, endpoint, 'node-fixture');
   assert.deepEqual(pinned, {
     command: join(link, 'runtime', 'node.exe'),
     args: local.args,
-    env: { AGILEDEV_ENDPOINT: endpoint, AGILEDEV_TOKEN: 'test' },
+    env: { AGILEDEV_ENDPOINT: endpoint },
   });
-  assert.deepEqual(Object.keys(pinned.env), ['AGILEDEV_ENDPOINT', 'AGILEDEV_TOKEN']);
+  assert.deepEqual(Object.keys(pinned.env), ['AGILEDEV_ENDPOINT']);
 });
 
 test('all four harnesses print the exact entry format', () => {
   const expected: Record<Harness, string[]> = {
     codex: [
-      '[mcp_servers.agiledev]', 'command = "node"', 'args = ["path with spaces/cli.js","mcp"]',
-      '', '[mcp_servers.agiledev.env]', 'AGILEDEV_DATA_DIR = "test data"', 'AGILEDEV_TOKEN = "fixture-token"',
+      '[mcp_servers.agiledev]', 'command = "node"', 'args = ["path with spaces/cli.js","mcp","--shared"]',
+      '', '[mcp_servers.agiledev.env]', 'AGILEDEV_DATA_DIR = "test data"',
     ],
     'claude-code': [
       '{', '  "mcpServers": {', '    "agiledev": {',
       '      "type": "stdio",', '      "command": "node",', '      "args": [',
-      '        "path with spaces/cli.js",', '        "mcp"', '      ],', '      "env": {',
-      '        "AGILEDEV_DATA_DIR": "test data",', '        "AGILEDEV_TOKEN": "fixture-token"',
+      '        "path with spaces/cli.js",', '        "mcp",', '        "--shared"', '      ],', '      "env": {',
+      '        "AGILEDEV_DATA_DIR": "test data"',
       '      }', '    }', '  }', '}',
     ],
     dsh: [
       '# agiledev:begin (written by agiledev connect; replaced on the next connect)',
       '- insert:', '    - id: agiledev-mcp', "      name: '@deepseek-ai/dsh-mcp-client'",
       '      config:', '        serverName: agiledev', '        transport: stdio', '        command: "node"',
-      '        args: ["path with spaces/cli.js","mcp"]', '        env:',
-      '          AGILEDEV_DATA_DIR: "test data"', '          AGILEDEV_TOKEN: "fixture-token"', '# agiledev:end',
+      '        args: ["path with spaces/cli.js","mcp","--shared"]', '        env:',
+      '          AGILEDEV_DATA_DIR: "test data"', '# agiledev:end',
     ],
     agy: [
       '{', '  "mcpServers": {', '    "agiledev": {',
       '      "command": "node",', '      "args": [',
-      '        "path with spaces/cli.js",', '        "mcp"', '      ],', '      "env": {',
-      '        "AGILEDEV_DATA_DIR": "test data",', '        "AGILEDEV_TOKEN": "fixture-token"',
+      '        "path with spaces/cli.js",', '        "mcp",', '        "--shared"', '      ],', '      "env": {',
+      '        "AGILEDEV_DATA_DIR": "test data"',
       '      }', '    }', '  }', '}',
     ],
   };
@@ -144,8 +144,8 @@ test('Codex writes one entry with its own environment and replaces an existing e
   const home = temporary(t);
   const get = ['mcp', 'get', 'agiledev'];
   const remove = ['mcp', 'remove', 'agiledev'];
-  const add = ['mcp', 'add', 'agiledev', '--env', 'AGILEDEV_DATA_DIR=test data', '--env', 'AGILEDEV_TOKEN=fixture-token',
-    '--', 'node', 'path with spaces/cli.js', 'mcp'];
+  const add = ['mcp', 'add', 'agiledev', '--env', 'AGILEDEV_DATA_DIR=test data',
+    '--', 'node', 'path with spaces/cli.js', 'mcp', '--shared'];
   const fresh = fakeRun(home, [1, 0]);
   const custom = join(home, 'custom-codex');
   const existing = fakeRun(home, [0, 0, 0], { CODEX_HOME: custom });
@@ -168,7 +168,7 @@ test('Claude Code writes user-scoped JSON as one argument and reports replacemen
   const home = temporary(t);
   const remove = ['mcp', 'remove', '--scope', 'user', 'agiledev'];
   const add = ['mcp', 'add-json', '--scope', 'user', 'agiledev',
-    '{"type":"stdio","command":"node","args":["path with spaces/cli.js","mcp"],"env":{"AGILEDEV_DATA_DIR":"test data","AGILEDEV_TOKEN":"fixture-token"}}'];
+    '{"type":"stdio","command":"node","args":["path with spaces/cli.js","mcp","--shared"],"env":{"AGILEDEV_DATA_DIR":"test data"}}'];
   const custom = join(home, 'custom-claude');
   const fresh = fakeRun(home, [1, 0]);
   const existing = fakeRun(home, [0, 0], { CLAUDE_CONFIG_DIR: custom });
@@ -216,7 +216,7 @@ test('DSH appends and replaces a single marked block while preserving CRLF and s
   assert.deepEqual(await writeEntry('dsh', entry, fileOptions(home)), { target, replaced: false });
   const expected = (current: McpEntry) => [before, formatEntry('dsh', current).replaceAll('\n', '\r\n'), ''].join('\r\n');
   assert.deepEqual(readFileSync(target), Buffer.from(expected(entry)));
-  const next = { ...entry, env: { ...entry.env, AGILEDEV_TOKEN: 'new-token' } };
+  const next = { ...entry, env: { ...entry.env, AGILEDEV_DATA_DIR: 'replacement data' } };
   const after = '# More configuration\n';
   writeFileSync(target, expected(entry) + after);
   assert.deepEqual(await writeEntry('dsh', next, fileOptions(home)), { target, replaced: true });
@@ -341,7 +341,7 @@ test('adding a role, assigning a worker and changing its seat model leave all fo
   assert.deepEqual(files.map(file => readFileSync(file)), contents);
 });
 
-test('built connection CLI prints a placeholder without credentials and requires current-service', async t => {
+test('built connection CLI prints a shared entry without credentials and requires current-service', async t => {
   const directory = temporary(t);
   const repository = resolve('.');
   const script = join(repository, 'dist', 'cli.js');
@@ -355,7 +355,7 @@ test('built connection CLI prints a placeholder without credentials and requires
   });
   linkCurrentService(directory, repository);
   const result = await exec(process.execPath, [script, 'connection', 'agy'], { env });
-  assert.deepEqual(JSON.parse(result.stdout).mcpServers.agiledev, mcpEntry(directory, tokenPlaceholder));
+  assert.deepEqual(JSON.parse(result.stdout).mcpServers.agiledev, mcpEntry(directory));
 });
 
 test('built connect CLI refuses an agent connection before creating a request and prints usage for an unknown harness', async t => {
@@ -374,7 +374,7 @@ test('built connect CLI refuses an agent connection before creating a request an
   await assert.rejects(exec(process.execPath, [script, 'connect', 'nothing', '--role', 'worker'], { env }),
     (error: { code?: number; stderr?: string }) => {
       assert.equal(error.code, 1);
-      assert.match(error.stderr ?? '', /Usage: connect <codex\|claude-code\|dsh\|agy> --role <lead\|pm\|worker\|qa> \[--name <text>\] \[--workspace <id>\]/);
+      assert.match(error.stderr ?? '', /Usage: connect <codex\|claude-code\|dsh\|agy>\. Enroll identities separately/);
       return true;
     });
 });

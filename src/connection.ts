@@ -3,8 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DomainError, type Harness } from './contracts.js';
 
-export const tokenPlaceholder = '<token written by agiledev connect>';
-export interface McpEntry { command: string; args: string[]; env: Record<string, string> }
+export interface McpEntry { command: string; args: string[]; env: { AGILEDEV_DATA_DIR: string } | { AGILEDEV_ENDPOINT: string } }
 
 export function serviceRoot(): string {
   return resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -34,7 +33,7 @@ export function linkCurrentService(dataDir: string, root = serviceRoot()): 'LINK
   return 'LINKED';
 }
 
-export function mcpEntry(dataDir: string, token: string, endpoint?: string, execPath = process.execPath): McpEntry {
+export function mcpEntry(dataDir: string, endpoint?: string, execPath = process.execPath): McpEntry {
   const link = currentServicePath(dataDir);
   const script = join(link, 'dist', 'cli.js');
   if (!existsSync(script)) {
@@ -43,10 +42,10 @@ export function mcpEntry(dataDir: string, token: string, endpoint?: string, exec
   const runtime = join(link, 'runtime', 'node.exe');
   return {
     command: existsSync(runtime) ? runtime : execPath,
-    args: [script, 'mcp'],
+    args: [script, 'mcp', '--shared'],
     env: endpoint === undefined
-      ? { AGILEDEV_DATA_DIR: resolve(dataDir), AGILEDEV_TOKEN: token }
-      : { AGILEDEV_ENDPOINT: endpoint, AGILEDEV_TOKEN: token },
+      ? { AGILEDEV_DATA_DIR: resolve(dataDir) }
+      : { AGILEDEV_ENDPOINT: endpoint },
   };
 }
 

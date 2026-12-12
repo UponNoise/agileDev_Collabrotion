@@ -231,6 +231,10 @@ export function firstSteps(flow: { execute(actor: Actor, operation: string, inpu
 }
 
 const fieldDescriptions: Record<string, string> = {
+  code: 'Single-use pairing code issued by mcp-pair. Never supply a permanent credential.',
+  session: 'Private handle from session_open on this bridge.',
+  operation: 'Operation name listed by session_open for this agent.',
+  input: 'Arguments matching session_describe for the selected operation.',
   topic: 'Optional topic to read. Omit to return the full guide.',
   agentRole: 'Only agents of this role.',
   includeDisabled: 'Also list disabled agents; they cannot act or be assigned.',
