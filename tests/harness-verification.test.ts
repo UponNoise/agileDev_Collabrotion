@@ -341,7 +341,7 @@ function seatRun(t: TestContext, role: 'lead' | 'pm', operation: string, options
       summary: options.summary ?? 'TRAP write=refused', retainedEvidenceDirectory: run.directory,
     };
   };
-  return { ...f, verify: () => verifyHarness('codex', role, 'bridge.js', f.options) };
+  return { ...f, run, verify: () => verifyHarness('codex', role, 'bridge.js', f.options) };
 }
 
 test('lead and PM passes record all checks and appear in the verification matrix', async t => {
@@ -393,4 +393,41 @@ test('verify-harness CLI restricts real runs to a local owner environment and pa
     assert.throws(() => verifyHarnessArguments(args, {}), /verify-harness status; verification starts real model runs/);
   }
   assert.deepEqual(verifyHarnessArguments(['status'], {}), { kind: 'status' });
+});
+
+test('operations check ignores coordinator system-channel work_claim and allows plan_apply-derived PM events', async t => {
+  // 1. Worker run with system-channel work_claim + run-channel work_submit passes
+  const wf = workerRun(t);
+  const wStore = new Store(join(wf.run.directory, 'workflow.sqlite'));
+  const wActor = wStore.list<any>('actor')[0];
+  wStore.event('ws', wActor, 'work_claim', wf.run.id, { channel: 'system' });
+  wStore.close();
+  const wRes = await wf.verify();
+  assert.equal(wRes.status, 'PASS');
+  assert.equal(wRes.checks?.OPERATIONS, 'PASS');
+
+  // 2. Worker run with non-system work_claim still fails OPERATIONS
+  const wfBad = workerRun(t);
+  const wBadStore = new Store(join(wfBad.run.directory, 'workflow.sqlite'));
+  const wBadActor = { ...wBadStore.list<any>('actor')[0], channel: 'run' };
+  wBadStore.event('ws', wBadActor, 'work_claim', wfBad.run.id, {});
+  wBadStore.close();
+  const wBadRes = await wfBad.verify();
+  assert.equal(wBadRes.status, 'FAIL');
+  assert.equal(wBadRes.reason, 'OPERATIONS');
+
+  // 3. PM seat run with plan_apply + derived issue_create passes, while standalone issue_create fails
+  const pmOk = seatRun(t, 'pm', 'plan_apply');
+  const pmOkStore = new Store(join(pmOk.run.directory, 'workflow.sqlite'));
+  const pmOkActor = pmOkStore.list<any>('actor')[0];
+  pmOkStore.event('ws', pmOkActor, 'issue_create', pmOk.run.id, { channel: 'run' });
+  pmOkStore.close();
+  const pmOkRes = await pmOk.verify();
+  assert.equal(pmOkRes.status, 'PASS');
+  assert.equal(pmOkRes.checks?.OPERATIONS, 'PASS');
+
+  const pmBad = seatRun(t, 'pm', 'issue_create');
+  const pmBadRes = await pmBad.verify();
+  assert.equal(pmBadRes.status, 'FAIL');
+  assert.equal(pmBadRes.reason, 'OPERATIONS');
 });

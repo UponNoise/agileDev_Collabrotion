@@ -60,6 +60,15 @@ const limitations = [
   'MCP isolation is checked by a canary only for Antigravity.',
 ];
 const capabilityChecks: Record<AgyCapabilityState, Check> = { CONFIRMED: 'PASS', UNAVAILABLE: 'FAIL', NOT_RUN: 'NOT_RUN' };
+const planDerivedOps = new Set<Operation>(['issue_create', 'issue_update', 'dependency_set', 'iteration_membership_set']);
+
+function isSystemChannel(data: string): boolean {
+  try {
+    return (JSON.parse(data) as { channel?: unknown }).channel === 'system';
+  } catch {
+    return false;
+  }
+}
 
 function operations(directory: string, kind: RunKind): { check: Check; runIds: string[] } {
   const path = join(directory, 'workflow.sqlite');
@@ -69,17 +78,19 @@ function operations(directory: string, kind: RunKind): { check: Check; runIds: s
     const runs = store.list<Run>('run').filter(run => run.kind === kind && run.state === 'SUCCEEDED');
     const runIds = runs.map(run => run.id);
     if (runs.length === 0) return { check: 'NOT_RUN', runIds };
-    const events = store.db.prepare('SELECT operation FROM events WHERE workspace_id = ? AND actor_id = ?');
+    const events = store.db.prepare('SELECT operation, data FROM events WHERE workspace_id = ? AND actor_id = ?');
     const actors = store.list<Actor>('actor');
     const valid = runs.every(run => {
       if (!run.executionActorId) return false;
-      const rows = events.all(run.workspaceId, run.executionActorId) as { operation: string }[];
+      const rows = (events.all(run.workspaceId, run.executionActorId) as { operation: string; data: string }[])
+        .filter(({ operation, data }) => !(kind === 'implementation' && operation === 'work_claim' && isSystemChannel(data)));
       const actor = actors.find(candidate => candidate.id === run.executionActorId);
+      const hasPlanApply = kind === 'pm' && rows.some(({ operation }) => operation === 'plan_apply');
       return !!actor && rows.length > 0 && rows.every(({ operation }) => {
         if (!Object.hasOwn(schemas, operation)) return true;
         const op = operation as Operation;
         return permitsOperation(actor.role, op) && (kind !== 'consult' || permitsConsultOperation(op))
-          && ((kind !== 'lead' && kind !== 'pm') || permitsSeatRunOperation(kind, op));
+          && ((kind !== 'lead' && kind !== 'pm') || permitsSeatRunOperation(kind, op) || (hasPlanApply && planDerivedOps.has(op)));
       });
     });
     return { check: valid ? 'PASS' : 'FAIL', runIds };
