@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from './http.js';
 import { HarnessVerifications } from './harness-verification.js';
+import { ModelCatalog } from './model-catalog.js';
 import { Store } from './store.js';
 import { Coordinator } from './runner.js';
 import { GitVerifier } from './git-verifier.js';
@@ -79,6 +80,7 @@ export async function serve(dataDir: string) {
   let coordinator: Coordinator | undefined;
   let verifier: GitVerifier | undefined;
   const harnessVerification = new HarnessVerifications(dataDir);
+  const modelCatalog = new ModelCatalog(dataDir);
   let stopping = false;
   const release = () => {
     control.transaction(() => {
@@ -98,10 +100,12 @@ export async function serve(dataDir: string) {
   try {
     store = new Store(join(dataDir, 'workflow.sqlite'));
     harnessVerification.start();
+    void modelCatalog.refresh().catch(() => {});
     app = createServer(store, { instance, stop, stopToken, ownerClaimed: () => publishMetadata(descriptorFile, instance, metadata()) }, {
       consultAvailable: harness => coordinator?.canConsult(harness) === true,
       dispatchAvailable: harness => coordinator ? coordinator.canDispatch(harness) : harness !== 'agy',
       harnessVerification,
+      modelCatalog,
     });
   }
   catch (error) { harnessVerification.close(); store?.close(); release(); throw error; }
