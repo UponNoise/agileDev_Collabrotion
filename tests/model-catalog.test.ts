@@ -10,6 +10,7 @@ import {
   parseCodexModelsCache,
   readPersistedCatalog,
 } from '../src/model-catalog.js';
+import { createServer } from '../src/http.js';
 import { Store } from '../src/store.js';
 import { Workflow } from '../src/workflow.js';
 
@@ -110,9 +111,28 @@ test('ModelCatalog discovers harnesses, persists under <dataDir>/catalog/, and s
 
     // Accessible through Workflow catalog_get for human and PM
     const flow = new Workflow(store, Date.now, undefined, undefined, undefined, catalog);
-    const owner = store.bootstrap().actor;
-    const fromApi = flow.execute(owner, 'catalog_get', {}) as typeof snap;
+    const owner = store.bootstrap();
+    const fromApi = flow.execute(owner.actor, 'catalog_get', {}) as typeof snap;
     assert.equal(fromApi.harnesses.find(h => h.id === 'codex')?.models.length, 2);
+
+    // HTTP POST /api/command/catalog_get with refresh:true must await async refresh and return full snapshot
+    const app = createServer(store, undefined, { modelCatalog: catalog });
+    try {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/command/catalog_get',
+        headers: { host: '127.0.0.1:43190', authorization: `Bearer ${owner.token}` },
+        payload: { refresh: true },
+      });
+      assert.equal(response.statusCode, 200);
+      const body = response.json();
+      assert.equal(body.ok, true);
+      assert.equal(body.result.version, 1);
+      assert.equal(Array.isArray(body.result.harnesses), true);
+      assert.equal(body.result.harnesses.length, 5);
+    } finally {
+      await app.close();
+    }
   } finally {
     store.close();
     rmSync(root, { recursive: true, force: true });

@@ -179,9 +179,14 @@ export default function Automation({ data, online, onSaved }: { data: WorkspaceD
     setCatalogBusy(true);
     try {
       const next = await command<ModelCatalogView>('catalog_get', { refresh: refreshNow });
-      setCatalog(next);
-    } catch {
-      // Catalog discovery is advisory; keep automation settings usable even if unavailable.
+      if (next && Array.isArray(next.harnesses)) {
+        setCatalog(next);
+        if (refreshNow) setNotice('Local AI tools rescanned.');
+      } else if (refreshNow) {
+        setError('Could not refresh local AI tools.');
+      }
+    } catch (failure) {
+      if (refreshNow) setError(errorText(failure));
     } finally {
       setCatalogBusy(false);
     }

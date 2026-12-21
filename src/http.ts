@@ -274,7 +274,7 @@ export function createServer(
   });
   app.post<{ Params: { operation: string } }>('/api/command/:operation', async (request, reply) => {
     const { operation } = request.params;
-    if (operation !== 'message_wait') return { ok: true, result: workflow.execute(request.actor, operation, request.body ?? {}) };
+    if (operation !== 'message_wait') return { ok: true, result: await workflow.execute(request.actor, operation, request.body ?? {}) };
     const controller = new AbortController();
     const disconnect = () => controller.abort();
     reply.raw.once('close', disconnect);
