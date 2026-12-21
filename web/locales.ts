@@ -1501,7 +1501,18 @@ const cardPairs: [string, string][] = [
   ['Advanced limits & agent wake', '高级限额与互相唤起设置'],
   ['Unsaved seat changes', '有未保存的席位修改'],
   ['Local AI tools rescanned.', '已重新扫描本机 AI 工具与可用模型。'],
-  ['Could not refresh local AI tools.', '刷新本机 AI 工具列表失败，请重试。']
+  ['Could not refresh local AI tools.', '刷新本机 AI 工具列表失败，请重试。'],
+  ['Just pick an AI tool for each role. Model and effort default to Auto and are optional.', '每个角色只需选定「AI 工具」即可生效；模型与思考强度默认为自动，按需微调即可。'],
+  ['Model (optional)', '模型（可选）'],
+  ['Effort (optional)', '思考强度（可选）'],
+  ['Auto (default model)', '自动（默认模型）'],
+  ['Auto', '自动'],
+  ['Auto-run ready', '可自动派发'],
+  ['IDE chat only', '仅 IDE 对话接入'],
+  ['IDE chat only (use workspace_connect)', '仅支持 IDE 对话接入（新对话自动注册主 Agent）'],
+  ['Ready (installed locally)', '已就绪（本机已安装）'],
+  ['No installed execution tool detected for this role.', '暂未检测到本机可用的执行工具。'],
+  ['Not detected in user folder', '用户目录未检测到']
 ];
 const zh = new Map([...pairs, ...cardPairs]);
 const folded = new Map([...pairs, ...cardPairs].map(([source, target]) => [source.toLowerCase(), target]));

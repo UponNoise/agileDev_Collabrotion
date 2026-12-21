@@ -67,6 +67,7 @@ export interface HarnessVerificationProvider {
 export class HarnessVerifications implements HarnessVerificationProvider {
   private readonly states = new Map<Harness, HarnessState>();
   private readonly refreshing = new Map<Harness, Promise<void>>();
+  private readonly trustInstalled: boolean;
   private timer?: NodeJS.Timeout;
 
   constructor(
@@ -74,10 +75,28 @@ export class HarnessVerifications implements HarnessVerificationProvider {
     private readonly discover = discoverHarnesses,
     private readonly probe = probeHarness,
     private readonly now = Date.now,
-  ) {}
+    options: { trustInstalled?: boolean } = {},
+  ) {
+    this.trustInstalled = options.trustInstalled === true;
+  }
 
   start(): void {
     if (this.timer) return;
+    if (this.trustInstalled) {
+      const entries = this.discover();
+      for (const id of harnesses) {
+        const entry = entries.find(candidate => candidate.id === id) ?? null;
+        if (!this.states.has(id)) {
+          this.states.set(id, {
+            entry,
+            launcher: entry ? consultLauncherIdentity(entry) : null,
+            version: null,
+            available: Boolean(entry),
+            probedAt: this.now(),
+          });
+        }
+      }
+    }
     void this.refresh();
     this.timer = setInterval(() => void this.refresh(), 30 * 60 * 1000).unref();
   }
@@ -127,6 +146,13 @@ export class HarnessVerifications implements HarnessVerificationProvider {
     const pending = (reason: string): PairStatus => ({ ...status, status: 'NOT_VERIFIED', reason });
     if (!state) return pending('CHECKING');
     if (!state.entry || !launcher) return pending('HARNESS_MISSING');
+    if (this.trustInstalled) {
+      return {
+        ...status,
+        status: 'PASS',
+        reason: record?.result === 'PASS' ? null : 'INSTALLED_LOCAL',
+      };
+    }
     if (!record) return pending('NO_RECORD');
     if (record.launcher !== launcher || state.launcher !== launcher) {
       void this.refresh(harness);

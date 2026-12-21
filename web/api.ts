@@ -100,6 +100,8 @@ export interface HarnessCatalogView {
   version: string | null;
   authStatus: 'READY' | 'LOGIN_REQUIRED' | 'UNKNOWN';
   discoverySource: string;
+  automationSupported?: boolean;
+  detectedPaths?: string[];
   models: CatalogModelView[];
   updatedAt: string;
 }
