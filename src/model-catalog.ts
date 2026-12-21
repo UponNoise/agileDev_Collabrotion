@@ -337,10 +337,13 @@ export class ModelCatalog implements ModelCatalogProvider {
           return { id, name: HARNESS_NAMES[id], installed: false, version: null, authStatus: 'UNKNOWN', discoverySource: 'unavailable', models: [], updatedAt: ts };
         }
         let version: string | null = null;
-        try {
-          const v = await this.runCommand(cursor.command, [...cursor.args, '--version'], harnessEnvironment(), 8000);
-          version = v.stdout.trim().split(/\r?\n/)[0]?.trim() || null;
-        } catch {}
+        const isGuiExe = process.platform === 'win32' && /cursor\.exe$/i.test(cursor.command);
+        if (!isGuiExe) {
+          try {
+            const v = await this.runCommand(cursor.command, [...cursor.args, '--version'], harnessEnvironment(), 3000);
+            version = v.stdout.trim().split(/\r?\n/)[0]?.trim() || null;
+          } catch {}
+        }
         return {
           id,
           name: HARNESS_NAMES[id],
@@ -351,7 +354,7 @@ export class ModelCatalog implements ModelCatalogProvider {
           models: [
             classifyModel('auto', 'Cursor Auto'),
             classifyModel('claude-sonnet-5-5', 'Claude Sonnet 5.5'),
-            classifyModel('gpt-6.2-sol', 'GPT 6.2 Sol'),
+            classifyModel('gpt-6.3-astra', 'GPT 6.3 Astra'),
           ],
           updatedAt: ts,
         };
@@ -367,7 +370,7 @@ export class ModelCatalog implements ModelCatalogProvider {
 
       if (id === 'agy') {
         try {
-          const out = await this.runCommand(entry.command, [...entry.args, 'models'], harnessEnvironment(entry.env), 12000);
+          const out = await this.runCommand(entry.command, [...entry.args, 'models'], harnessEnvironment(entry.env), 8000);
           const parsed = parseAgyModelsOutput(`${out.stdout}\n${out.stderr}`);
           return {
             id,

@@ -1499,7 +1499,9 @@ const cardPairs: [string, string][] = [
   ['AI tool', 'AI 工具'],
   ['No verified AI tool for this role yet.', '该职责暂无已实测通过的 AI 工具。'],
   ['Advanced limits & agent wake', '高级限额与互相唤起设置'],
-  ['Unsaved seat changes', '有未保存的席位修改']
+  ['Unsaved seat changes', '有未保存的席位修改'],
+  ['Local AI tools rescanned.', '已重新扫描本机 AI 工具与可用模型。'],
+  ['Could not refresh local AI tools.', '刷新本机 AI 工具列表失败，请重试。']
 ];
 const zh = new Map([...pairs, ...cardPairs]);
 const folded = new Map([...pairs, ...cardPairs].map(([source, target]) => [source.toLowerCase(), target]));
