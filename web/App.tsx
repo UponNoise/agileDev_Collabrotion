@@ -19,11 +19,10 @@ import { PoolView, RunsView, SettingsView } from './WorkspaceViews';
 
 const SETTINGS_NAV: readonly [SettingsSection, UiIconName, string][] = [
   ['general', 'globe', 'General'],
-  ['notify', 'bell', 'Notifications'],
-  ['workspace', 'folder', 'Workspace'],
-  ['agents', 'agent', 'Agents'],
   ['automation', 'run', 'Automation'],
-  ['checks', 'test', 'Test commands']
+  ['workspace', 'folder', 'Workspace'],
+  ['checks', 'test', 'Test commands'],
+  ['notify', 'bell', 'Notifications']
 ];
 
 const LAST_WORKSPACE_KEY = 'agiledev.lastWorkspaceId';

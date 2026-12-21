@@ -43,7 +43,7 @@ test('workspace-backed Settings sections wait for inventory before showing empty
   const views = readFileSync(new URL('../web/WorkspaceViews.tsx', import.meta.url), 'utf8');
   const settings = views.slice(views.indexOf('export function SettingsView'));
   assert.match(app, /<SettingsView[^>]*workspacesLoaded=\{workspacesLoaded\}/);
-  assert.match(settings, /workspaceSection = \['workspace', 'checks', 'agents'\]\.includes\(section\)/);
+  assert.match(settings, /workspaceSection = \['workspace', 'checks'\]\.includes\(section\)/);
   assert.doesNotMatch(settings, /section === 'runs'/);
   assert.match(settings, /emptyWorkspaces = workspacesLoaded && workspaces\.length === 0/);
   assert.match(settings, /workspaceSection && !workspacesLoaded \? <p role="status">\{t\('Loading workspace'\)\}/);
@@ -83,7 +83,10 @@ test('action visibility follows live execution, capacity, readiness, and each li
   assert.equal(work(root).includes('create_task'), true);
   assert.equal(work(root, {}, { activeRuns: [makeRun(root.id)] }).includes('create_task'), false);
   assert.equal(work(root, {}, { issues: Array.from({ length: 100 }, (_, index) => makeIssue(`child-${index}`, 'NOT_STARTED', root.id)) }).includes('create_task'), false);
-  assert.equal(work(child).includes('create_task'), false);
+  assert.equal(work(child).includes('create_task'), true);
+  const grandChild = makeIssue('grand-child', 'NOT_STARTED', child.id);
+  const deepLeaf = makeIssue('deep-leaf', 'NOT_STARTED', grandChild.id);
+  assert.equal(work(deepLeaf, {}, { issues: [root, child, grandChild, deepLeaf] }).includes('create_task'), false);
   assert.equal(work(closed).includes('create_task'), false);
   assert.equal(work(child).includes('assignment'), true);
   assert.equal(work(child).includes('dispatch'), false);

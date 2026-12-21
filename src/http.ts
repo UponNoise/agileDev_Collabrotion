@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { firstSteps } from './agent-profiles.js';
 import { guideSubject, playbook } from './guide.js';
 import { disableAgent } from './identities.js';
@@ -6,7 +6,7 @@ import { JoinRequests, joinInput, pollInput } from './join.js';
 import { claimOwner, isOwnerClaimed } from './owner.js';
 import Fastify from 'fastify';
 import { z, ZodError } from 'zod';
-import { Actor, DomainError, type Harness, type Run } from './contracts.js';
+import { Actor, DomainError, joinHarnesses, type Harness, type Run, type Workspace } from './contracts.js';
 import { hash, Store } from './store.js';
 import { Workflow } from './workflow.js';
 import type { ConsultAvailability } from './consult.js';
@@ -15,8 +15,8 @@ import type { ModelCatalogProvider } from './model-catalog.js';
 import { WebSessions,browserCookie } from './web-session.js';
 import { commandFailure } from './issue-brief.js';
 import fastifyStatic from '@fastify/static';
-import { existsSync } from 'node:fs';
-import { dirname,resolve } from 'node:path';
+import { existsSync, realpathSync } from 'node:fs';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 declare module 'fastify' { interface FastifyRequest { actor: Actor; browserSession?: string } }
@@ -66,6 +66,10 @@ export function createServer(
     const path = request.url.split('?')[0]!;
     if (path === '/health' || (path === '/api/ui/status' && request.method === 'GET') || ((request.method === 'GET' || request.method === 'HEAD') && (path === '/' || path === '/favicon.ico' || path === '/favicon.svg' || path.startsWith('/assets/') || /^\/w\/[^/]+\/issues\/[^/]+$/.test(path)))) return;
     if (request.method === 'POST' && (path === '/api/join' || path === '/api/join/poll')) return;
+    if (request.method === 'POST' && path === '/api/mcp/workspace-claim') {
+      if (origin) throw new DomainError('ORIGIN_DENIED', 'Workspace claim is only available to local MCP clients', 403);
+      return;
+    }
     if (path === '/api/ui/login' && request.method === 'POST') {
       if (origin !== `http://${host}`) throw new DomainError('ORIGIN_DENIED','Pairing requires the local page Origin',403);
       return;
@@ -152,6 +156,77 @@ export function createServer(
   app.post('/api/mcp/close', request => {
     grants.delete(hash(request.headers.authorization?.slice(7) ?? ''));
     return { ok: true };
+  });
+  app.post('/api/mcp/workspace-claim', request => {
+    const input = z.object({
+      workspaceRoot: z.string().min(1).max(2048),
+      name: z.string().min(1).max(120).optional(),
+      harness: z.enum(joinHarnesses).optional(),
+      role: z.enum(['lead', 'pm']).default('lead'),
+    }).strict().parse(request.body);
+    const canonicalPath = (value: string) => {
+      const resolved = resolve(value);
+      const real = existsSync(resolved) ? realpathSync(resolved) : resolved;
+      return process.platform === 'win32' ? real.toLowerCase() : real;
+    };
+    const isInsideRoot = (target: string, root: string) => {
+      if (target === root) return true;
+      const rel = relative(root, target);
+      return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
+    };
+    const targetPath = canonicalPath(input.workspaceRoot);
+    const matches = store.list<Workspace>('workspace')
+      .map(workspace => ({ workspace, root: canonicalPath(workspace.root) }))
+      .filter(entry => isInsideRoot(targetPath, entry.root))
+      .sort((a, b) => b.root.length - a.root.length);
+    const workspace = matches[0]?.workspace;
+    if (!workspace) {
+      throw new DomainError(
+        'WORKSPACE_NOT_REGISTERED',
+        'Open or register this project folder in AgileDev first before connecting as the lead agent.',
+        404,
+      );
+    }
+    const defaultLabel = input.harness ? `${input.harness}-${input.role}` : `workspace-${input.role}`;
+    const displayName = input.name?.trim() || defaultLabel;
+    const existing = store.list<Actor>('actor').find(item =>
+      !item.disabledAt && !item.runId && !item.automation
+      && item.role === input.role
+      && item.joinedVia === 'connect'
+      && item.workspaceIds.includes(workspace.id)
+      && item.name === displayName,
+    );
+    let actor: Actor;
+    let digest: string;
+    const existingCred = existing
+      ? (store.db.prepare('SELECT hash FROM credentials WHERE actor_id = ? LIMIT 1').get(existing.id) as { hash: string } | undefined)
+      : undefined;
+    if (existing && existingCred) {
+      actor = existing;
+      digest = existingCred.hash;
+    } else {
+      actor = {
+        id: randomUUID(),
+        role: input.role,
+        name: displayName,
+        workspaceIds: [workspace.id],
+        sessionId: randomUUID(),
+        ...(input.harness ? { harness: input.harness } : {}),
+        joinedVia: 'connect',
+        joinedAt: new Date(now()).toISOString(),
+      };
+      digest = hash(store.token(actor));
+    }
+    store.event(workspace.id, { id: actor.id, channel: 'agent' }, 'workspace_agent_claimed', actor.id, {
+      role: actor.role, name: actor.name, harness: input.harness ?? null, workspaceRoot: workspace.root,
+    }, now());
+    const { secret, expiresAt } = grant(digest, false);
+    return {
+      secret,
+      expiresAt,
+      workspace: { id: workspace.id, name: workspace.name, prefix: workspace.prefix, root: workspace.root },
+      actor,
+    };
   });
   app.get('/api/session', request => {
     const actor = request.actor;

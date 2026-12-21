@@ -1045,7 +1045,7 @@ export class Workflow {
     if (op === 'wake_settings_update') return updateWakeSettings(s, actor, w.id, a.expectedVersion, a.enabled);
     if (op === 'automation_update') return updateAutomationSettings(s, actor, w.id, {
       expectedVersion: a.expectedVersion, enabled: a.enabled, seats: a.seats, limits: a.limits,
-    }, (harness, role) => this.harnessVerification.status(harness, role));
+    }, (harness, role) => this.harnessVerification.status(harness, role), this.now);
     if (op === 'workspace_git_bind') {
       requireRole(actor,'human');
       if ((w.gitBindingId ?? null) !== a.expectedBindingId) throw new DomainError('VERSION_CONFLICT','Workspace Git binding changed; reload it before retrying');

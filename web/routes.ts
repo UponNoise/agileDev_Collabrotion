@@ -3,15 +3,14 @@ import type { InboxEntry } from './api';
 import type { BoardColumnId } from './work-model';
 
 export type WorkMode = 'list' | 'board';
-export type SettingsSection = 'general' | 'notify' | 'workspace' | 'agents' | 'automation' | 'checks';
+export type SettingsSection = 'general' | 'automation' | 'workspace' | 'checks' | 'notify';
 
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   'general',
-  'notify',
-  'workspace',
-  'agents',
   'automation',
-  'checks'
+  'workspace',
+  'checks',
+  'notify'
 ];
 
 export type AppRoute =
@@ -122,8 +121,12 @@ export function parseLocation(
   let route: AppRoute;
   if (view === 'settings' || page === 'settings') {
     const rawSection = query.get('section');
-    if (rawSection === 'runs' || (!isSettingsSection(rawSection) && runId)) {
+    if (rawSection === 'runs' || (!isSettingsSection(rawSection) && rawSection !== 'agents' && runId)) {
       route = { dest: 'runs', workspaceId, runId };
+      return { route, legacy: { kind: 'canonicalize', route } };
+    }
+    if (rawSection === 'agents') {
+      route = { dest: 'settings', workspaceId, section: 'automation' };
       return { route, legacy: { kind: 'canonicalize', route } };
     }
     route = { dest: 'settings', workspaceId, section: isSettingsSection(rawSection) ? rawSection : 'general' };

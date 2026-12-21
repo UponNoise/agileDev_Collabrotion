@@ -236,7 +236,8 @@ export function firstSteps(flow: { execute(actor: Actor, operation: string, inpu
 
 const fieldDescriptions: Record<string, string> = {
   code: 'Single-use pairing code issued by mcp-pair. Never supply a permanent credential.',
-  session: 'Private handle from session_open on this bridge.',
+  workspaceRoot: 'Absolute path of the project folder currently open in your IDE. Must match a workspace registered in AgileDev.',
+  session: 'Private handle from session_open or workspace_connect on this bridge.',
   operation: 'Operation name listed by session_open for this agent.',
   input: 'Arguments matching session_describe for the selected operation.',
   topic: 'Optional topic to read. Omit to return the full guide.',

@@ -223,7 +223,7 @@ test('one shared bridge isolates paired identities and rechecks authority on eve
     const invoke = (session: unknown, operation = 'guide_get', input = {}) =>
       call('session_call', { session, operation, input });
     assert.deepEqual((await client.listTools()).tools.map(t => t.name).sort(),
-      ['session_call', 'session_close', 'session_describe', 'session_open']);
+      ['session_call', 'session_close', 'session_describe', 'session_open', 'workspace_connect']);
     await assert.rejects(pair(owner.token), { code: 'ROLE_DENIED' });
     assert.equal((await open(lead.token)).isError, true);
     assert.equal((await invoke(undefined)).isError, true);
