@@ -4,7 +4,11 @@ import { DomainError, seatRoles, type Actor, type AutomationPause, type Automati
 import type { Store } from './store.js';
 
 type SeatStatus = (harness: Harness, role: SeatRole) => PairStatus;
-type AutomationUpdate = Pick<AutomationSettings, 'enabled' | 'seats' | 'limits'> & { expectedVersion: number };
+export type SeatInput = Omit<Seat, 'actorId'> & { actorId?: string };
+type AutomationUpdate = Pick<AutomationSettings, 'enabled' | 'limits'> & {
+  seats: Record<SeatRole, SeatInput | null>;
+  expectedVersion: number;
+};
 
 export function automationSettings(store: Store, workspaceId: string): AutomationSettings {
   const row = store.db.prepare("SELECT data FROM records WHERE kind = 'automation_settings' AND id = ? AND workspace_id = ?")
@@ -68,7 +72,63 @@ export function seatProblems(store: Store, workspaceId: string, settings: Automa
   return problems;
 }
 
-export function updateAutomationSettings(store: Store, actor: Actor, workspaceId: string, input: AutomationUpdate, status: SeatStatus) {
+const AUTO_ROLE_LABEL: Record<SeatRole, string> = {
+  pm: 'Auto PM',
+  lead: 'Auto Lead',
+  worker: 'Auto Worker',
+  qa: 'Auto QA',
+};
+
+function isUsableSeatActor(actor: Actor | undefined, workspaceId: string, role: SeatRole): actor is Actor {
+  return Boolean(actor && !actor.disabledAt && !actor.runId && !actor.automation && actor.role === role && actor.workspaceIds.includes(workspaceId));
+}
+
+function resolveManagedSeatActor(
+  store: Store,
+  workspaceId: string,
+  role: SeatRole,
+  harness: Harness,
+  previousSeat: Seat | null,
+  now: () => number,
+): Actor {
+  const allActors = store.list<Actor>('actor');
+  if (previousSeat) {
+    const prev = allActors.find(item => item.id === previousSeat.actorId);
+    if (isUsableSeatActor(prev, workspaceId, role)) return prev;
+  }
+  const candidates = allActors.filter(item => isUsableSeatActor(item, workspaceId, role));
+  const preferred = candidates.find(item => item.harness === harness) ?? candidates[0];
+  if (preferred) return preferred;
+  const created: Actor = {
+    id: randomUUID(),
+    role,
+    name: `${AUTO_ROLE_LABEL[role]} (${harness})`,
+    workspaceIds: [workspaceId],
+    sessionId: randomUUID(),
+    harness,
+    joinedVia: 'owner',
+    joinedAt: new Date(now()).toISOString(),
+  };
+  store.token(created);
+  return created;
+}
+
+function sameSeatConfig(selected: SeatInput, previous: Seat | null): boolean {
+  if (!previous) return false;
+  return selected.harness === previous.harness
+    && (selected.model ?? undefined) === (previous.model ?? undefined)
+    && (selected.effort ?? undefined) === (previous.effort ?? undefined)
+    && (!selected.actorId || selected.actorId === previous.actorId);
+}
+
+export function updateAutomationSettings(
+  store: Store,
+  actor: Actor,
+  workspaceId: string,
+  input: AutomationUpdate,
+  status: SeatStatus,
+  now: () => number = Date.now,
+) {
   const previous = automationSettings(store, workspaceId);
   if (previous.version !== input.expectedVersion) {
     throw new DomainError('VERSION_CONFLICT', 'Workspace automation settings changed; reload before retrying', 409, { currentVersion: previous.version });
@@ -77,19 +137,29 @@ export function updateAutomationSettings(store: Store, actor: Actor, workspaceId
   for (const role of seatRoles) {
     const selected = input.seats[role];
     if (!selected) continue;
-    if (!input.enabled && isDeepStrictEqual(selected, previous.seats[role])) {
+    if (!input.enabled && (isDeepStrictEqual(selected, previous.seats[role]) || (!selected.actorId && sameSeatConfig(selected, previous.seats[role])))) {
       seats[role] = previous.seats[role];
       continue;
     }
-    const { problems: [problem], pair } = inspectSeat(store, workspaceId, role, selected, status);
-    if (problem === 'ACTOR_MISSING' || problem === 'SEAT_ACTOR_INVALID') {
-      throw new DomainError('SEAT_ACTOR_INVALID', 'Select an enabled agent of this role in this workspace', 409, { seat: role });
-    }
-    if (problem === 'ACTOR_DISABLED') throw new DomainError('ACTOR_DISABLED', 'This agent was disabled', 409, { seat: role });
-    const { actorId, harness, model, effort } = selected;
-    if (problem === 'HARNESS_NOT_VERIFIED') {
-      throw new DomainError(problem, `Run agiledev verify-harness ${harness} ${role} --record on this computer first`, 409,
-        { seat: role, harness, role, status: pair.status, reason: pair.reason });
+    const { harness, model, effort } = selected;
+    let actorId = selected.actorId;
+    if (actorId) {
+      const { problems: [problem], pair } = inspectSeat(store, workspaceId, role, { actorId, harness, ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) }, status);
+      if (problem === 'ACTOR_MISSING' || problem === 'SEAT_ACTOR_INVALID') {
+        throw new DomainError('SEAT_ACTOR_INVALID', 'Select an enabled agent of this role in this workspace', 409, { seat: role });
+      }
+      if (problem === 'ACTOR_DISABLED') throw new DomainError('ACTOR_DISABLED', 'This agent was disabled', 409, { seat: role });
+      if (problem === 'HARNESS_NOT_VERIFIED') {
+        throw new DomainError(problem, `Run agiledev verify-harness ${harness} ${role} --record on this computer first`, 409,
+          { seat: role, harness, role, status: pair.status, reason: pair.reason });
+      }
+    } else {
+      const pair = status(harness, role);
+      if (pair.status !== 'PASS') {
+        throw new DomainError('HARNESS_NOT_VERIFIED', `Run agiledev verify-harness ${harness} ${role} --record on this computer first`, 409,
+          { seat: role, harness, role, status: pair.status, reason: pair.reason });
+      }
+      actorId = resolveManagedSeatActor(store, workspaceId, role, harness, previous.seats[role], now).id;
     }
     seats[role] = { actorId, harness, ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) };
   }

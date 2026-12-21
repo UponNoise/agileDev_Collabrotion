@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Actor, AutomationPause, AutomationSettings, PairStatus } from '../src/contracts.ts';
-import { resumeInput, seatOptions, settingsInput } from '../web/automation-model.ts';
+import { resumeInput, seatOptions, settingsInput, toggleEnabledInput } from '../web/automation-model.ts';
 import { historySentence, pauseLabels, renderSentence } from '../web/sentences.ts';
 import { translate } from '../web/locales.ts';
 import { matchOpenEntry } from '../web/card-model.ts';
@@ -40,6 +40,15 @@ test('disable preserves stale seats, while explicit edits may clear or replace t
   form.set('pm-model', 'test/model');
   form.set('pm-effort', 'high');
   assert.deepEqual(settingsInput(settings, form).seats.pm, { actorId: 'new', harness: 'codex', model: 'test/model', effort: 'high' });
+
+  const autoForm = new FormData();
+  autoForm.set('enabled', 'on');
+  autoForm.set('worker-harness', 'codex');
+  autoForm.set('worker-model', 'gpt-6.3-astra');
+  autoForm.set('worker-effort', 'medium');
+  assert.deepEqual(settingsInput(settings, autoForm).seats.worker, { harness: 'codex', model: 'gpt-6.3-astra', effort: 'medium' });
+  assert.deepEqual(toggleEnabledInput(settings, false), { ...previous, expectedVersion: version, enabled: false });
+  assert.deepEqual(toggleEnabledInput({ ...settings, enabled: false }, true), { ...previous, expectedVersion: version, enabled: true });
 });
 
 test('resume uses issue version and only active issue pauses in this enabled workspace', () => {

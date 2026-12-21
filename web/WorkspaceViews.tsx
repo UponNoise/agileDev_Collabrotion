@@ -1,8 +1,8 @@
-import { lazy, Suspense, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, Fragment, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
-import type { Actor, GitBinding, Run, Workspace } from '../src/contracts';
+import type { GitBinding, Run, Workspace } from '../src/contracts';
 import { ApiError, command, errorText, formKey, harnessName, mutation, request } from './api';
-import type { DisplayIssue, InboxEntry, WakeSettingsData, WorkspaceData } from './api';
+import type { DisplayIssue, InboxEntry, WorkspaceData } from './api';
 import { AuditDetails, useCodeText, useSentence } from './CardKit';
 import { AsyncForm, Field, Modal, OnlineContext } from './components';
 import { openDecisionCard } from './Decisions';
@@ -22,10 +22,7 @@ import {
   boardColumns,
   boardTiles,
   formatElapsed,
-  inferAgentHarness,
-  isActiveAgent,
   isTerminal,
-  ROLE_LABEL,
   isNeedsYou,
   issueIconKind,
   issueStatusForWorkspace,
@@ -526,11 +523,10 @@ const Automation = lazy(() => import('./Automation'));
 
 const SECTION_TITLE: Record<SettingsSection, string> = {
   general: 'General',
-  notify: 'Notifications',
-  workspace: 'Workspace',
-  agents: 'Agents',
   automation: 'Automation',
-  checks: 'Test commands'
+  workspace: 'Workspace',
+  checks: 'Test commands',
+  notify: 'Notifications'
 };
 
 function GeneralSettings({ onLogout, ownerClaimed, desktopSession, online }: {
@@ -719,238 +715,6 @@ function WorkspaceSection({ data, gitBindings, onSaved }: {
           ['Git binding', data.workspace.gitBindingId]
         ]}
       />
-    </div>
-  );
-}
-
-function AgentsSection({
-  data,
-  online,
-  onSaved
-}: {
-  data: WorkspaceData;
-  online: boolean;
-  onSaved(): void;
-}) {
-  const t = useText();
-  const codeText = useCodeText();
-  const dateText = useDateText();
-  const [wake, setWake] = useState<WakeSettingsData | null>(null);
-  const [wakeBusy, setWakeBusy] = useState(false);
-  const [wakeError, setWakeError] = useState<string | null>(null);
-  const [showAdd, setShowAdd] = useState(false);
-  const [disabling, setDisabling] = useState<Actor | null>(null);
-  const [credential, setCredential] = useState<{ actor: Actor; token?: string } | null>(null);
-  const [copied, setCopied] = useState('');
-
-  const loadWake = useCallback(async () => {
-    try {
-      const result = await command<WakeSettingsData>('wake_settings_get', { workspaceId: data.workspace.id });
-      setWake(result);
-      setWakeError(null);
-    } catch (failure) {
-      setWakeError(failure instanceof ApiError ? failure.code : 'SERVICE_UNAVAILABLE');
-    }
-  }, [data.workspace.id]);
-
-  useEffect(() => {
-    void loadWake();
-  }, [loadWake]);
-
-  async function toggleWake() {
-    if (!wake || wakeBusy || !online) return;
-    setWakeBusy(true);
-    setWakeError(null);
-    try {
-      const result = await mutation<{ settings: WakeSettingsData['settings'] }>('wake_settings_update', {
-        workspaceId: data.workspace.id,
-        expectedVersion: wake.settings.version,
-        enabled: !wake.settings.enabled
-      });
-      setWake((current) => (current ? { ...current, settings: result.settings } : current));
-      onSaved();
-    } catch (failure) {
-      if (failure instanceof ApiError && failure.code === 'VERSION_CONFLICT') {
-        await loadWake();
-      }
-      setWakeError(failure instanceof ApiError ? failure.code : 'SERVICE_UNAVAILABLE');
-    } finally {
-      setWakeBusy(false);
-    }
-  }
-
-  async function copyToken() {
-    try {
-      await navigator.clipboard.writeText(credential?.token ?? '');
-      setCopied('Credential copied.');
-    } catch {
-      setCopied('Select and copy the credential manually.');
-    }
-  }
-
-  const agents = data.actors.filter((actor) => actor.role !== 'human');
-  const active = agents.filter(isActiveAgent);
-  const disabled = agents.filter(actor => actor.disabledAt);
-  const modeByHarness = new Map<string, string>((wake?.modes ?? []).map((mode) => [mode.harness, mode.fresh]));
-
-  return (
-    <div className="slist">
-      {active.length ? (
-        active.map((actor) => {
-          const harness = inferAgentHarness(actor, data.connections, data.issues);
-          const verified = harness ? modeByHarness.get(harness) === 'AVAILABLE' : false;
-          return (
-            <div className="srow" key={actor.id}>
-              <div className="sl">
-                <b>{actor.name}</b>
-                <small>
-                  {t(ROLE_LABEL[actor.role])}
-                  {' · '}{harness === 'other' ? t('Other (not managed)') : harnessName(harness)}
-                </small>
-              </div>
-              <span className={`chip ${verified ? 'ok' : ''}`}>
-                {verified ? t('Can be woken') : t('Wake not verified')}
-              </span>
-              <button type="button" className="btn sm" disabled={!online} onClick={() => setDisabling(actor)}>{t('Disable')}</button>
-            </div>
-          );
-        })
-      ) : disabled.length ? null : (
-        <div className="srow">
-          <div className="sl">
-            <small>{t('No agents enrolled yet.')}</small>
-          </div>
-        </div>
-      )}
-      {disabled.length ? <>
-        <h3 className="muted">{t('Disabled')}</h3>
-        {disabled.map(actor => <div className="srow" key={actor.id}>
-          <div className="sl"><b>{actor.name}</b><small>{t(ROLE_LABEL[actor.role])} · {t('Disabled')} {dateText(actor.disabledAt)}</small></div>
-        </div>)}
-      </> : null}
-      <div className="srow">
-        <div className="sl">
-          <b>{t('Let agents wake each other')}</b>
-          <small>{t("Uses the other agent's quota. At most 3 times per issue per day, 10 minutes each.")}</small>
-        </div>
-        <button
-          type="button"
-          className="sw"
-          role="switch"
-          disabled={!wake || wakeBusy || !online}
-          aria-checked={Boolean(wake?.settings.enabled)}
-          aria-label={t('Let agents wake each other')}
-          onClick={() => void toggleWake()}
-        />
-      </div>
-      {wakeError ? (
-        <p className="error" role="alert">
-          {codeText(wakeError)}
-        </p>
-      ) : null}
-      <div className="srow">
-        <div className="sl" />
-        <button type="button" className="btn" disabled={!online} onClick={() => setShowAdd((value) => !value)}>
-          <UiIcon name="plus" size={14} />
-          {t('Add an agent')}
-        </button>
-      </div>
-      {showAdd ? (
-        <div className="sform-box">
-          <AsyncForm
-            className="settings-form"
-            onDone={() => {
-              setShowAdd(false);
-              onSaved();
-            }}
-            onSave={async (form) => {
-              const result = await mutation<{ actor: Actor; token?: string }>('actor_enroll', {
-                workspaceId: data.workspace.id,
-                ...formKey(form),
-                name: String(form.get('name')),
-                role: String(form.get('role'))
-              });
-              setCredential(result);
-              setCopied('');
-            }}
-          >
-            <Field label={t('Agent name')}>
-              <input name="name" required maxLength={120} />
-            </Field>
-            <Field label={t('Role')}>
-              <select name="role">
-                <option value="worker">{t('Developer')}</option>
-                <option value="qa">{t('Independent QA')}</option>
-                <option value="lead">{t('Lead')}</option>
-                <option value="pm">{t('PM')}</option>
-              </select>
-            </Field>
-            <button type="submit" className="btn primary">
-              {t('Enroll agent')}
-            </button>
-          </AsyncForm>
-        </div>
-      ) : null}
-      {credential ? (
-        <div className="credential" role="region" aria-label={t('New agent credential')}>
-          <h3>{credential.actor.name}</h3>
-          {credential.token ? (
-            <>
-              <p>{t('Shown once. Keep this scoped credential private.')}</p>
-              <input
-                aria-label={t('New agent credential')}
-                type="password"
-                readOnly
-                value={credential.token}
-              />
-              <div className="abar-row">
-                <button type="button" className="btn primary" onClick={() => void copyToken()}>
-                  {t('Copy credential')}
-                </button>
-                <button type="button" className="btn" onClick={() => setCredential(null)}>
-                  {t('Hide credential')}
-                </button>
-              </div>
-              {copied ? <p role="status">{t(copied)}</p> : null}
-            </>
-          ) : (
-            <p>{t('Replayed enrollment does not return the credential. Enroll a new identity if the original response was lost.')}</p>
-          )}
-        </div>
-      ) : null}
-      <AuditDetails
-        rows={[
-          ...agents.map((actor): [string, string] => {
-            const via = t(actor.joinedVia === 'connect' ? 'Connected by agiledev connect'
-              : actor.joinedVia === 'owner' ? 'Added by you'
-                : actor.joinedVia === 'join_request' ? 'Joined by request' : 'Added before join requests');
-            return [`${actor.name} · ${actor.id}`, [actor.id, `${via} · ${dateText(actor.joinedAt)}`,
-              actor.disabledAt ? `${t('Disabled')} ${dateText(actor.disabledAt)}` : null].filter(Boolean).join(' · ')];
-          }),
-          ...data.connections.map((conn): [string, string] => [
-            `${conn.client.name} (${dateText(conn.initializedAt)})`,
-            conn.actorId
-          ])
-        ]}
-      />
-      {disabling ? <Modal title={t('Disable {name}?').replace('{name}', () => disabling.name)} onClose={() => setDisabling(null)}>
-        <AsyncForm
-          onDone={() => { setDisabling(null); onSaved(); }}
-          onSave={(form) => {
-            const reason = String(form.get('reason') ?? '').trim();
-            return mutation('agent_disable', { workspaceId: data.workspace.id, actorId: disabling.id, ...formKey(form), ...(reason ? { reason } : {}) });
-          }}
-        >
-          <div className="form-body">
-            <p>{t('It can no longer connect, and its runs are stopped. Tasks assigned to it need another agent. This cannot be undone; to bring it back, it must apply again.')}</p>
-            <Field label={t('Reason (optional)')}><textarea name="reason" rows={3} maxLength={1000} /></Field>
-          </div>
-          <footer className="form-footer">
-            <button type="button" className="btn" onClick={() => setDisabling(null)}>{t('Cancel')}</button>
-            <button type="submit" className="btn primary" disabled={!online}>{t('Disable')}</button>
-          </footer>
-        </AsyncForm>
-      </Modal> : null}
     </div>
   );
 }
@@ -1181,7 +945,7 @@ export function SettingsView({ section, workspaceId, workspaces, workspacesLoade
   const [showAdd, setShowAdd] = useState(false);
   const tabs = useRef(new Map<SettingsSection, HTMLButtonElement>());
   const select = (section: SettingsSection) => onNavigate({ dest: 'settings', workspaceId, section });
-  const workspaceSection = ['workspace', 'checks', 'agents'].includes(section);
+  const workspaceSection = ['workspace', 'checks'].includes(section);
   const emptyWorkspaces = workspacesLoaded && workspaces.length === 0;
   return <>
     <header className="bar"><h1>{t('Settings')}</h1></header>
@@ -1228,11 +992,7 @@ export function SettingsView({ section, workspaceId, workspaces, workspacesLoade
           const data = workspacesById.get(workspace.id);
           if (!data) return <div className="ws-grp" key={workspace.id}><b>{workspace.name}</b> <span className="muted">{t('Loading workspace')}</span></div>;
           if (section === 'workspace') return <WorkspaceSection key={workspace.id} data={data} gitBindings={gitBindings} onSaved={onSaved} />;
-          if (section === 'checks') return <ChecksSection key={workspace.id} data={data} gitBindings={gitBindings} />;
-          const content = <AgentsSection data={data} online={online} onSaved={onSaved} />;
-          return workspaces.length === 1 ? <div key={workspace.id}>{content}</div> : <div key={workspace.id} className="ws-grp">
-            <div className="ws-grp-h"><WorkspaceBadge name={workspace.name} /><b>{workspace.name}</b></div>{content}
-          </div>;
+          return <ChecksSection key={workspace.id} data={data} gitBindings={gitBindings} />;
         }) : null}
         {section === 'workspace' && workspaces.length ? <>
           <div className="srow"><div className="sl"><b>{t('Other projects')}</b></div>

@@ -1479,7 +1479,27 @@ const cardPairs: [string, string][] = [
   ['Delivered files', '交付文件'],
   ['Criteria results', '验收标准结果'],
   ['Flow alert', '流转提醒'],
-  ['No messages or stage handoffs yet.', '暂无讨论或阶段交接记录。']
+  ['No messages or stage handoffs yet.', '暂无讨论或阶段交接记录。'],
+  ['Automatic flow is ON', '项目自动流转已开启'],
+  ['Automatic flow is OFF', '项目自动流转已关闭'],
+  ['Paused', '未开启'],
+  ['You ↔ Lead coordinator → Design owner → Developer → Independent QA → Your final acceptance', '你 ↔ 主 Agent（统筹拆单） → 设计负责人（细化设计与终审） → 开发执行 → 独立测试 → 你一键验收'],
+  ['Requirements advance automatically from design to coding, independent QA, and final review. Turning off stops new steps while existing runs finish.', '需求会按阶段自动接力推进，并在各自独立的看板中交接成果。关闭后不会启动新步骤，正在进行的运行会自然结束。'],
+  ['Turn this switch on so each requirement runs its own isolated handoff board automatically after you assign tools below.', '开启后，只需在下方为各职责指派 AI 工具与模型，每个需求就会在独立看板内自动流转推进。'],
+  ['Once your local AI tools are connected, opening a new chat in any IDE for a workspace open in AgileDev automatically lets it register as the lead agent and coordinate planning with you.', '本机 AI 工具扫描接入后，在任意 IDE 针对已在 AgileDev 中打开的项目新开对话，即可自动注册为主 Agent，直接与你协调设计、拆单与分工。'],
+  ['Role assignments', '职责与模型指派'],
+  ['Pick the AI tool, model, and effort for each role. Agent identities are managed automatically.', '直接为每个职责选择 AI 工具、模型与思考强度，系统会自动管理底层身份，无需手工录入智能体。'],
+  ['Lead coordinator (PM)', '主 Agent（统筹与拆单）'],
+  ['Aligns on your idea, splits multi-level requirements and priorities, and dispatches work.', '与你对齐需求想法、拆分多级子需求与优先级，并统筹推进流转。'],
+  ['Design owner (Lead)', '设计负责人（细化设计与终审）'],
+  ['Refines each requirement design & test plan, reviews implementations, and gives final sign-off before you accept.', '细化每个需求的设计与测试方案，负责开发初审与独立测试后的终审确认。'],
+  ['Developer (Worker)', '开发执行'],
+  ['Implements the approved design, runs self-checks, and writes the delivery report back to the issue board.', '按已批准设计编写代码、跑自检，并把成果汇报写回该需求的独立看板。'],
+  ['Verifies the sealed delivery independently and posts the test report back to the issue board.', '独立验证交付成果，并把测试报告写回需求看板，交设计负责人终审。'],
+  ['AI tool', 'AI 工具'],
+  ['No verified AI tool for this role yet.', '该职责暂无已实测通过的 AI 工具。'],
+  ['Advanced limits & agent wake', '高级限额与互相唤起设置'],
+  ['Unsaved seat changes', '有未保存的席位修改']
 ];
 const zh = new Map([...pairs, ...cardPairs]);
 const folded = new Map([...pairs, ...cardPairs].map(([source, target]) => [source.toLowerCase(), target]));

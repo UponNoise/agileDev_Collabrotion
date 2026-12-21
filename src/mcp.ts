@@ -3,10 +3,10 @@ import { z } from 'zod';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { DomainError, schemas, type Operation } from './contracts.js';
+import { DomainError, joinHarnesses, schemas, type Operation } from './contracts.js';
 import { describedInput, isReadOperation, permitsConsultOperation, permitsSeatRunOperation, toolDescription, toolsForRole } from './agent-profiles.js';
 import { commandFailure } from './issue-brief.js';
-import { LocalClient } from './client.js';
+import { LocalClient, postPublic } from './client.js';
 
 const connectionMetadataTimeoutMs = 2000;
 
@@ -60,6 +60,15 @@ function mcpFailure(error: unknown) {
 
 const handle = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const sharedTools = {
+  workspace_connect: {
+    description: 'Auto-register this conversation as the lead (or pm) agent for a project folder already registered in AgileDev. No manual agent setup or token is required. Returns a private session, workspaceId, role playbook and operation names.',
+    schema: z.strictObject({
+      workspaceRoot: z.string().min(1).max(2048),
+      name: z.string().min(1).max(120).optional(),
+      harness: z.enum(joinHarnesses).optional(),
+      role: z.enum(['lead', 'pm']).optional(),
+    })
+  },
   session_open: {
     description: 'Use a one-use code from cli.js mcp-pair, never a long-lived token. Returns a private session, role playbook and operation names.',
     schema: z.strictObject({ code: z.string().regex(/^mcp\.[A-Za-z0-9_-]{43}$/) })
@@ -83,7 +92,7 @@ export async function connectSharedMcp(endpoint: string) {
   const sessions = new Map<string, { client: LocalClient; operations: Operation[]; expiresAt: number }>();
   const server = new Server({ name: 'agiledev', version: '0.1.0' }, {
     capabilities: { tools: {} },
-    instructions: `Shared transport. ${pairing} Pass only the one-use code to session_open. Keep your session private. Use session_call for guide_get first. Close your session when done.`
+    instructions: `Shared transport. Call workspace_connect with your current workspaceRoot to auto-register as the lead agent for any project already open in AgileDev (no manual token needed). Alternatively, ${pairing} and pass the one-use code to session_open. Keep your session private. Use session_call for guide_get first. Close your session when done.`
   });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: Object.entries(sharedTools).map(([name, tool]) => ({
@@ -102,6 +111,29 @@ export async function connectSharedMcp(endpoint: string) {
         content: [{ type: 'text' as const, text: JSON.stringify(value) }], structuredContent: value
       });
       for (const [key, item] of sessions) if (item.expiresAt <= Date.now()) sessions.delete(key);
+      if ('workspaceRoot' in args) {
+        const claimed = await postPublic(endpoint, '/api/mcp/workspace-claim', args);
+        const client = new LocalClient(endpoint, claimed.secret);
+        const { actor, playbook } = await client.request('/api/session');
+        if (actor.role === 'human' || actor.runId) throw new DomainError('ROLE_DENIED', 'Expected an enrolled agent', 403);
+        const info = server.getClientVersion();
+        if (info) await client.request('/api/connection', { name: info.name, version: info.version }, extra.signal, connectionMetadataTimeoutMs);
+        const session = randomBytes(32).toString('base64url');
+        const operations = toolsForRole(actor.role);
+        sessions.set(session, { client, operations, expiresAt: claimed.expiresAt });
+        return result({
+          session,
+          expiresAt: claimed.expiresAt,
+          workspaceId: claimed.workspace.id,
+          workspaceName: claimed.workspace.name,
+          workspacePrefix: claimed.workspace.prefix,
+          actorId: actor.id,
+          name: actor.name,
+          role: actor.role,
+          playbook,
+          operations,
+        });
+      }
       if ('code' in args) {
         const { secret, expiresAt } = await new LocalClient(endpoint, args.code).request('/api/mcp/redeem', {});
         const client = new LocalClient(endpoint, secret);

@@ -57,7 +57,7 @@ test('canonical routes round-trip on the two served paths', () => {
     ['/?workspace=ws-1&mode=board', { dest: 'pool', workspaceId: 'ws-1', mode: 'board' }],
     ['/w/ws-1/issues/iss-2', { dest: 'pool', workspaceId: 'ws-1', mode: 'list', issueId: 'iss-2' }],
     ['/?page=needs-you', { dest: 'decisions', workspaceId: null, entryId: null, issueId: null, kind: null }],
-    ['/?page=settings&section=agents', { dest: 'settings', workspaceId: null, section: 'agents' }],
+    ['/?page=settings&section=checks', { dest: 'settings', workspaceId: null, section: 'checks' }],
     ['/?page=settings&section=automation&workspace=ws-1', { dest: 'settings', workspaceId: 'ws-1', section: 'automation' }],
     ['/?page=runs', { dest: 'runs', workspaceId: null, runId: null }],
     ['/?page=runs&workspace=ws-1&run=run-9', { dest: 'runs', workspaceId: 'ws-1', runId: 'run-9' }]
@@ -70,7 +70,7 @@ test('canonical routes round-trip on the two served paths', () => {
   const boardInspector = poolRoute('ws-1', 'board', 'iss-2');
   assert.equal(routeUrl(boardInspector), '/w/ws-1/issues/iss-2');
   assert.deepEqual(parseLocation(routeUrl(boardInspector), '', 'board').route, boardInspector);
-  assert.equal(SETTINGS_SECTIONS.length, 6);
+  assert.equal(SETTINGS_SECTIONS.length, 5);
   assert.deepEqual(parseLocation('/', '?page=settings&section=unknown').route, {
     dest: 'settings', workspaceId: null, section: 'general'
   });
@@ -134,7 +134,9 @@ test('old deep links redirect to the matching card, pool or run', () => {
     ['/?view=board&workspace=ws-1', '/?workspace=ws-1&mode=board'],
     ['/?workspace=ws-1&view=decisions', '/?page=needs-you&workspace=ws-1'],
     ['/?view=decisions&workspace=ws-1&issue=iss-2&kind=RUN_RECONCILE', '/?page=needs-you&workspace=ws-1&issue=iss-2&kind=RUN_RECONCILE'],
-    ['/?view=settings&section=agents', '/?page=settings&section=agents'],
+    ['/?view=settings&section=agents', '/?page=settings&section=automation'],
+    ['/?page=settings&section=agents', '/?page=settings&section=automation'],
+    ['/?page=settings&section=agents&workspace=ws-1', '/?page=settings&section=automation&workspace=ws-1'],
     ['/?page=settings&section=runs', '/?page=runs'],
     ['/?page=settings&section=runs&workspace=ws-1&run=run-9', '/?page=runs&workspace=ws-1&run=run-9'],
     ['/w/ws-1/issues/iss-1?view=work', '/w/ws-1/issues/iss-1'],

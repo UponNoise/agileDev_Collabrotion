@@ -156,7 +156,7 @@ const text = z.string().min(1).max(65536);
 const mutation = { idempotencyKey: z.string().min(1).max(200) };
 const scoped = { workspaceId: id };
 const seat = z.strictObject({
-  actorId: id,
+  actorId: id.optional(),
   harness: z.enum(harnesses),
   model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,79}$/).optional(),
   effort: z.enum(seatEfforts).optional(),
