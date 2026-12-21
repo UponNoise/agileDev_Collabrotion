@@ -21,6 +21,7 @@ import { DomainError, harnesses, verifiedRoles, type Harness, type VerifiedRole 
 import { formatEntry, mcpEntry, writeEntry } from './connection.js';
 import { HarnessVerifications } from './harness-verification.js';
 import { runVerifyQa, verifyHarness } from './verify-harness.js';
+import { ModelCatalog } from './model-catalog.js';
 
 export { runVerifyQa } from './verify-harness.js';
 
@@ -248,6 +249,14 @@ async function main() {
     return;
   }
   if (command === 'probe-hosts') { console.log(JSON.stringify(await probeHosts(), null, 2)); return; }
+  if (command === 'catalog') {
+    const catalog = new ModelCatalog(dataDir);
+    const snapshot = args.includes('--refresh') || catalog.snapshot().harnesses.every(h => !h.installed)
+      ? await catalog.refresh()
+      : catalog.snapshot();
+    console.log(JSON.stringify(snapshot, null, 2));
+    return;
+  }
   if (command === 'doctor') {
     console.log(JSON.stringify(await doctorReport(dataDir), null, 2));
     return;
@@ -296,7 +305,7 @@ async function main() {
     console.log(formatEntry(harness, mcpEntry(dataDir, process.env.AGILEDEV_ENDPOINT)));
     return;
   }
-  console.log('agiledev: serve | service-start | stop | ui | owner-reset | join | doctor | probe-hosts | verify-harness <harness> <role> [--record] [--worker <harness>] | verify-harness status | verify-agy [--record] | verify-consult <harness> [--record] | verify-consult-exchange <source harness> <target harness> | verify-execution <harness> | verify-qa <worker harness> <QA harness> | verify-git [repository root] | command <operation> [JSON file|-] | mcp [--shared] | mcp-pair | connection [codex|claude-code|dsh|agy] | connect <harness>');
+  console.log('agiledev: serve | service-start | stop | ui | owner-reset | join | doctor | catalog [--refresh] | probe-hosts | verify-harness <harness> <role> [--record] [--worker <harness>] | verify-harness status | verify-agy [--record] | verify-consult <harness> [--record] | verify-consult-exchange <source harness> <target harness> | verify-execution <harness> | verify-qa <worker harness> <QA harness> | verify-git [repository root] | command <operation> [JSON file|-] | mcp [--shared] | mcp-pair | connection [codex|claude-code|dsh|agy] | connect <harness>');
 }
 if (process.argv[1] && realpathSync(resolve(process.argv[1])) === fileURLToPath(import.meta.url)) {
   main().catch(error => { console.error(error instanceof ServiceError || error instanceof DomainError ? `${error.code}: ${error.message}` : error instanceof Error ? error.message : 'Command failed'); process.exitCode = 1; });
