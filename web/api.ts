@@ -62,6 +62,53 @@ export interface WakeSettingsData {
   settings: { workspaceId: string; enabled: boolean; version: number };
   modes: { harness: Harness; fresh: 'AVAILABLE' | 'UNVERIFIED'; resume: 'UNVERIFIED'; queue: 'UNVERIFIED' }[];
 }
+export type TranscriptKind = 'status' | 'thought' | 'message' | 'tool_call' | 'tool_result' | 'file_diff' | 'error';
+export interface TranscriptEvent {
+  seq: number;
+  at: string;
+  kind: TranscriptKind;
+  title?: string;
+  text?: string;
+  tool?: string;
+  args?: string;
+  path?: string;
+  error?: string;
+}
+export interface TranscriptPage {
+  runId: string;
+  harness: Harness;
+  state: Run['state'];
+  providerSessionId: string | null;
+  events: TranscriptEvent[];
+  total: number;
+  nextOffset: number | null;
+  truncated: boolean;
+  source: 'transcript' | 'agy-steps' | 'summary' | 'empty';
+}
+export interface CatalogModelView {
+  id: string;
+  label: string;
+  effort: string | null;
+  tier: 'frontier' | 'workhorse' | 'fast';
+  recommendedRoles: string[];
+  tags: string[];
+}
+export interface HarnessCatalogView {
+  id: string;
+  name: string;
+  installed: boolean;
+  version: string | null;
+  authStatus: 'READY' | 'LOGIN_REQUIRED' | 'UNKNOWN';
+  discoverySource: string;
+  models: CatalogModelView[];
+  updatedAt: string;
+}
+export interface ModelCatalogView {
+  version: 1;
+  catalogDir: string;
+  updatedAt: string;
+  harnesses: HarnessCatalogView[];
+}
 export interface IssueMessageView {
   id: string;
   workspaceId: string;

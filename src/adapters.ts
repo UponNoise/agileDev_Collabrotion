@@ -11,6 +11,7 @@ import { dispatchOpen, matchesDispatchVerification, type DispatchVerification } 
 import { terminateTree } from './execution.js';
 import { checkDshRunDirectory, type RunDirectoryCheck } from './run-directory.js';
 import { collectDshMcpRows, confirmDshIsolation } from './mcp-isolation.js';
+import { extractTranscriptEvents, TranscriptWriter } from './transcript.js';
 
 export interface AdapterResult { outcome: 'succeeded' | 'failed' | 'cancelled' | 'uncertain'; errorCode?: string; summary?: string }
 export interface AdapterContext {
@@ -112,7 +113,12 @@ function processSession(entry: HarnessEntry, args: string[], context: AdapterCon
   child.stdin.on('error', () => {});
   const secrets = [context.token, env.DEEPSEEK_API_KEY].filter((value): value is string => !!value);
   const redact = (text: string) => secrets.reduce((out, value) => out.replaceAll(value, '[redacted]').replaceAll(encodeURIComponent(value), '[redacted]'), text);
-  child.stderr.on('data', data => context.onOutput(redact(String(data)).slice(0,4000)));
+  const transcript = context.directory ? new TranscriptWriter(join(context.directory, 'transcript.jsonl'), redact) : null;
+  child.stderr.on('data', data => {
+    const chunk = redact(String(data)).slice(0, 4000);
+    context.onOutput(chunk);
+    if (chunk.trim()) transcript?.append({ kind: 'error', title: 'stderr', text: chunk.trim() });
+  });
   let interrupted = false; let treeStopped = false; let terminal: 'succeeded' | 'failed' | undefined;
   let failureOnStop: string | undefined;
   let termination: Promise<boolean> | undefined;
@@ -133,6 +139,7 @@ function processSession(entry: HarnessEntry, args: string[], context: AdapterCon
     if (decoded.model && decoded.sessionId && decoded.model !== context.token && context.seat?.model == null) context.onModelSettings?.({ model: { value: decoded.model, source: 'harness' } });
     if (decoded.terminal) terminal = decoded.terminal;
     if (decoded.text) { summary = redact(decoded.text).slice(-16000); context.onOutput(summary); }
+    if (transcript) transcript.write(extractTranscriptEvents(entry.id, event, redact));
     listener?.(event);
   });
   let settle!: (result: AdapterResult) => void;

@@ -252,6 +252,7 @@ export const schemas = {
   work_dispatch: z.object({ ...change, designId: id, scopeRevision: z.number().int().positive(), start: z.enum(['candidate', 'workspace']).default('candidate') }).strict(),
   run_list: z.object({ ...scoped, limit: z.number().int().min(1).max(100).default(20), view: z.enum(['summary','full']).default('summary') }).strict(),
   run_get: z.object({ ...scoped, runId: id }).strict(),
+  run_transcript_get: z.object({ ...scoped, runId: id, offset: z.number().int().nonnegative().default(0), limit: z.number().int().min(1).max(200).default(100) }).strict(),
   run_interrupt: z.object({ ...scoped, ...mutation, runId: id, expectedVersion: z.number().int().positive(), reason: text }).strict(),
   run_reconcile: z.object({ ...scoped, ...mutation, runId: id, expectedVersion: z.number().int().positive(), reason: text, confirmStopped: z.literal(true) }).strict(),
   check_profile_create: z.object({ ...scoped, ...mutation, name: id, command: text, args: z.array(z.string().max(2000)).max(50), criteria: z.array(id).min(1).max(100), timeoutMs: z.number().int().min(100).max(300000).default(30000) }).strict(),

@@ -15,6 +15,7 @@ import type { Theme } from './Preferences';
 import { poolRoute, routeUrl, SETTINGS_SECTIONS } from './routes';
 import type { AppRoute, SettingsSection, WorkMode } from './routes';
 import { runResultSentence } from './sentences';
+import { RunTranscriptDrawer } from './RunTranscriptDrawer';
 import {
   activeRunForIssue,
   actorInitials,
@@ -984,10 +985,10 @@ function runKindLabel(kind: Run['kind'], t: (key: string) => string) {
   return kind === 'consult' ? t('Answering') : kind === 'qa' ? t('Independent QA') : t('Development');
 }
 
-export function RunsTable({ runs, workspaces, workspacesById, runId, targetRef, online, onSelectIssue, onStop }: {
+export function RunsTable({ runs, workspaces, workspacesById, runId, targetRef, online, onSelectIssue, onStop, onInspect }: {
   runs: readonly Run[]; workspaces: readonly Workspace[]; workspacesById: ReadonlyMap<string, WorkData>;
   runId: string | null; targetRef?: React.Ref<HTMLTableRowElement>; online: boolean;
-  onSelectIssue(workspaceId: string, issueId: string): void; onStop(run: Run): void;
+  onSelectIssue(workspaceId: string, issueId: string): void; onStop(run: Run): void; onInspect?(run: Run): void;
 }) {
   const t = useText();
   const render = useSentence();
@@ -1016,6 +1017,7 @@ export function RunsTable({ runs, workspaces, workspacesById, runId, targetRef, 
         <td>{dateText(run.startedAt ?? run.createdAt)}</td>
         <td><div className="run-result">
           <span className={`chip ${tone}`}>{live ? <span className="live" aria-hidden="true" /> : null}{t(stateLabel)}</span>
+          {onInspect ? <button type="button" className="btn sm" onClick={() => onInspect(run)}>{t('Session')}</button> : null}
           {live ? <button type="button" className="btn sm" disabled={!online} onClick={() => onStop(run)}>{t('Stop')}</button> : null}
           {run.state === 'UNCERTAIN' ? <button type="button" className="btn sm primary" disabled={!online}
             onClick={() => openDecisionCard(run.workspaceId, run.issueId, 'RUN_RECONCILE')}>{t('Check the run')}</button> : null}
@@ -1038,6 +1040,7 @@ export function RunsView({ workspaces, workspacesLoaded, workspacesById, workspa
   const [targeted, setTargeted] = useState<Run | null>(null);
   const [error, setError] = useState('');
   const [stopping, setStopping] = useState<Run | null>(null);
+  const [inspecting, setInspecting] = useState<Run | null>(null);
   const targetRef = useRef<HTMLTableRowElement>(null);
 
   useEffect(() => {
@@ -1097,7 +1100,7 @@ export function RunsView({ workspaces, workspacesLoaded, workspacesById, workspa
       <p>{t('Every development, test and question-answering run by an agent. Open a row to see its issue.')}</p></div></header>
     {error ? <p className="error" role="alert">{t(error)}</p> : null}
     {page || displayed.length ? <RunsTable runs={displayed} workspaces={workspaces} workspacesById={workspacesById}
-      runId={runId} targetRef={targetRef} online={online} onSelectIssue={onSelectIssue} onStop={setStopping} />
+      runId={runId} targetRef={targetRef} online={online} onSelectIssue={onSelectIssue} onStop={setStopping} onInspect={setInspecting} />
       : !error ? <p role="status">{t('Loading…')}</p> : null}
     {page && (offset > 0 || offset + RUN_PAGE_SIZE < page.total) ? <div className="srow"><div className="sl" />
       <div className="abar-row">
@@ -1110,6 +1113,13 @@ export function RunsView({ workspaces, workspacesLoaded, workspacesById, workspa
       ...(run.pid ? [[t('Process ID'), run.pid] as [string, number]] : []),
       ...(run.errorCode ? [[t('Error'), run.errorCode] as [string, string]] : [])
     ])} /> : null}
+      {inspecting ? (
+        <RunTranscriptDrawer
+          run={inspecting}
+          issueLabel={workspacesById.get(inspecting.workspaceId)?.issues.find(item => item.id === inspecting.issueId)?.key}
+          onClose={() => setInspecting(null)}
+        />
+      ) : null}
       {stopping ? (
         <Modal title={t('Stop run')} onClose={() => setStopping(null)}>
           <AsyncForm

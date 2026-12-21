@@ -31,8 +31,9 @@ import { verifiedRoles, type GrantRequest, type PairStatus } from './contracts.j
 import { grantRequestLifetimeMs, grantRequestStatus, requestedGrantLifetimeMs } from './grant-requests.js';
 import { acceptanceFiles, BUILTIN_RUNNER_PREFIX, copyAcceptanceBack, getCheckProfile, listCheckProfiles, prepareAcceptance, profileApproved, resolveCheckEntry, usesCheckEntry } from './acceptance.js';
 import type { ModelCatalogProvider } from './model-catalog.js';
+import { readRunTranscript } from './transcript.js';
 
-const readOps = new Set<string>([...iterationReadOperations,'workspace_list', 'catalog_get', 'guide_get', 'agent_list', 'connection_list', 'issue_get', 'design_get', 'issue_list', 'run_get', 'run_list', 'gap_list', 'event_list','check_profile_list','qa_check_get','work_check_get','evidence_get','ui_workspace','ui_issue','ui_runs','grant_list','grant_request_list','plan_get','integration_get','artifact_read','scope_get','inbox_list','inbox_settings_get','wake_settings_get','automation_get','defect_list','defect_get','message_list','message_wait']);
+const readOps = new Set<string>([...iterationReadOperations,'workspace_list', 'catalog_get', 'guide_get', 'agent_list', 'connection_list', 'issue_get', 'design_get', 'issue_list', 'run_get', 'run_list', 'run_transcript_get', 'gap_list', 'event_list','check_profile_list','qa_check_get','work_check_get','evidence_get','ui_workspace','ui_issue','ui_runs','grant_list','grant_request_list','plan_get','integration_get','artifact_read','scope_get','inbox_list','inbox_settings_get','wake_settings_get','automation_get','defect_list','defect_get','message_list','message_wait']);
 const unavailablePairs = harnesses.flatMap(harness => verifiedRoles.map((role): PairStatus => ({
   harness, role, status: 'NOT_VERIFIED', reason: 'VERIFICATION_UNAVAILABLE',
   version: null, currentVersion: null, verifiedAt: null, checks: null,
@@ -55,6 +56,7 @@ export class Workflow {
     private dispatchAvailable?: (harness: Harness) => boolean,
     private harnessVerification: HarnessVerificationProvider = unavailableVerification,
     private modelCatalog?: ModelCatalogProvider,
+    private runsDir?: string,
   ) {
     store.db.transaction(() => store.list<Workspace>('workspace').forEach(workspace => this.defects().migrate(workspace.id))).immediate();
   }
@@ -290,6 +292,9 @@ export class Workflow {
     }
     const run = runs.find(r => r.id === a.runId);
     if (!run) throw new DomainError('NOT_FOUND', 'Run not found', 404);
+    if (op === 'run_transcript_get') {
+      return readRunTranscript(run, { runsDir: this.runsDir, offset: a.offset, limit: a.limit });
+    }
     return { run };
   }
   private iterations() { return new IterationService(this.store, this.now); }

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Actor, AutomationPause, SeatRole } from '../src/contracts';
-import { ApiError, command, errorText, harnessName, mutation, type WorkspaceData } from './api';
+import { ApiError, command, errorText, harnessName, mutation, type ModelCatalogView, type WorkspaceData } from './api';
 import { efforts, resumeInput, roles, seatOptions, settingsInput, type AutomationData } from './automation-model';
 import { Field } from './components';
 import { useText } from './Preferences';
 import { pauseLabels } from './sentences';
 import { ROLE_LABEL } from './work-model';
 
-function SeatFields({ role, data, actors, onClear }: { onClear(): void; role: SeatRole; data: AutomationData; actors: Actor[] }) {
+function SeatFields({ role, data, actors, catalog, onClear }: { onClear(): void; role: SeatRole; data: AutomationData; actors: Actor[]; catalog?: ModelCatalogView }) {
   const t = useText();
   const seat = data.settings.seats[role];
   const { agents, pairs, verified } = seatOptions(data, actors, role);
@@ -19,6 +19,8 @@ function SeatFields({ role, data, actors, onClear }: { onClear(): void; role: Se
   const invalidHarness = harness && !verified.some(pair => pair.harness === harness);
   const occupied = !!(actor || harness);
   const unavailable = invalidActor || invalidHarness || (seat && actor === seat.actorId && harness === seat.harness && data.seatProblems[role].length > 0);
+  const suggestedModels = catalog?.harnesses.find(entry => entry.id === harness)?.models ?? [];
+  const datalistId = `catalog-models-${role}`;
   function clear() {
     onClear();
     setActor('');
@@ -43,8 +45,13 @@ function SeatFields({ role, data, actors, onClear }: { onClear(): void; role: Se
         </select>
       </Field>
       <Field label={t('Model')}>
-        <input name={role + '-model'} disabled={!occupied} placeholder={t('Default')} value={model} onChange={e => setModel(e.target.value)}
+        <input name={role + '-model'} list={datalistId} disabled={!occupied} placeholder={t('Default')} value={model} onChange={e => setModel(e.target.value)}
           maxLength={80} pattern="[A-Za-z0-9][A-Za-z0-9._:\/\-]{0,79}" title={t('Start with a letter or digit. Use letters, digits or . _ : / -')} />
+        {suggestedModels.length ? (
+          <datalist id={datalistId}>
+            {suggestedModels.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </datalist>
+        ) : null}
       </Field>
       <Field label={t('Effort')}>
         <select name={role + '-effort'} disabled={!occupied} value={effort} onChange={e => setEffort(e.target.value)}>
@@ -76,6 +83,8 @@ export default function Automation({ data, online, onSaved }: { data: WorkspaceD
   const t = useText();
   const workspaceId = data.workspace.id;
   const [snapshot, setSnapshot] = useState<AutomationData>();
+  const [catalog, setCatalog] = useState<ModelCatalogView>();
+  const [catalogBusy, setCatalogBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -107,6 +116,19 @@ export default function Automation({ data, online, onSaved }: { data: WorkspaceD
       if (id === request.current) setBusy(false);
     }
   }
+  async function loadCatalog(refreshNow = false) {
+    setCatalogBusy(true);
+    try {
+      const next = await command<ModelCatalogView>('catalog_get', { refresh: refreshNow });
+      setCatalog(next);
+    } catch {
+      // Catalog discovery is advisory; keep automation settings usable even if unavailable.
+    } finally {
+      setCatalogBusy(false);
+    }
+  }
+  useEffect(() => { void loadCatalog(false); }, []);
+
   useEffect(() => { void refresh(); return () => { request.current++; }; }, [workspaceId]);
 
   async function save(form?: FormData, pause?: AutomationPause) {
@@ -151,6 +173,43 @@ export default function Automation({ data, online, onSaved }: { data: WorkspaceD
     {error && <p role="alert">{t(error)}</p>}
     <p role="status">{t(notice)}</p>
     {settings?.enabled && <p>{t('Turning off stops new automatic steps. Existing runs continue.')}</p>}
+    {catalog && (
+      <details className="catalog-box">
+        <summary>
+          <b>{t('Detected local AI tools & models')}</b>
+          {' '}({catalog.harnesses.filter(item => item.installed).length}/{catalog.harnesses.length})
+        </summary>
+        <div className="catalog-bar">
+          <small className="muted mono">{catalog.catalogDir}</small>
+          <button type="button" className="btn sm" disabled={catalogBusy || !online} onClick={() => void loadCatalog(true)}>
+            {t(catalogBusy ? 'Scanning…' : 'Rescan')}
+          </button>
+        </div>
+        <div className="catalog-grid">
+          {catalog.harnesses.map(entry => (
+            <div className="catalog-item" key={entry.id}>
+              <div className="catalog-head">
+                <b>{entry.name}</b>
+                <span className={`chip ${entry.installed ? (entry.authStatus === 'LOGIN_REQUIRED' ? 'warn' : 'ok') : ''}`}>
+                  {t(!entry.installed ? 'Not installed' : entry.authStatus === 'READY' ? 'Ready' : entry.authStatus === 'LOGIN_REQUIRED' ? 'Login required' : 'Installed')}
+                </span>
+              </div>
+              <small className="muted">
+                {entry.version ?? '—'} · {entry.models.length} {t('models')}
+              </small>
+              {entry.models.length > 0 && (
+                <div className="catalog-models">
+                  {entry.models.slice(0, 8).map(item => (
+                    <code key={item.id} className="catalog-pill" title={`${item.label} (${item.tier})`}>{item.id}</code>
+                  ))}
+                  {entry.models.length > 8 && <small className="muted">+{entry.models.length - 8}</small>}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </details>
+    )}
     {snapshot && settings && <>
       {missing.length > 0 && <div className="srow">
         <div><b>{missing.map(role => t(ROLE_LABEL[role])).join(' · ')}</b>
@@ -177,7 +236,7 @@ export default function Automation({ data, online, onSaved }: { data: WorkspaceD
             <Field label={t('Rework rounds (0–10)')}><input type="number" name="reworkRounds" min={0} max={10} required defaultValue={settings.limits.reworkRounds} /></Field>
             <Field label={t('Runs per 24 hours (1–500)')}><input type="number" name="dailyRuns" min={1} max={500} required defaultValue={settings.limits.dailyRuns} /></Field>
           </div>
-          {roles.map(role => <SeatFields key={role} role={role} onClear={markDirty} actors={data.actors} data={snapshot} />)}
+          {roles.map(role => <SeatFields key={role} role={role} onClear={markDirty} actors={data.actors} data={snapshot} catalog={catalog} />)}
           <button className="btn primary" type="submit">{t('Save automation')}</button>
         </fieldset>
       </form>

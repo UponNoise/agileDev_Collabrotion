@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { QaReport } from '../src/contracts';
+import type { QaReport, Run } from '../src/contracts';
 import { ApiError, command, errorText, harnessName, mutation } from './api';
 import type { DefectRecord, InboxEntry, IssueData, IssueMessageView, WorkspaceData } from './api';
+import { RunTranscriptDrawer } from './RunTranscriptDrawer';
 import { PREVIEW_FIRST_BYTES, PREVIEW_MAX_BYTES, base64Bytes, decodeWindow, previewWindow } from './card-model';
 import type { Preview } from './card-model';
 import { AuditDetails, Markdown, useCodeText, useSentence, useSeverityText } from './CardKit';
@@ -32,7 +33,7 @@ import type { BoardColumnId, LifecycleActionId, RareActionId, ToolbarActionId } 
 import { LiveChip, whoActs, withTriageCount } from './WorkspaceViews';
 
 type IssueTab = 'overview' | 'history' | 'discussion';
-export type OverviewSectionId = 'req' | 'des' | 'tasks' | 'crit' | 'prob' | 'deliv';
+export type OverviewSectionId = 'req' | 'des' | 'tasks' | 'crit' | 'prob' | 'deliv' | 'sessions';
 
 export function defaultSectionOpen(section: OverviewSectionId, problemCount = 0): boolean {
   if (section === 'req') return true;
@@ -239,6 +240,7 @@ export function IssuePanel({
   const [noteError, setNoteError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [inspectRun, setInspectRun] = useState<Run | null>(null);
 
   useEffect(() => {
     setTab('overview');
@@ -247,6 +249,7 @@ export function IssuePanel({
     setNoteError(null);
     setActionError(null);
     setEditing(false);
+    setInspectRun(null);
   }, [issue.id]);
 
   // Keep full history merged so newest-first order is accurate
@@ -922,6 +925,37 @@ export function IssuePanel({
                   </CollapsibleSection>
                 ) : null}
 
+                {packet.runs.length ? (
+                  <CollapsibleSection
+                    title={t('Sessions')}
+                    preview={packet.runs.length === 1 ? t('1 session') : t('{count} sessions').replace('{count}', String(packet.runs.length))}
+                    open={isSectionOpen('sessions')}
+                    onToggle={(next) => toggleSection('sessions', next)}
+                  >
+                    <div className="tr-runs-list">
+                      {[...packet.runs].sort((a, b) => Date.parse(b.startedAt ?? b.createdAt) - Date.parse(a.startedAt ?? a.createdAt)).map(run => {
+                        const kindLabel = run.kind === 'lead' ? t('Lead decision') : run.kind === 'pm' ? t('Planning and dispatch')
+                          : run.kind === 'consult' ? t('Answering') : run.kind === 'qa' ? t('Independent QA') : t('Development');
+                        const model = run.modelSettings?.model?.value;
+                        return (
+                          <div className="tr-run-row" key={run.id}>
+                            <div className="tr-run-info">
+                              <b>{kindLabel}</b>
+                              <small className="muted">
+                                {harnessName(run.harness)}
+                                {model ? ` · ${model}` : ''}
+                                {' · '}{dateText(run.startedAt ?? run.createdAt)}
+                              </small>
+                            </div>
+                            <span className={`chip ${run.state === 'SUCCEEDED' ? 'ok' : run.state === 'FAILED' || run.state === 'UNCERTAIN' ? 'crit' : ''}`}>{run.state}</span>
+                            <button type="button" className="btn sm" onClick={() => setInspectRun(run)}>{t('View session')}</button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </CollapsibleSection>
+                ) : null}
+
                 <AuditDetails
                   rows={[
                     ['Issue ID', issue.id],
@@ -938,6 +972,13 @@ export function IssuePanel({
                     ['Blockers', (issue.state === 'USER_ACCEPTANCE' ? packet.closureBlocked : packet.readiness.blocking).join(', ')]
                   ]}
                 />
+                {inspectRun ? (
+                  <RunTranscriptDrawer
+                    run={inspectRun}
+                    issueLabel={issue.key}
+                    onClose={() => setInspectRun(null)}
+                  />
+                ) : null}
               </div>
             ) : null}
 
