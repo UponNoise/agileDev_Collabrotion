@@ -227,6 +227,21 @@ Codex uses native `exec --json` with `workspace-write` and per-invocation AgileD
 
 Use the same `AGILEDEV_DATA_DIR` as the service for `node dist/cli.js doctor`. Each harness's `available` and `version` reflect its CLI version probe. The separate `pairs` array replaces the constant `executionVerified` flag and uses the same local records as `verify-harness status`. Compare `version` (recorded) with `currentVersion` (probed) and check `status` and `reason` per role. Only `PASS` verifies that pair. Doctor starts no model run.
 
+### Preflight a Windows DSH and Codex deployment
+
+Before enabling unattended work, run the repository script under the intended service account with the same environment and **the pinned release's bundled Node**. The Node executable can be part of a launcher's identity. Select a trusted release directory containing `dist` and `runtime`. Use existing absolute local paths and a private, idle data directory containing `runs` and the service's verification records. Keep `TEMP`, `TMP` and any `TMPDIR` separate from data in both directions. Do not use junctions or other reparse points in these data and temporary paths.
+
+```powershell
+$service = 'D:\Lab\release\resources\service'
+$data = 'D:\Lab\data'
+& "$service\runtime\node.exe" .\scripts\unattended-preflight.mjs $service $data
+if ($LASTEXITCODE -ne 0) { throw 'Preflight did not confirm readiness' }
+```
+
+The script checks a new `runs/<probe>/workspace` with the packaged DSH rights reader and removes both empty directories immediately. For missing rights, provision inheritable Full control for the service account on the private runs directory before launch or choose a suitable private data location. A grant on the parent alone can leave new workspaces with only Modify. The script changes no ACLs. It stops on unknown rights even though AC47 permits the service to attempt a launch in that case.
+
+The packaged verifier checks DSH lead, PM and QA plus Codex worker against current launcher identities and CLI versions. Only four passes, confirmed rights, separate temporary roots and a nonempty `DEEPSEEK_API_KEY` in the launch environment yield exit zero. A desktop-only login remains unconfirmed. No credential file is inspected and no model runs. The check cannot validate a key, prove the daemon inherited it, inspect workspace assignments or predict provider availability. A disposable copy of the records checks that copy's directory permissions only.
+
 ### Verify a workspace seat
 
 Run `node dist/cli.js verify-harness status` to inspect local records without starting a model. The owner can run `node dist/cli.js verify-harness <harness> <role> --record` outside an agent session for a fresh check. This starts real, potentially paid model runs. QA runs a worker first and accepts an explicit `--worker <harness>`. Without that option it needs a current worker pass. Use the same launcher, data directory and runtime environment as the service. The service reads new pair records without a restart. Separate Antigravity dispatch and consult records can still require one.
