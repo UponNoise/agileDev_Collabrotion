@@ -1,5 +1,11 @@
 # Implementation evidence and remaining work
 
+## Specification alignment, 2026-12-21
+
+ADC-0021 aligns [the product specification](product-spec.md) and [the acceptance catalogue](acceptance.md) with the Round 5/6 interface (PR #46–#48) and later desktop changes. Only documentation changed; no service, web, test or dependency file was modified. AC09 now limits the strict suffix format to lead and PM agents and lets the owner name sub-requirements freely, matching AC60. AC26 and AC56–AC58 now describe the left sidebar (待我决策 / 需求池 / 运行记录, with 设置 at the bottom), workspace tabs in the 需求池, the right-side issue panel with collapsible overview sections and session transcripts, the six-cell board, Settings including Automation, requirements nested up to four levels, and Add workspace from a local project folder with automatic GitHub binding where present while accepting UGit/local Git repositories and plain folders. The Round 4 tree, top-bar Needs you and mandatory GitHub-only binding wording are superseded. The product specification's hierarchy, FR06, FR16, user journeys, naming section and scope alignment match the same behavior.
+
+Verification for this documentation change passed `npm run check` and the existing documentation tests `tests/guide.test.ts` and `tests/role-profiles.test.ts` (14/14) through the run's Node QA profile after compiling `dist/`. These are worker self-checks, not independent QA evidence. The acceptance inventory below moves AC26 and AC56–AC58 from Spec update to Needs evidence; their current-interface runs remain open, and AC09 remains Ready with its naming coverage. No requirement or delivery acceptance is claimed.
+
 ## Local harness and scheduling checks, 2026-12-19
 
 The development build based on `8a8da68` checks the effective DSH MCP configuration after disabling its manager for a managed run. It keeps the DSH provider key out of the AgileDev MCP bridge. Disposable verification recorded passes for DSH lead, PM and QA and a Codex worker. These records apply to the tested installations and can become stale after launcher changes.
@@ -44,9 +50,10 @@ No criterion is a P5 `PASS` yet. The end-to-end release scenario (B18) has not r
 | Class | Count | Meaning |
 | --- | --- | --- |
 | Ready | 33 | Implemented and covered by automated tests. Since 2026-11-22 it has also been used for real in the hub or passed independent QA. The formal run only has to record the result |
-| Needs evidence | 20 | Implemented, but the evidence falls short in one of three ways. It predates the Round 5 and 6 interface or a newer release, it covers only part of the scenario, or it comes from fixtures where the criterion requires real hosts |
+| Needs evidence | 24 | Implemented, but the evidence falls short in one of three ways. It predates the Round 5 and 6 interface or a newer release, it covers only part of the scenario, or it comes from fixtures where the criterion requires real hosts |
 | Gap | 3 | Behavior missing or incomplete, filed as ADC-0019 and ADC-0020 |
-| Spec update | 4 | The criterion describes an interface the owner has since replaced, filed as ADC-0021 |
+
+ADC-0021 restated AC26 and AC56–AC58 for the current interface on 2026-12-21; those four criteria moved from Spec update to Needs evidence, and AC09 was aligned with AC60.
 
 | AC | Class | Evidence | Still needed |
 | --- | --- | --- | --- |
@@ -58,7 +65,7 @@ No criterion is a P5 `PASS` yet. The end-to-end release scenario (B18) has not r
 | AC06 | Ready | Claim and admission tests; early claims refused in the hub | |
 | AC07 | Ready | Planning coverage tests; the plan for ADC-0002 to ADC-0005 | |
 | AC08 | Ready | Dependency and cycle tests; ADC-0005 waited for ADC-0004 | |
-| AC09 | Ready | Naming tests | Since AC60 the suffix check applies to agents only; the criterion text is updated under ADC-0021 |
+| AC09 | Ready | Naming tests; ADC-0021 aligns the criterion with AC60 | Since AC60 the suffix check applies to agents only; the owner names sub-requirements freely |
 | AC10 | Ready | Review gate tests; every hub delivery passed initial review, QA and final review in order | |
 | AC11 | Ready | QA identity tests; DSH and Codex QA ran apart from the workers | |
 | AC12 | Ready | Rejection tests. The lead and Codex QA returned ADC-0003 eight times, and the owner's rejections of ADC-0001 and ADC-0009 led to reworks | |
@@ -75,7 +82,7 @@ No criterion is a P5 `PASS` yet. The end-to-end release scenario (B18) has not r
 | AC23 | Needs evidence | Artifact-mode tests | A real delivery in a non-Git workspace |
 | AC24 | Gap | History and audit details exist | Record export (FR21), ADC-0019 |
 | AC25 | Ready | Capacity tests; the hub runs with two concurrent runs and a 4-hour limit | |
-| AC26 | Spec update | ADC-0001 QA passed on the Round 3 interface (2026-11-28) | Restate the criterion for Rounds 5 and 6, then rerun it (ADC-0021) |
+| AC26 | Needs evidence | ADC-0001 QA passed on the Round 3 interface (2026-11-28); ADC-0021 restated the criterion for the current sidebar, workspace tabs, list/board and right-side panel | Rerun on the Round 5/6 interface |
 | AC27 | Needs evidence | ADC-0005 QA walked 78 view, language and zoom combinations (2026-11-28) | A rerun at 1280×720 and 50–200% zoom on the current interface |
 | AC28 | Needs evidence | Brief budget tests; the B24 and B25 measurements | Gap and token-budget acceptance through all three hosts |
 | AC29 | Needs evidence | P1 connections; Codex and Antigravity connect over MCP | A clean documented setup for Codex, Claude Code and DSH on the current release |
@@ -105,9 +112,9 @@ No criterion is a P5 `PASS` yet. The end-to-end release scenario (B18) has not r
 | AC53 | Ready | ADC-0009 QA | |
 | AC54 | Ready | ADC-0010 QA 4/4 | |
 | AC55 | Ready | ADC-0010 QA 5/5 | |
-| AC56 | Spec update | ADC-0017 worker checks on the Round 4 tree | Restate the criterion for Rounds 5 and 6 (ADC-0021) |
-| AC57 | Spec update | ADC-0017 worker checks | Restate the criterion for Rounds 5 and 6 (ADC-0021) |
-| AC58 | Spec update | ADC-0017 worker checks | Restate the criterion for Rounds 5 and 6 (ADC-0021) |
+| AC56 | Needs evidence | ADC-0017 worker checks on the Round 4 tree; ADC-0021 restated the criterion for the current sidebar, workspace tabs, Add workspace and multi-level list | Verify the current navigation, workspace registration and hierarchy |
+| AC57 | Needs evidence | ADC-0017 checks for issue actions; ADC-0021 restated the criterion for the right-side panel, six-cell board, transcript drawer and automation settings | Verify the current issue panel and board |
+| AC58 | Needs evidence | ADC-0017 checks for decision flows; ADC-0021 restated the criterion for the current shell and legacy links | Rerun the decision, accessibility, legacy-link and bilingual checks on the current interface |
 | AC59 | Needs evidence | Tests; a browser review on a disposable service in both languages (2026-12-04) | A live request by a PM or lead agent through MCP |
 | AC60 | Needs evidence | Tests; a browser review on a disposable service in both languages (2026-12-04) | Use by the owner in the hub |
 
@@ -531,9 +538,9 @@ The service consumes queued tasks, isolates workers/QA, records provider session
 Outstanding required work for P5:
 
 1. Close the gaps: backup, restore and record export (ADC-0019), and gap details (ADC-0020).
-2. Restate the interface criteria for Rounds 5 and 6 (ADC-0021).
+2. Verify the restated interface criteria for Rounds 5 and 6 on the current desktop (ADC-0021); the specification and acceptance text are updated.
 3. Lift the limits that keep harnesses from executing on their own: Antigravity's write confinement (ADC-0012), DSH piped child processes (ADC-0022) and Claude Code command execution (ADC-0023).
-4. Collect the evidence for the 20 criteria marked Needs evidence. Several of them need real hosts, the current interface or the current release.
+4. Collect the evidence for the 24 criteria marked Needs evidence. Several of them need real hosts, the current interface or the current release.
 5. Run the end-to-end release scenario (B18) on a disposable repository. Every harness takes part in a worker-to-QA handoff, and the run includes the injected failures and the restore. Record each result in the format of acceptance §3.
 6. Finish the documentation baseline (B29): this page states the current status once, and a generated agent reference follows.
 

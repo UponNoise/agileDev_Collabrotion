@@ -27,14 +27,15 @@ Roles are assignments in the product, not model names. The same model may serve 
 
 ```text
 Local installation
-  Workspace (logical project; one or more validated directory bindings)
+  Workspace (logical project; a validated local project folder, with optional GitHub binding)
     Requirement (top-level parent; accountable product lead)
-      Task (implementation slice)
-      Task
-        Defect record (linked to the affected task; FR28)
+      Sub-requirement (optional module; 子需求)
+        Sub-requirement (optional feature; 子需求)
+          Sub-requirement (leaf task; 子需求)
+      Defect record (linked to the affected issue; FR28)
 ```
 
-Workspace is a container, not an artificial requirement that must close every time the project ships. Each real requirement is a top-level parent inside its workspace partition. A requirement can also be an executable leaf if it has no children. MVP supports one task level under a requirement; defects are related records rather than another hidden hierarchy. Deeper nesting is deferred. Iterations (FR15) and defects (FR28) are separate records that reference issues; neither adds a hierarchy level.
+Workspace is a container, not an artificial requirement that must close every time the project ships. Each workspace is registered from an existing local project folder (a Git repository root or a plain directory). In the desktop UI, a GitHub `origin` is bound automatically for commit verification when present; other Git repositories (such as UGit or local repositories) and plain folders are accepted and use local snapshot delivery. Each real requirement is a top-level parent inside its workspace partition. Requirements support up to four hierarchy levels (root plus three sub-requirement levels); deeper nesting is rejected. An issue without children can execute as a leaf, and an intermediate requirement such as a module can be dispatched directly, covering its in-scope descendants. An intermediate requirement rolls up once all its in-scope children are DONE; a root requirement completes automatically after all its in-scope children are DONE only when its auto-rollup option is set and it has no integration criteria. In the Chinese interface child issues are called 子需求 and their parents 父需求. Defects (FR28) and iterations (FR15) are separate records that reference issues; neither adds a hierarchy level.
 
 Each item has an immutable ID, workspace-local display key, stable URL, title, Markdown description, requirement/design revision references, acceptance criteria, state, product owner, optional assignee, priority, optional dates and iteration membership, dependencies, evidence, and an append-only activity history.
 
@@ -49,7 +50,7 @@ Priority `M` means mandatory for the P5 MVP; `L` means later. Acceptance IDs ref
 | FR03 | M | Store versioned requirements/designs with readable diffs, review requests, and human approval bound to an exact revision | AC04, AC05 |
 | FR04 | M | Block execution until the approved parent design, task readiness, and valid assignment conditions are met | AC06 |
 | FR05 | M | PM decomposes requirements, maps every approved criterion to one or more tasks or explicit integration checks, and manages dependencies | AC07, AC08 |
-| FR06 | M | Enforce the naming convention and preserve parent-title lineage when titles change | AC09 |
+| FR06 | M | Enforce the `[Type] Area: action -> outcome` suffix convention for agent-created or agent-renamed sub-requirements, let the human owner name sub-requirements freely, and preserve parent-title lineage when titles change | AC09, AC60 |
 | FR07 | M | Enforce the states, two lead-review stages, QA gate, rejection routes, hold/abandon rules, and user acceptance defined in the workflow | AC10–AC13 |
 | FR08 | M | Human-authorized lead/PM lifecycle actions use scoped, revocable grants; a grant cannot bypass closure evidence. A lead/PM may request an abandon grant, which only the owner can approve | AC14, AC59 |
 | FR09 | M | Claim work atomically, isolate concurrent workers, preserve ownership, and reject stale updates | AC15, AC16 |
@@ -59,7 +60,7 @@ Priority `M` means mandatory for the P5 MVP; `L` means later. Acceptance IDs ref
 | FR13 | M | Require a final immutable, repository-verified commit link before Git-backed work reaches `DONE`; preserve non-Git evidence without fabricated commits | AC21–AC23 |
 | FR14 | M | Give each item a stable direct URL, searchable key, parent links, documents, and complete transition/decision history | AC09, AC24 |
 | FR15 | M | Support backlog/dependencies, optional estimates/dates, optional iteration records with versioned complete membership and atomic close/carry-over/adoption dispositions, and bounded concurrency. R2 defers iteration web views, charts, export and adoption UI until after P5 | AC08, AC25, AC40 |
-| FR16 | M | Visual web UI supports workspace switching, parent/task views, board/list, item details, design review, acceptance, and a gap panel | AC26, AC27 |
+| FR16 | M | Visual desktop/browser workspace with left sidebar navigation (待我决策 / 需求池 / 运行记录, with 设置 at the bottom), workspace tabs in the 需求池, list and six-cell board views, a right-side issue panel with collapsible overview sections and session transcripts, decision cards, and settings including automation | AC26, AC27, AC56–AC58 |
 | FR17 | M | Compact agent tools return scoped work packets, legal next actions, and concrete blocker reasons without requiring UI automation | AC28 |
 | FR18 | M | Codex, DSH, and Claude Code can all operate the same workspace data through documented installation/configuration paths | AC29, AC38 |
 | FR19 | M | Provide an embedded plugin review/overview surface where verified, plus a browser fallback on every target; disclose the actual supported surface | AC30 |
@@ -92,11 +93,11 @@ Before design approval, lead/PM may prepare draft tasks. PM can leave all tasks 
 
 ### Deliver with handoffs
 
-PM dispatches separate work packets. Workers claim tasks and implement in isolated execution directories. Each submission goes through initial lead review, QA, final lead review, and human acceptance. The item page explains who owns the next action and why a transition is blocked. Failed reviews return to the responsible worker with actionable evidence.
+PM dispatches separate work packets. Workers claim tasks and implement in isolated execution directories. Each submission goes through initial lead review, QA, final lead review, and human acceptance. The right-side issue panel explains who owns the next action and why a transition is blocked. Failed reviews return to the responsible worker with actionable evidence.
 
 ### Inspect gaps
 
-The owner opens the workspace overview and sees gaps in specification, ownership, schedule, dependencies, evidence, and review capacity. Each gap links to the exact issue/criterion and a recommended next action. A missing schedule is advisory; a missing approved design is execution-blocking.
+The owner sees blockers and waiting parties in each issue's status, the decision inbox, and the gap listing. Gaps cover specification, ownership, schedule, dependencies, evidence, and review capacity; each links to the exact issue/criterion and a recommended next action. A missing schedule is advisory; a missing approved design is execution-blocking.
 
 ### Close and preserve provenance
 
@@ -104,17 +105,17 @@ The user reviews the delivery snapshot and acceptance report. The service valida
 
 ## 6. Naming and document format
 
-Canonical format for an English task title:
+Canonical rendered title for a sub-requirement written by a lead or PM agent:
 
 ```text
 <current parent title>——[<type>] <area>: <action> -> <observable outcome>
 ```
 
-The delimiter is exactly two U+2014 em dashes. Example: `Agent workflow——[Feature] Workspace: bind active project -> prevent cross-project writes`.
+The agent supplies only the suffix `[<type>] <area>: <action> -> <observable outcome>`. The delimiter is exactly two U+2014 em dashes. Example: `Agent workflow——[Feature] Workspace: bind active project -> prevent cross-project writes`.
 
-Allowed task types: `Feature`, `Fix`, `Refactor`, `Test`, `Docs`, `Research`. Parent titles are meaningful product outcomes without an embedded ID. Keys such as `ADC-0012` display separately. PM must supply a short outcome, an acceptance mapping, and an area; vague titles such as `misc`, `finish feature`, and `task 1` do not satisfy readiness.
+Allowed task types: `Feature`, `Fix`, `Refactor`, `Test`, `Docs`, `Research`. The strict suffix format applies only to lead and PM agents. The human owner may name sub-requirements freely in plain words (for example `导出按钮`); an agent's attempt to create or rename a sub-requirement with a malformed suffix fails with `TITLE_FORMAT`, and a PM plan may keep an existing owner-written title unchanged. Parent titles are meaningful product outcomes without an embedded ID. Keys such as `ADC-0012` display separately. PM must supply a short outcome, an acceptance mapping, and an area; vague titles such as `misc`, `finish feature`, and `task 1` do not satisfy readiness.
 
-Store `parent_id` and `title_suffix` separately; render the current prefix instead of making hierarchy depend on text. A parent rename updates the rendered title and emits one lineage event; immutable IDs and URLs stay unchanged. Preserve historical titles in audit records. Reject reparenting across workspaces. Closed items require an explicit reopen/scope amendment before reparenting.
+Store `parentId` and the child's title suffix separately; render the current parent prefix instead of making hierarchy depend on text. A parent rename updates the rendered title and emits one lineage event; immutable IDs and URLs stay unchanged. Preserve historical titles in audit records. Reject reparenting across workspaces. Closed items require an explicit reopen/scope amendment before reparenting.
 
 Requirement/design sections: problem and audience; goals; non-goals; current behavior; proposed behavior; constraints and dependencies; risks; rollout/recovery; numbered acceptance criteria; open questions and decisions.
 
@@ -154,6 +155,8 @@ Accepted scope revision HA, 2026-12-07: the owner accepted [the harness automati
 - the service starts each role when its turn comes.
 
 B30 and B37 shipped in 0.1.0-17df7f8. Source at `8a8da68` also includes shared MCP access and service-provided guidance (B38), managed lead and PM runs and verification (B32), and the service flow driver (B33). Controlled flow tests cover B33. Live three-harness verification (B35/AC64) remains open. The revision approves no requirement or delivery managed by the product.
+
+Interface and documentation alignment, 2026-12-21 (ADC-0021): the [acceptance catalogue](acceptance.md) and this specification are aligned with the shipped Round 5/6 interface (PR #46–#48) and later desktop changes: left sidebar destinations 待我决策 / 需求池 / 运行记录 with 设置 at the bottom; workspace tabs and Add workspace in the 需求池; a right-side issue panel with collapsible overview sections and a session transcript drawer; a six-cell board; workspace registration from a local project folder that binds a GitHub origin automatically when present while accepting UGit/local Git repositories and plain folders for local snapshot delivery; Settings sections including Automation; and requirements nested up to four levels. The strict suffix naming rule applies only to agents; the owner names sub-requirements freely. These changes align the documentation with implemented behavior and approve no requirement or delivery managed by the product.
 
 The MVP includes real dispatch and independent QA, not only a board. Desktop packaging, common MCP access, and browser fallback must be proven in P1/P5. Optional native harness packages and embedded surfaces require their own evidence before being claimed as supported.
 
