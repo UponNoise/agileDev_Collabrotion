@@ -1,4 +1,5 @@
 import { test, type TestContext } from 'node:test';
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { NativeAdapter, type AdapterContext } from '../src/adapters.js';
 import { consultLauncherIdentity } from '../src/consult-verification.js';
 import { harnessDiagnostics } from '../src/diagnostics.js';
-import type { HarnessEntry } from '../src/harness.js';
+import { harnessEnvironment, isolateDshCredential, managedEnvironment, type HarnessEntry } from '../src/harness.js';
 import { parseDshComposition } from '../src/mcp-isolation.js';
 import type { RunDirectoryCheck } from '../src/run-directory.js';
 
@@ -53,10 +54,13 @@ const fake = [
   'const [harness, ...args] = process.argv.slice(2);',
   "if (args.includes('--version')) { console.log('isolation-fixture'); process.exit(0); }",
   "if (args.includes('--dump-config')) {",
+  "  if (process.env.DEEPSEEK_API_KEY) process.exit(1);",
   "  appendFileSync('dump.jsonl', JSON.stringify({ args, cwd: process.cwd(), tokenPresent: !!process.env.AGILEDEV_TOKEN }) + '\\n');",
-  "  if (existsSync('launch.json') || existsSync('../dsh.patch.yml') || !existsSync('dump.yml')) process.exit(1);",
-  "  process.stdout.write(readFileSync('dump.yml'));",
+  "  if (existsSync('launch.json') || !existsSync('dump.yml')) process.exit(1);",
+  "  process.stdout.write(readFileSync(existsSync('../dsh.patch.yml') ? 'effective.yml' : 'dump.yml'));",
   '} else {',
+  "  if (harness === 'dsh' && process.env.EXPECT_DSH_KEY && !process.env.DEEPSEEK_API_KEY) process.exit(1);",
+  "  if (harness !== 'dsh' && process.env.DEEPSEEK_API_KEY) process.exit(1);",
   "  writeFileSync('launch.json', JSON.stringify(args));",
   '  const emit = value => console.log(JSON.stringify(value));',
   "  if (args.includes('sdk')) {",
@@ -111,6 +115,30 @@ function readDumpCalls(cwd: string) {
   return readFileSync(join(cwd, 'dump.jsonl'), 'utf8').trimEnd().split('\n').map(line => JSON.parse(line));
 }
 
+test('only managed DSH processes receive the provider credential', async t => {
+  const f = fixture(t);
+  const key = randomUUID();
+  process.env.DEEPSEEK_API_KEY = key;
+  process.env.EXPECT_DSH_KEY = '1';
+  isolateDshCredential(true);
+  try {
+    assert.ok(!process.env.DEEPSEEK_API_KEY);
+    assert.ok(!harnessEnvironment({ DEEPSEEK_API_KEY: key }).DEEPSEEK_API_KEY);
+    for (const id of ['codex', 'claude-code', 'agy'] as const) {
+      const env = managedEnvironment({ ...f.entryFor(id), env: { deepseek_api_key: key } });
+      assert.ok(!Object.values(env).includes(key));
+    }
+    for (const consult of [false, true]) {
+      const c = f.context('credential-' + consult, 'dsh', consult);
+      writeFileSync(join(c.cwd, 'dump.yml'), composition);
+      assert.equal((await (await f.adapter(f.entryFor('dsh')).start(c)).result).outcome, 'succeeded');
+      const overlay = readFileSync(join(c.directory, 'dsh.patch.yml'), 'utf8');
+      assert.ok(!overlay.includes(key));
+      assert.match(overlay, /DEEPSEEK_API_KEY: ""/);
+    }
+  } finally { isolateDshCredential(true); }
+});
+
 test('DSH inspects the selected worker or consult profile before generating its overlay', async t => {
   const f = fixture(t);
   process.env.AGILEDEV_DSH_PATCH = f.ownerPatch;
@@ -131,7 +159,39 @@ test('DSH inspects the selected worker or consult profile before generating its 
   }
 });
 
-test('DSH refuses failed, empty, non-config, manager and idless dumps in both profiles', async t => {
+test('DSH SDK requires proof of manager isolation on the exact generated launch overlay', async t => {
+  const f = fixture(t);
+  process.env.AGILEDEV_DSH_PATCH = f.ownerPatch;
+  const adapter = f.adapter(f.entryFor('dsh'));
+  const builtin = '- id: mcp-manager\n  name: ' + manager;
+  const extra = '- id: other\n  name: ' + client;
+  const bridge = '- id: agiledev-mcp\n  name: ' + client;
+  const disabled = '\n  disabled: true';
+  const effective = [builtin + disabled, extra + disabled, bridge].join('\n');
+  const c = f.context('sdk-manager', 'dsh');
+  writeFileSync(join(c.cwd, 'dump.yml'), builtin + '\n' + extra);
+  assert.equal((await harnessDiagnostics(f.entryFor('dsh'), {
+    dataDir: c.cwd, platform: 'linux', helpRunner: async () => '--dump-config',
+  })).at(-1)?.state, 'NOT_GUARANTEED');
+  writeFileSync(join(c.cwd, 'effective.yml'), effective);
+  assert.equal((await (await adapter.start(c)).result).outcome, 'succeeded');
+  const patch = join(c.directory, 'dsh.patch.yml');
+  const args = JSON.parse(readFileSync(join(c.cwd, 'launch.json'), 'utf8'));
+  assert.deepEqual(args, ['--profile', 'sdk', ...f.ownerArgs, '--patch', patch]);
+  assert.deepEqual(readDumpCalls(c.cwd).at(-1), { args: [...args, '--dump-config'], cwd: c.cwd, tokenPresent: false });
+  assert.match(readFileSync(patch, 'utf8'), /- id: "mcp-manager"\n  disabled: true\n/);
+  for (const [i, dump] of [undefined, '', builtin, bridge, effective.replace(disabled, ''),
+    effective.replace(disabled, '\n  disabled: "true"'), effective + '\n' + extra,
+    effective + '\n' + builtin, effective + '\n' + bridge, effective + '\n- name: ' + client].entries()) {
+    const refused = f.context('manager-blocked-' + i, 'dsh');
+    writeFileSync(join(refused.cwd, 'dump.yml'), builtin);
+    if (dump !== undefined) writeFileSync(join(refused.cwd, 'effective.yml'), dump);
+    await assert.rejects(adapter.start(refused), { code: 'MCP_ISOLATION_UNAVAILABLE' });
+    assert.equal(existsSync(join(refused.cwd, 'launch.json')), false);
+  }
+});
+
+test('DSH refuses failed, empty, non-config, unknown manager and idless dumps in both profiles', async t => {
   const f = fixture(t);
   const failures = [
     [undefined, 'dump failed'],

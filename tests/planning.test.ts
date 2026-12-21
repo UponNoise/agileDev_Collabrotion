@@ -141,6 +141,27 @@ test('an atomic PM plan creates unstarted cross-harness assignments, dependencie
   assert.equal(f.store.list('run', f.workspace.id).length, 0);
 });
 
+test('direct PM child drafts and edits cannot dispatch with unknown criteria or blank scope', () => {
+  const f = fixture();
+  f.approve();
+  const { title, description } = f.task('client', ['A']);
+  const id = f.run('issue_create', {
+    parentId: f.root.id, expectedParentVersion: f.current().version, title, description, criteria: ['UNKNOWN']
+  }, f.pm).issue.id;
+  const blocked = (code: string) => {
+    const child = f.current(id);
+    assert.ok(f.flow.readiness(child).blocking.includes(code));
+    assert.throws(() => f.change('work_dispatch', id, { designId: f.current().designId, scopeRevision: child.scopeRevision }, f.pm), rejects('NOT_READY'));
+    assert.equal(f.store.list('run', f.workspace.id).length, 0);
+  };
+  blocked('PLAN_UNKNOWN_CRITERIA');
+  const task = { ...f.existingTasks()[0], criteria: ['A', 'B'], assigneeId: f.worker.id, harness: 'codex' };
+  assert.equal(f.apply([task]).coverage.ready, true);
+  f.change('issue_update', id, { description: '' }, f.pm);
+  blocked('TASK_SCOPE_INCOMPLETE');
+  assert.throws(() => f.apply(f.existingTasks()), rejects('PLAN_NOT_READY'));
+});
+
 test('draft decomposition can precede approval but readiness never invents coverage or a human decision', () => {
   const f = fixture();
   const draft = f.apply([f.task('client', ['A'])], { mode: 'DRAFT', integrationCriteria: [] });

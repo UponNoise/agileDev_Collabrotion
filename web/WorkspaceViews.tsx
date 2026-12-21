@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import type { Actor, GitBinding, Run, Workspace } from '../src/contracts';
 import { ApiError, command, errorText, formKey, harnessName, mutation, request } from './api';
@@ -505,11 +505,14 @@ export function WorkspaceRegistration({ onRegistered }: { onRegistered(workspace
   return <WorkspaceRegisterForm onRegistered={onRegistered} />;
 }
 
+const Automation = lazy(() => import('./Automation'));
+
 const SECTION_TITLE: Record<SettingsSection, string> = {
   general: 'General',
   notify: 'Notifications',
   workspace: 'Workspace',
   agents: 'Agents',
+  automation: 'Automation',
   checks: 'Test commands'
 };
 
@@ -1174,6 +1177,22 @@ export function SettingsView({ section, workspaceId, workspaces, workspacesLoade
       </div>
       <div role="tabpanel" id="settings-panel" aria-labelledby={`settings-tab-${section}`}>
         {section === 'general' ? <GeneralSettings onLogout={onLogout} ownerClaimed={ownerClaimed} desktopSession={desktopSession} online={online} /> : null}
+        {section === 'automation' ? (
+          !workspacesLoaded ? <p role="status">{t('Loading workspace')}</p>
+            : emptyWorkspaces ? <p>{t('Create a workspace first.')}</p>
+            : <>
+              <Field label={t('Workspace')}>
+                <select value={workspaceId ?? ''} onChange={event => onNavigate({ dest: 'settings', section, workspaceId: event.target.value })}>
+                  {!workspaces.some(w => w.id === workspaceId) && <option value={workspaceId ?? ''} disabled>{t('Select a workspace')}</option>}
+                  {workspaces.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+                </select>
+              </Field>
+              {workspaceId && workspacesById.has(workspaceId) ?
+                <Suspense fallback={<p role="status">{t('Loading workspace')}</p>}>
+                  <Automation key={workspaceId} data={workspacesById.get(workspaceId)!} online={online} onSaved={onSaved} />
+                </Suspense> : null}
+            </>
+        ) : null}
         {section === 'notify' ? <DesktopAttentionSettings attention={attention} /> : null}
         {workspaceSection && !workspacesLoaded ? <p role="status">{t('Loading workspace')}</p> : null}
         {section === 'workspace' && emptyWorkspaces ? <WorkspaceRegistration onRegistered={onRegistered} /> : null}

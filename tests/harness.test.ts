@@ -12,7 +12,7 @@ import { consultLauncherIdentity, loadConsultVerifications, readConsultVerificat
 
 test('harness probes invoke an executable without a shell and distinguish failure', async () => {
   const good = await probeHarness({ id: 'codex', command: process.execPath, args: [] });
-  assert.equal(good.available, true); assert.match(good.version!, /^v\d/); assert.equal(good.executionVerified, false);
+  assert.equal(good.available, true); assert.match(good.version!, /^v\d/); assert.ok(!('executionVerified' in good));
   const bad = await probeHarness({ id: 'dsh', command: join(tmpdir(), 'missing-agiledev-executable'), args: [] });
   assert.equal(bad.available, false); assert.equal(bad.error, 'VERSION_PROBE_FAILED');
 });

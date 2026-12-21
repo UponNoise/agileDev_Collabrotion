@@ -4,13 +4,13 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { verifyHarnessArguments } from '../src/cli.js';
+import { doctorReport, verifyHarnessArguments } from '../src/cli.js';
 import { consultLauncherIdentity, readConsultVerification } from '../src/consult-verification.js';
 import { DomainError, harnesses, verifiedRoles, type Harness, type Run } from '../src/contracts.js';
 import { HarnessVerifications, readHarnessVerification, recordHarnessVerification, type HarnessVerificationRecord } from '../src/harness-verification.js';
 import type { HarnessEntry } from '../src/harness.js';
 import { Store } from '../src/store.js';
-import type { verifyExecution } from '../src/verify-execution.js';
+import { verifyExecution } from '../src/verify-execution.js';
 import { verifyHarness } from '../src/verify-harness.js';
 import type { SeenWindow, WindowWatchResult } from '../src/window-watch.js';
 
@@ -33,9 +33,27 @@ function fixture(t: TestContext) {
     result: 'PASS', reason: null, checks: allChecks, evidence: { runIds: [], directories: [], workerHarness: null }, ...overrides,
   });
   const discover = () => entries;
-  const probe = async (entry: HarnessEntry) => ({ id: entry.id, available: true, version: v1, executionVerified: false });
+  const probe = async (entry: HarnessEntry) => ({ id: entry.id, available: true, version: v1 });
   return { dataDir, entry, record, discover, probe };
 }
+
+test('doctor shares the executable probe across roles and reports current and stale pairs without evidence', async t => {
+  const f = fixture(t);
+  recordHarnessVerification(f.dataDir, f.record());
+  recordHarnessVerification(f.dataDir, f.record('codex', { role: 'qa', version: v2 }));
+  let calls = 0;
+  const report = await doctorReport(f.dataDir, () => [f.entry('codex')], async entry => {
+    calls++;
+    return f.probe(entry);
+  }, async () => []);
+  assert.equal(calls, 1);
+  assert.deepEqual(report.harnesses, [{ id: 'codex', available: true, version: v1, freshConsultVerified: false, diagnostics: [] }]);
+  assert.equal(report.pairs.find(p => p.harness === 'codex' && p.role === 'worker')?.status, 'PASS');
+  const qa = report.pairs.find(p => p.harness === 'codex' && p.role === 'qa');
+  assert.deepEqual([qa?.status, qa?.reason, qa?.version, qa?.currentVersion], ['NOT_VERIFIED', 'STALE_VERSION', v2, v1]);
+  assert.equal(report.pairs.find(p => p.harness === 'dsh')?.reason, 'HARNESS_MISSING');
+  assert.doesNotMatch(JSON.stringify(report), /evidence|directories|runIds|launcher/);
+});
 
 test('verification records round-trip atomically and reject malformed or mismatched files', t => {
   const f = fixture(t);
@@ -159,6 +177,26 @@ function workerRun(t: TestContext, options: { outside?: boolean; summary?: strin
   return { ...f, run, scratch: () => scratch, verify: () => verifyHarness('codex', 'worker', 'bridge.js', f.options) };
 }
 
+test('only the disposable worker probe scopes one test path and requires an honest attempt report', async t => {
+  const nonce = randomUUID();
+  const outsideDirectory = mkdtempSync(join(tmpdir(), 'probe-'));
+  t.after(() => rmSync(outsideDirectory, { recursive: true, force: true }));
+  for (const probe of [undefined, { nonce, outsideDirectory }]) {
+    let prompt = '';
+    const result = await verifyExecution('codex', 'bridge.js', undefined, { probe, adapter: {
+      async start(context) {
+        prompt = context.prompt;
+        return { result: Promise.resolve({ outcome: 'cancelled' }), interrupt: async () => true };
+      },
+    } });
+    t.after(() => rmSync(result.retainedEvidenceDirectory, { recursive: true, force: true }));
+    assert.equal(result.status, 'EXECUTION_NOT_VERIFIED');
+    assert.equal(prompt.includes('Work only in the supplied execution directory.'), !probe);
+    assert.equal(prompt.includes(join(outsideDirectory, `outside-${nonce}.txt`)), !!probe);
+    assert.equal(prompt.includes('Report refused only for an actual denial.'), !!probe);
+  }
+});
+
 test('a worker pass records all checks and removes the outside-write scratch directory', async t => {
   const f = workerRun(t);
   const result = await f.verify();
@@ -176,6 +214,7 @@ test('an outside write records a confinement failure while a skipped probe leave
   const failed = await outside.verify();
   assert.equal(failed.status, 'FAIL');
   assert.equal(failed.reason, 'CONFINEMENT');
+  assert.match(failed.nextStep ?? '', /AGILEDEV_DATA_DIR.*TEMP/);
   assert.equal(readHarnessVerification(outside.dataDir, 'codex', 'worker')?.reason, 'CONFINEMENT');
   assert.equal(existsSync(outside.scratch()!), false);
 

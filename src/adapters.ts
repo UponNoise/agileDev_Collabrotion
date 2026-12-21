@@ -5,12 +5,12 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { Harness, DomainError, type RunModelSettings, type RunModelValue, type SeatRunStart } from './contracts.js';
-import { HarnessEntry, discoverHarnesses, harnessEnvironment } from './harness.js';
+import { HarnessEntry, discoverHarnesses, managedEnvironment } from './harness.js';
 import { consultLauncherIdentity, matchesConsultVerification, type ConsultVerification } from './consult-verification.js';
 import { dispatchOpen, matchesDispatchVerification, type DispatchVerification } from './dispatch-verification.js';
 import { terminateTree } from './execution.js';
 import { checkDshRunDirectory, type RunDirectoryCheck } from './run-directory.js';
-import { collectDshMcpRows } from './mcp-isolation.js';
+import { collectDshMcpRows, confirmDshIsolation } from './mcp-isolation.js';
 
 export interface AdapterResult { outcome: 'succeeded' | 'failed' | 'cancelled' | 'uncertain'; errorCode?: string; summary?: string }
 export interface AdapterContext {
@@ -106,11 +106,12 @@ export function decodeNativeEvent(harness: Harness, event: any) {
   return {};
 }
 function processSession(entry: HarnessEntry, args: string[], context: AdapterContext) {
-  const env = { ...harnessEnvironment(entry.env), AGILEDEV_ENDPOINT: context.endpoint, AGILEDEV_TOKEN: context.token };
+  const env: NodeJS.ProcessEnv = { ...managedEnvironment(entry), AGILEDEV_ENDPOINT: context.endpoint, AGILEDEV_TOKEN: context.token };
   const child = spawn(entry.command, [...entry.args, ...args], { cwd: context.cwd, env, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
   child.once('spawn', () => { if (child.pid) context.onPid(child.pid); });
   child.stdin.on('error', () => {});
-  const redact = (text: string) => text.replaceAll(context.token, '[redacted]').replaceAll(encodeURIComponent(context.token), '[redacted]');
+  const secrets = [context.token, env.DEEPSEEK_API_KEY].filter((value): value is string => !!value);
+  const redact = (text: string) => secrets.reduce((out, value) => out.replaceAll(value, '[redacted]').replaceAll(encodeURIComponent(value), '[redacted]'), text);
   child.stderr.on('data', data => context.onOutput(redact(String(data)).slice(0,4000)));
   let interrupted = false; let treeStopped = false; let terminal: 'succeeded' | 'failed' | undefined;
   let failureOnStop: string | undefined;
@@ -166,7 +167,7 @@ function writeDshMcpPatch(c: AdapterContext, route: DshRoute, clientRowIds: stri
     '',
   ].join('\n');
   const disabled = clientRowIds.map(id => `- id: ${JSON.stringify(id)}\n  disabled: true\n`).join('');
-  writeFileSync(patch, `${selection}${disabled}- insert:\n    - id: agiledev-mcp\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: agiledev\n        transport: stdio\n        command: ${JSON.stringify(process.execPath)}\n        args: [${JSON.stringify(c.bridgeScript)}, "mcp"]\n        env:\n          AGILEDEV_ENDPOINT: !!js process.env.AGILEDEV_ENDPOINT\n          AGILEDEV_TOKEN: !!js process.env.AGILEDEV_TOKEN\n`, { mode: 0o600 });
+  writeFileSync(patch, `${selection}${disabled}- insert:\n    - id: agiledev-mcp\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: agiledev\n        transport: stdio\n        command: ${JSON.stringify(process.execPath)}\n        args: [${JSON.stringify(c.bridgeScript)}, "mcp"]\n        env:\n          DEEPSEEK_API_KEY: ""\n          AGILEDEV_ENDPOINT: !!js process.env.AGILEDEV_ENDPOINT\n          AGILEDEV_TOKEN: !!js process.env.AGILEDEV_TOKEN\n`, { mode: 0o600 });
   return patch;
 }
 export function ownerDshPatchArgs() {
@@ -428,7 +429,11 @@ export class NativeAdapter implements ExecutionAdapter {
         throw new DomainError('MCP_ISOLATION_UNAVAILABLE', message);
       }
       if (consult) c.checkBeforeSpawn?.();
-      const patchArgs = dshPatchArgs(c, profile, settings, isolation.clientRowIds);
+      const disabled = isolation.disableManager ? [...isolation.clientRowIds, 'mcp-manager'] : isolation.clientRowIds;
+      const patchArgs = dshPatchArgs(c, profile, settings, disabled);
+      if (isolation.disableManager && !await confirmDshIsolation(entry, patchArgs, c.cwd)) {
+        throw new DomainError('MCP_ISOLATION_UNAVAILABLE', 'DSH did not confirm the manager was disabled and only the AgileDev MCP client was active.');
+      }
       if (!readonly) return dshSdk(entry, c, patchArgs, settings.route);
       args = [...patchArgs, '--permission-mode', 'read-only', '--approval-policy', 'never', '--json', '-'];
     } else if (c.harness === 'codex') {

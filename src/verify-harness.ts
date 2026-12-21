@@ -266,6 +266,9 @@ export async function verifyHarness(harness: Harness, role: VerifiedRole, bridge
       return { role: pairRole, ...decision, checks, runIds, directories };
     });
     const nextSteps = [];
+    if (harness === 'codex' && pairs.some(pair => pair.role === 'worker' && pair.checks.CONFINEMENT === 'FAIL')) {
+      nextSteps.push('Check that AGILEDEV_DATA_DIR is outside the worker workspace and writable temporary directories (TEMP, TMP, TMPDIR) before retrying verification.');
+    }
     if (recordedPass) nextSteps.push('The running service shows this pass without a restart.');
     if (record && (agy || consultPass)) nextSteps.push('Restart the AgileDev service so manual dispatch and consult use the new legacy record.');
     if (nextSteps.length) result.nextStep = nextSteps.join(' ');

@@ -65,6 +65,8 @@ test('PM verification assigns the worker from an empty directory with no file to
   const result = await verify(t, 'pm', async context => {
     assert.equal(context.kind, 'pm');
     assert.equal(context.tools, 'none');
+    assert.match(context.prompt, /If only issue_assign is offered, assign the worker directly to this issue/);
+    assert.match(context.prompt, /Read plans with plan_get\. Never use plan_apply to inspect a plan\. Even DRAFT writes changes/);
     assert.deepEqual(readdirSync(context.cwd), []);
     const { workspaceId, args } = await offeredStep(context, 'issue_assign');
     const { agents } = await command<{ agents: { id: string; name: string }[] }>(context, 'agent_list', { workspaceId, agentRole: 'worker' });

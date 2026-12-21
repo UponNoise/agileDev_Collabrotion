@@ -22,6 +22,7 @@ const SETTINGS_NAV: readonly [SettingsSection, UiIconName, string][] = [
   ['notify', 'bell', 'Notifications'],
   ['workspace', 'folder', 'Workspace'],
   ['agents', 'agent', 'Agents'],
+  ['automation', 'run', 'Automation'],
   ['checks', 'test', 'Test commands']
 ];
 

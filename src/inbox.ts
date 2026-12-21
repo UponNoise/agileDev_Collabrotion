@@ -266,14 +266,18 @@ function collect(store: Store, workspace: Workspace, policy: InboxPolicy, now: n
   const byId = new Map(issues.map(issue => [issue.id, issue]));
   if (includeOwnerItems) {
     if (automationSettings(store, workspace.id).enabled) {
-      for (const pause of activePauses(store, workspace.id)) {
+      const pauses = activePauses(store, workspace.id);
+      const seats = pauses.filter(pause => !pause.issueId && pause.reason === 'SEAT_UNAVAILABLE');
+      for (const pause of pauses) {
+        if (!pause.issueId && pause.reason === 'SEAT_UNAVAILABLE' && pause !== seats[0]) continue;
         const issue = pause.issueId ? byId.get(pause.issueId) : null;
         if (pause.issueId && !issue) continue;
         const audit = history().for(pause.issueId ?? workspace.id).find(event =>
           event.operation === 'automation_paused' && event.data?.pauseId === pause.id);
         const entry = append(issue ?? null, 'AUTOMATION_PAUSED', { issueVersion: issue?.version ?? 0, revisionHash: null, pauseId: pause.id },
           history().epoch(audit), true, issue ? 'automation_resume' : 'automation_update', [pause.reason]);
-        entry.automation = { reason: pause.reason, detail: pause.detail };
+        const detail = pause === seats[0] && seats.length > 1 ? { seats: seats.map(seat => seat.detail) } : pause.detail;
+        entry.automation = { reason: pause.reason, detail };
       }
     }
     for (const request of pendingJoinRequests(store, workspace.id, now)) {

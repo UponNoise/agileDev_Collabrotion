@@ -3,7 +3,7 @@ import type { Actor, InboxKind, Workspace } from '../src/contracts';
 import type { InboxEntry, InboxSettings } from './api';
 import { ApiError, command } from './api';
 import { formatAge, matchOpenEntry, rowTitle } from './card-model';
-import { useCodeText, useSentence } from './CardKit';
+import { CardFrame, useCodeText, useSentence } from './CardKit';
 import type { CardProps } from './CardKit';
 import { DefectCard, QuestionCard } from './DefectCard';
 import { DeliveryCard } from './DeliveryCard';
@@ -19,8 +19,8 @@ import { usePreferences, useText } from './Preferences';
 import { poolRoute, routeUrl, type AppRoute } from './routes';
 import { ClosureCard, RunCard } from './RunCard';
 import { ScopeCard } from './ScopeReview';
-import { kindSentence } from './sentences';
-import type { WorkData } from './work-model';
+import { kindSentence, pauseLabels } from './sentences';
+import { ROLE_LABEL, type WorkData } from './work-model';
 
 interface Counts { total: number; blocking: number; attention: number; byKind: Record<InboxKind, number> }
 export interface InboxData {
@@ -78,8 +78,22 @@ export function openDecisionCard(workspaceId: string, issueId: string, kind: Inb
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
-function Card(props: CardProps) {
+function Card(props: CardProps & { onNavigate(route: AppRoute): void }) {
+  const t = useText();
+  const { entry } = props;
   switch (props.entry.kind) {
+    case 'AUTOMATION_PAUSED': {
+      const detail = entry.automation?.detail;
+      const roles = Array.isArray(detail?.seats) ? detail.seats.map(seat => seat.role) : [detail?.role];
+      return <CardFrame entry={entry} kindLabel={t(entry.issueId ? 'Automation paused' : 'Workspace')} title={entry.title || t('Automation paused')}
+        who={entry.workspaceName} audit={[[ 'Reason', entry.automation?.reason ]]}
+        bar={<button className="btn primary" onClick={() => props.onNavigate({ dest: 'settings', workspaceId: entry.workspaceId, section: 'automation' })}>
+          {t('Open automation settings')}
+        </button>}>
+        <p>{props.gone ? t('This decision is no longer in the queue.') : entry.automation && t(pauseLabels[entry.automation.reason])}</p>
+        {!props.gone && <p>{roles.filter(Boolean).map(role => t(ROLE_LABEL[role as Actor['role']] ?? role)).join(' · ')}</p>}
+      </CardFrame>;
+    }
     case 'DESIGN_REVIEW': return <DesignCard {...props} />;
     case 'DELIVERY_ACCEPTANCE': return <DeliveryCard {...props} />;
     case 'SCOPE_DECISION': return <ScopeCard {...props} />;
@@ -255,7 +269,7 @@ export function DecisionRailList({
                   }}
                 >
                   <UiIcon name={kindIcon[entry.kind]} size={15} />
-                  <span className="t">{rowTitle(entry)}</span>
+                  <span className="t">{rowTitle(entry) || entry.workspaceName}</span>
                   <span />
                   <span className="s">
                     <span className="cut">
@@ -347,7 +361,7 @@ export function DecisionPane({
               {crumb(poolRoute(), t('Requirements'))}<UiIcon name="chev" size={12} />
               {crumb(poolRoute(current.workspaceId), current.workspaceName)}<UiIcon name="chev" size={12} />
               {parent ? <>{crumb(poolRoute(current.workspaceId, 'list', parent.id), parent.titleSuffix)}<UiIcon name="chev" size={12} /></> : null}
-              <b className="cut">{current.key || current.title}</b>
+              <b className="cut">{current.key || current.title || (current.kind === 'AUTOMATION_PAUSED' ? t('Automation paused') : '')}</b>
             </div>
             <span className="grow" />
             {current.issueId ? <a
@@ -419,6 +433,7 @@ export function DecisionPane({
           <Card
             key={selection.slot.key}
             entry={current}
+            onNavigate={onNavigate}
             gone={selection.gone}
             hasNext={selection.hasNext}
             onNext={selection.nextOne}

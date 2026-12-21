@@ -120,7 +120,11 @@ test('verified seats save the selected fields and show later actor and verificat
   assert.deepEqual(f.read().seatProblems.worker, ['ACTOR_DISABLED']);
   f.passed.delete('codex-worker');
   assert.deepEqual(f.read().seatProblems.worker, ['ACTOR_DISABLED', 'HARNESS_NOT_VERIFIED']);
-  assert.deepEqual(f.update({ expectedVersion: 1 }), { settings: { ...settings, seats: emptySeats, version: 2 } });
+  const off = { enabled: false, expectedVersion: 1, seats };
+  assert.throws(() => f.update({ ...off, seats: { ...seats, worker: { ...seats.worker, model: 'changed' } } }), errorIs('ACTOR_DISABLED', { seat: 'worker' }));
+  assert.deepEqual(f.update(off), { settings: { ...settings, enabled: false, version: 2 } });
+  assert.throws(() => f.update({ seats, expectedVersion: 2 }), errorIs('ACTOR_DISABLED', { seat: 'worker' }));
+  assert.deepEqual(f.update({ expectedVersion: 2 }), { settings: { ...settings, seats: emptySeats, version: 3 } });
 });
 
 test('automation can be enabled with all seats empty', t => {

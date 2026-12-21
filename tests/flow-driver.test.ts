@@ -157,6 +157,32 @@ function fixture(t: TestContext) {
     configure, current, write, read, enroll, change, create, draft, approve, approved, assign, dispatch, start, implement, review };
 }
 
+test('automation waits for a parent PM to finish planning children while unrelated requirements proceed', async t => {
+  const f = fixture(t);
+  f.configure();
+  const root = f.approved();
+  const planner = await f.start('pm');
+  const { taskIds } = f.change(planner.actor, 'plan_apply', root.id, {
+    designId: root.designId, mode: 'READY', reason: 'One planned delivery',
+    tasks: [{ ref: 'one', title: '[Test] Delivery: implement -> AC1 covered', description: 'Deliver the fixture', criteria: ['AC1'], dependencies: [] }],
+  });
+  const child = taskIds.one;
+  const other = f.approved();
+  await f.tick();
+  assert.equal(f.runs().filter(run => run.issueId === other.id && run.kind === 'pm').length, 1);
+  assert.deepEqual(f.runs().filter(run => run.issueId === child), []);
+  f.assign(planner.actor, child);
+  f.change(planner.actor, 'qa_configure', child, { actorId: f.seats.qa.actorId, harness: f.seats.qa.harness });
+  await f.tick();
+  assert.deepEqual(f.runs().filter(run => run.issueId === child), []);
+  assert.equal((await planner.finish()).state, 'SUCCEEDED');
+  await f.tick();
+  assert.deepEqual(f.runs().filter(run => run.issueId === child).map(run => run.kind), ['implementation']);
+  f.advance(automationSweepMs);
+  await f.tick();
+  assert.equal(f.runs().filter(run => run.issueId === root.id && run.kind === 'pm').length, 1);
+});
+
 test('existing approved issues wait for the owner to hand them over', async t => {
   const f = fixture(t);
   const issue = f.approved();
@@ -307,6 +333,24 @@ test('the daily limit counts automated runs and clears after the rolling window'
   assert.equal(f.runs()[1]?.kind, 'implementation');
   assert.notEqual(f.pauseCards()[0]?.target.pauseId, card.target.pauseId);
   assert.ok(!activePauses(f.store, f.workspaceId).some(pause => pause.id === card.target.pauseId));
+});
+
+test('workspace seat problems share one inbox card while each pause recovers independently', async t => {
+  const f = fixture(t);
+  const seats = { worker: null, qa: null, lead: null, pm: null };
+  f.write(f.owner, 'automation_update', { expectedVersion: 0, enabled: true, seats, limits: { dailyRuns: 30, reworkRounds: 2 } });
+  await f.tick();
+  const pauses = activePauses(f.store, f.workspaceId);
+  assert.equal(pauses.length, 4);
+  assert.equal(f.pauseCards().length, 1);
+  assert.deepEqual(f.pauseCards()[0]?.automation, { reason: 'SEAT_UNAVAILABLE', detail: { seats: pauses.map(p => p.detail) } });
+  f.write(f.owner, 'automation_update', { expectedVersion: 1, enabled: true, seats: { ...f.seats, qa: null }, limits: { dailyRuns: 30, reworkRounds: 2 } });
+  f.advance(automationSweepMs);
+  await f.tick();
+  assert.deepEqual(activePauses(f.store, f.workspaceId), pauses.filter(p => p.detail.role === 'qa'));
+  assert.deepEqual(f.pauseCards()[0]?.automation, { reason: 'SEAT_UNAVAILABLE', detail: { role: 'qa', problems: ['SEAT_MISSING'] } });
+  f.configure(false);
+  assert.deepEqual(f.pauseCards(), []);
 });
 
 test('an uncertain run retains only the existing reconciliation card', async t => {

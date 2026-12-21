@@ -100,7 +100,6 @@ export async function serve(dataDir: string) {
   try {
     store = new Store(join(dataDir, 'workflow.sqlite'));
     harnessVerification.start();
-    void modelCatalog.refresh().catch(() => {});
     app = createServer(store, { instance, stop, stopToken, ownerClaimed: () => publishMetadata(descriptorFile, instance, metadata()) }, {
       consultAvailable: harness => coordinator?.canConsult(harness) === true,
       dispatchAvailable: harness => coordinator ? coordinator.canDispatch(harness) : harness !== 'agy',
@@ -118,6 +117,7 @@ export async function serve(dataDir: string) {
     const ownerToken = isOwnerClaimed(store!) ? undefined : issueOwnerCredential(store!, previous?.ownerToken);
     publishMetadata(descriptorFile, instance, { ...metadata(), ownerToken });
     verifier = new GitVerifier(store!); verifier.start();
+    if (runnerEnabled) void modelCatalog.refresh().catch(() => {});
     if (verification && dispatchVerification) {
       const adapter = new NativeAdapter(undefined, verification, { dispatchVerification });
       coordinator = new Coordinator(store!, {

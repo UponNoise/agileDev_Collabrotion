@@ -219,6 +219,7 @@ export function matchOpenEntry<T extends OpenEntryRef>(entries: readonly T[], op
   if (exact) return exact;
   return entries.find((entry) => {
     if (entry.workspaceId !== open.workspaceId || entry.issueId !== open.issueId || entry.kind !== open.kind) return false;
+    if (open.kind === 'AUTOMATION_PAUSED') return false;
     if (open.kind === 'DEFECT_TRIAGE') return !!open.target.defectId && entry.target.defectId === open.target.defectId;
     if (open.kind === 'JOIN_REQUEST' || open.kind === 'GRANT_REQUEST' || open.kind === 'RUNNER_PROPOSAL') return !!open.target.requestId && entry.target.requestId === open.target.requestId;
     if (open.kind === 'AGENT_QUESTION') return !!open.target.messageId && entry.target.messageId === open.target.messageId;

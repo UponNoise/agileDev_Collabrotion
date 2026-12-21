@@ -1404,3 +1404,16 @@ select.sel {
 .agent-spec-fold { margin-top: 12px; }
 .agent-spec-fold > summary { cursor: pointer; font-weight: 500; }
 .agent-spec-body { margin-top: 10px; }
+
+.automation { overflow-wrap: anywhere; }
+.automation .seat-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.automation .limits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.automation .field { margin: 6px 0; min-width: 0; }
+.automation-seat { border-top: 1px solid var(--line); margin: 14px 0; }
+.automation-seat legend { padding-right: 10px; font-weight: 600; }
+.automation summary { color: var(--fg-2); cursor: pointer; }
+.automation details { font-size: 12.5px; }
+.automation .pair-status { padding: 6px 0; }
+@media (max-width: 850px) {
+  .automation .seat-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
