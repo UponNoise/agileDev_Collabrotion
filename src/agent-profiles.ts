@@ -243,6 +243,7 @@ const fieldDescriptions: Record<string, string> = {
   refresh: 'When true, re-scans locally installed harnesses and their available models and refreshes <dataDir>/catalog/.',
   humanSummary: 'Concise plain-language summary written for the human owner (one-screen approval or acceptance view, without raw logs or file dumps).',
   agentSpec: 'Exact technical specification written for implementing or reviewing agents (files, boundaries, constraints, and test expectations).',
+  testPlan: 'Optional structured verification plan written by the lead for independent QA and workers (test cases, edge conditions, and check expectations).',
   agentRole: 'Only agents of this role.',
   includeDisabled: 'Also list disabled agents; they cannot act or be assigned.',
   "recipient": "Issue-scoped named agent, role, or owner; only the lead or PM can address the owner.",

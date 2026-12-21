@@ -130,6 +130,23 @@ export interface LastRejectionView {
   evidenceId: string | null;
   candidateId: string;
 }
+export interface IssueHandoffView {
+  id: string;
+  workspaceId: string;
+  issueId: string;
+  stage: 'DESIGN' | 'DELIVERY' | 'PRE_QA_REVIEW' | 'QA_REPORT' | 'FINAL_REVIEW';
+  actorId: string;
+  actorName: string;
+  role: Actor['role'];
+  verdict?: 'SUBMITTED' | 'PASS' | 'FAIL' | 'BLOCKED';
+  title: string;
+  body: string;
+  testPlan?: string;
+  files?: string[];
+  criteria?: { id: string; result: string; reason?: string }[];
+  refId?: string;
+  createdAt: string;
+}
 export interface IssueData {
   issue: DisplayIssue;
   parent: Issue | null;
@@ -168,6 +185,7 @@ export interface IssueData {
   evidence: { kind: string; id: string; state?: string; verdict?: string; createdAt?: string }[];
   checks: CheckRun[];
   runs: Run[];
+  handoffs?: IssueHandoffView[];
   snapshot: Omit<Snapshot, 'root'> | null;
 }
 export interface PlanData {

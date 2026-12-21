@@ -734,7 +734,7 @@ export function IssuePanel({
                 onClick={() => setTab('discussion')}
               >
                 {t('Discussion')}
-                {messages.length > 0 ? <span className="c">{messages.length}</span> : null}
+                {(messages.length + (packet.handoffs?.length ?? 0)) > 0 ? <span className="c">{messages.length + (packet.handoffs?.length ?? 0)}</span> : null}
               </button>
             </div>
 
@@ -802,6 +802,14 @@ export function IssuePanel({
                         <summary>{t('Approved design')}</summary>
                         <div className="design-expanded">
                           <Markdown source={packet.design.humanSummary ?? packet.design.content} />
+                          {packet.design.testPlan ? (
+                            <details className="audit agent-spec-fold">
+                              <summary>{t('Test plan')}</summary>
+                              <div className="agent-spec-body">
+                                <Markdown source={packet.design.testPlan} />
+                              </div>
+                            </details>
+                          ) : null}
                           {packet.design.agentSpec ? (
                             <details className="audit agent-spec-fold">
                               <summary>{t('Agent specification (technical)')}</summary>
@@ -815,6 +823,14 @@ export function IssuePanel({
                     ) : (
                       <>
                         <Markdown source={packet.design.humanSummary ?? packet.design.content} />
+                        {packet.design.testPlan ? (
+                          <details className="audit agent-spec-fold">
+                            <summary>{t('Test plan')}</summary>
+                            <div className="agent-spec-body">
+                              <Markdown source={packet.design.testPlan} />
+                            </div>
+                          </details>
+                        ) : null}
                         {packet.design.agentSpec ? (
                           <details className="audit agent-spec-fold">
                             <summary>{t('Agent specification (technical)')}</summary>
@@ -1059,8 +1075,66 @@ export function IssuePanel({
             {tab === 'discussion' ? (
               <div className="ov" role="tabpanel" id="panel-discussion" aria-labelledby="tab-discussion">
                 <div className="msgs">
-                  {messages.length ? (
-                    messages.map((msg) => {
+                  {(() => {
+                    const handoffs = packet.handoffs ?? [];
+                    const stageLabel: Record<string, string> = {
+                      DESIGN: 'Design handoff',
+                      DELIVERY: 'Delivery report',
+                      PRE_QA_REVIEW: 'Initial review',
+                      QA_REPORT: 'QA report',
+                      FINAL_REVIEW: 'Final review',
+                    };
+                    const timelineItems = [
+                      ...handoffs.map(item => ({ type: 'handoff' as const, at: item.createdAt, item })),
+                      ...messages.map(item => ({ type: 'message' as const, at: item.createdAt, item })),
+                    ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+                    if (!timelineItems.length) return <p className="muted">{t('No messages or stage handoffs yet.')}</p>;
+                    return timelineItems.map(entry => {
+                      if (entry.type === 'handoff') {
+                        const h = entry.item;
+                        const verdictTone = h.verdict === 'PASS' ? 'ok' : h.verdict === 'FAIL' || h.verdict === 'BLOCKED' ? 'crit' : '';
+                        return (
+                          <div className="msg handoff-card" key={`h-${h.id}`}>
+                            <Avatar name={h.actorName} initials={actorInitials(h.actorName)} isYou={h.role === 'human'} />
+                            <div className="mh handoff-head">
+                              <b>{h.actorName}</b>
+                              <span className="chip">{t(stageLabel[h.stage] ?? h.stage)}</span>
+                              {h.verdict ? <span className={`chip ${verdictTone}`}>{h.verdict}</span> : null}
+                              <span>{dateText(h.createdAt)}</span>
+                            </div>
+                            <div className="mb handoff-body">
+                              <Markdown source={h.body} />
+                              {h.testPlan ? (
+                                <details className="tr-details">
+                                  <summary>{t('Test plan')}</summary>
+                                  <Markdown source={h.testPlan} />
+                                </details>
+                              ) : null}
+                              {h.files?.length ? (
+                                <details className="tr-details">
+                                  <summary>{t('Delivered files')} ({h.files.length})</summary>
+                                  <ul className="handoff-files">{h.files.map(file => <li key={file}><code>{file}</code></li>)}</ul>
+                                </details>
+                              ) : null}
+                              {h.criteria?.length ? (
+                                <details className="tr-details" open={h.verdict === 'FAIL' || h.verdict === 'BLOCKED'}>
+                                  <summary>{t('Criteria results')} ({h.criteria.length})</summary>
+                                  <ul className="handoff-criteria">
+                                    {h.criteria.map(c => (
+                                      <li key={c.id}>
+                                        <span className={`chip ${c.result === 'PASS' ? 'ok' : c.result === 'FAIL' ? 'crit' : ''}`}>{c.result}</span>
+                                        {' '}<b>{c.id}</b>
+                                        {c.reason ? <small className="muted"> — {c.reason}</small> : null}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </details>
+                              ) : null}
+                            </div>
+                          </div>
+                        );
+                      }
+                      const msg = entry.item;
                       const senderName =
                         msg.sender.role === 'human'
                           ? t('You')
@@ -1103,10 +1177,8 @@ export function IssuePanel({
                           {wakeText ? <div className="mb muted msg-wake">{wakeText}</div> : null}
                         </div>
                       );
-                    })
-                  ) : (
-                    <p className="muted">{t('No messages yet.')}</p>
-                  )}
+                    });
+                  })()}
                 </div>
                 {eligibleRecipients.length ? (
                   <form

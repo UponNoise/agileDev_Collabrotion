@@ -100,6 +100,9 @@ export class FlowDriver {
   }
 
   private eligible(issue: Issue, since: EnabledSince) {
+    if (['IN_PROGRESS', 'LEAD_REVIEW', 'QA_TEST', 'LEAD_REJECTED', 'QA_REJECTED'].includes(issue.state)) {
+      return true;
+    }
     const root = rootIssue(this.store, issue);
     const familyIds = [root.id, ...descendants(this.store, root).map(item => item.id)];
     const placeholders = familyIds.map(() => '?').join(', ');

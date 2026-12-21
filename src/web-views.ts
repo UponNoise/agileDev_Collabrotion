@@ -1,4 +1,5 @@
 import { Actor, CheckRun, Design, Harness, Issue, Run, Snapshot, Workspace, harnesses, liveRunStates } from './contracts.js';
+import { listHandoffs } from './handoffs.js';
 import { Store } from './store.js';
 import { listCheckProfiles } from './acceptance.js';
 
@@ -125,7 +126,8 @@ export function issueView(store: Store, issue: Issue, a: Record<string, any>) {
       return { kind, id, state: v.state, verdict: v.verdict, createdAt: v.createdAt ?? v.at ?? v.startedAt, ...(kind === 'git_attempt' ? { entryIndex: v.entryIndex, repository: v.repository, sha: v.sha } : {}) };
     }),
     checks: checks.map((row) => JSON.parse(row.data) as CheckRun),
-    runs: runs.map((row) => JSON.parse(row.data) as Run)
+    runs: runs.map((row) => JSON.parse(row.data) as Run),
+    handoffs: listHandoffs(store, issue.workspaceId, issue.id)
   };
 }
 export function runsView(store: Store, workspaceId: string, a: Record<string, any>) {
