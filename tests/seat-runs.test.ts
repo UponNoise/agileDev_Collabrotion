@@ -269,6 +269,7 @@ test('a PM seat plans, reads and configures its own tasks and dispatches ready w
   assert.equal(context.kind, 'pm');
   assert.equal(context.harness, 'agy');
   assert.equal(context.tools, 'none');
+  assert.match(context.prompt, /When plan_apply is offered for decomposition, cover the approved criteria/);
   assert.deepEqual(context.seat, { model: 'fixture-neon', effort: 'high' });
   assert.deepEqual(readdirSync(context.cwd), []);
   assert.equal(f.run(queued.id).budgetMs, 400000);

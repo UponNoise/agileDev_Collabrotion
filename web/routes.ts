@@ -3,13 +3,14 @@ import type { InboxEntry } from './api';
 import type { BoardColumnId } from './work-model';
 
 export type WorkMode = 'list' | 'board';
-export type SettingsSection = 'general' | 'notify' | 'workspace' | 'agents' | 'checks';
+export type SettingsSection = 'general' | 'notify' | 'workspace' | 'agents' | 'automation' | 'checks';
 
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   'general',
   'notify',
   'workspace',
   'agents',
+  'automation',
   'checks'
 ];
 
@@ -49,6 +50,7 @@ const INBOX_KINDS = new Set<string>([
   'AGENT_QUESTION',
   'JOIN_REQUEST',
   'GRANT_REQUEST',
+  'AUTOMATION_PAUSED',
   'RUNNER_PROPOSAL'
 ]);
 

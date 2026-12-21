@@ -1,4 +1,4 @@
-import type { Design, InboxKind, Issue, Run } from '../src/contracts';
+import type { AutomationPause, Design, InboxKind, Issue, Run } from '../src/contracts';
 import { translateSentence } from './locales.ts';
 
 export type Locale = 'en' | 'zh-CN';
@@ -230,7 +230,21 @@ const errorKeys: Record<string, string> = {
   HARNESS_NOT_VERIFIED: 'This tool has not passed its check on this computer yet; run its check in a terminal and restart the service'
 };
 
+export const pauseLabels: Record<AutomationPause['reason'], string> = {
+  SEAT_UNAVAILABLE: 'Fill or repair the unavailable seats. Work can continue once they are ready.',
+  DAILY_LIMIT: 'Run limit reached. Wait for capacity or raise the 24-hour limit.',
+  REWORK_LIMIT: 'Rework limit reached. Review the changes before resuming.',
+  HARNESS_UNAVAILABLE: 'Verify the required harness again before resuming.',
+  NO_PROGRESS: 'The agent made no progress. Review its instructions before resuming.',
+  RUN_FAILED: 'The run failed. Check the run details before resuming.',
+  STEP_REFUSED: 'The service refused the step. Check the issue before resuming.'
+};
+
 const historyKeys = {
+  automationStep: 'started an automatic step with {setup}',
+  automationPaused: 'paused automation',
+  automationResume: 'resumed automation',
+  automationUpdate: 'updated automation settings',
   created: 'created',
   edited: 'edited',
   wroteDesign: 'wrote the design',
@@ -581,6 +595,16 @@ export function historySentence(operation: string, data: HistoryEventData = {}):
   const named = (key: string): Sentence =>
     simple(key, typeof data.name === 'string' ? { name: data.name } : {});
   switch (operation) {
+    case 'automation_update':
+      return simple(historyKeys.automationUpdate);
+    case 'automation_resume':
+      return simple(historyKeys.automationResume);
+    case 'automation_paused':
+      return simple(historyKeys.automationPaused);
+    case 'automation_step':
+      return simple(historyKeys.automationStep, {
+        setup: [data.seat, data.harness, data.model, data.effort].filter(Boolean).join(' · ')
+      });
     case 'issue_create':
       return simple(historyKeys.created);
     case 'issue_update':

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { DomainError, seatRoles, type Actor, type AutomationPause, type AutomationSettings, type Harness, type Issue, type PairStatus, type Run, type Seat, type SeatRole } from './contracts.js';
 import type { Store } from './store.js';
@@ -76,6 +77,10 @@ export function updateAutomationSettings(store: Store, actor: Actor, workspaceId
   for (const role of seatRoles) {
     const selected = input.seats[role];
     if (!selected) continue;
+    if (!input.enabled && isDeepStrictEqual(selected, previous.seats[role])) {
+      seats[role] = previous.seats[role];
+      continue;
+    }
     const { problems: [problem], pair } = inspectSeat(store, workspaceId, role, selected, status);
     if (problem === 'ACTOR_MISSING' || problem === 'SEAT_ACTOR_INVALID') {
       throw new DomainError('SEAT_ACTOR_INVALID', 'Select an enabled agent of this role in this workspace', 409, { seat: role });

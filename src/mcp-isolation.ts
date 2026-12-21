@@ -11,23 +11,35 @@ function scalar(raw: string) {
   return quoted ? (quoted[1] ?? quoted[2]!) : value.replace(/(?:^|\s+)#.*$/, '').trim();
 }
 
-export function parseDshComposition(dump: string) {
-  const rows: { id?: string; name?: string }[] = [];
+const manager = '@deepseek-ai/dsh-mcp-manager';
+const client = '@deepseek-ai/dsh-mcp-client';
+
+function dshRows(dump: string) {
+  const rows: { id?: string; name?: string; disabled?: string; ambiguous?: boolean }[] = [];
   let row: (typeof rows)[number] | undefined;
   for (const line of dump.split(/\r?\n/)) {
     if (line.startsWith('- ')) {
       row = {};
       rows.push(row);
     }
-    const key = /^(?:- +| {2})(id|name) *:(?:\s|$)(.*)$/.exec(line);
-    if (row && key) row[key[1] as 'id' | 'name'] = scalar(key[2]!);
+    const key = /^(?:- +| {2})(id|name|disabled) *:(?:\s|$)(.*)$/.exec(line);
+    if (row && key) {
+      const field = key[1] as 'id' | 'name' | 'disabled';
+      if (field in row) row.ambiguous = true;
+      row[field] = field === 'disabled' ? key[2]!.trim() : scalar(key[2]!);
+    }
   }
+  return rows;
+}
+
+export function parseDshComposition(dump: string) {
+  const rows = dshRows(dump);
   const clientRowIds = new Set<string>();
   let managerRows = 0;
   let idlessClientRows = 0;
   for (const { id, name } of rows) {
-    if (name === '@deepseek-ai/dsh-mcp-manager') managerRows++;
-    if (name !== '@deepseek-ai/dsh-mcp-client') continue;
+    if (name === manager) managerRows++;
+    if (name !== client) continue;
     if (!id) idlessClientRows++;
     else if (id !== 'agiledev-mcp') clientRowIds.add(id);
   }
@@ -93,9 +105,26 @@ export async function collectDshMcpRows(entry: HarnessEntry, profile: DshProfile
   if ('reason' in dump) return dump;
   const rows = parseDshComposition(dump.stdout);
   if (!rows.rowCount) return { reason: 'dump was not a configuration' } as const;
-  if (rows.managerRows) return { reason: 'manager row present' } as const;
+  if (rows.managerRows) {
+    const entries = dshRows(dump.stdout);
+    if (profile !== 'sdk' || rows.managerRows !== 1 || !entries.some(row => row.name === manager && row.id === 'mcp-manager')
+      || entries.filter(row => row.id === 'mcp-manager').length !== 1
+      || entries.some(row => row.ambiguous || row.id === 'agiledev-mcp')) return { reason: 'manager row present' } as const;
+  }
   if (rows.idlessClientRows) return { reason: 'MCP row without an id' } as const;
-  return { clientRowIds: rows.clientRowIds };
+  return { clientRowIds: rows.clientRowIds, disableManager: rows.managerRows === 1 };
+}
+
+export async function confirmDshIsolation(entry: HarnessEntry, args: string[], cwd: string) {
+  const dump = await runProbe(entry, [...args, '--dump-config'], cwd, 30_000, 8 * 1024 * 1024);
+  if ('reason' in dump) return false;
+  const rows = dshRows(dump.stdout);
+  if (rows.some(row => row.ambiguous || !row.name || (row.name === client && !row.id))) return false;
+  const managers = rows.filter(row => row.name === manager || row.id === 'mcp-manager');
+  const active = rows.filter(row => (row.name === client || row.id === 'agiledev-mcp') && row.disabled !== 'true');
+  return managers.length === 1 && managers[0]?.name === manager && managers[0].id === 'mcp-manager'
+    && managers[0].disabled === 'true' && active.length === 1 && active[0]?.name === client
+    && active[0].id === 'agiledev-mcp' && (!('disabled' in active[0]) || active[0].disabled === 'false');
 }
 
 type HelpRunner = (entry: HarnessEntry, args: string[]) => Promise<string>;
@@ -134,6 +163,8 @@ export async function isolationDiagnostic(entry: HarnessEntry, context: {
         return { id, state: 'NOT_GUARANTEED', detail: profile + ': ' + result.reason };
       }
       unknownReason ??= result.reason;
+    } else if (result.disableManager) {
+      unknownReason ??= 'sdk: manager isolation requires a per-run overlay check';
     } else {
       counts.push(profile + ': disables ' + result.clientRowIds.length + ' other MCP rows');
     }

@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { joinInput } from './join.js';
 import { LocalClient, postPublic } from './client.js';
 import { connectMcp, connectSharedMcp } from './mcp.js';
-import { discoverHarnesses, probeHarness } from './harness.js';
+import { discoverHarnesses, isolateDshCredential, probeHarness } from './harness.js';
 import { harnessDiagnostics } from './diagnostics.js';
 import { probeHosts } from './probe.js';
 import { resetStoppedOwner, serve } from './daemon.js';
@@ -42,6 +42,24 @@ export function verifyHarnessArguments(args: string[], env = process.env) {
     throw new Error('Run harness verification locally outside an agent connection.');
   }
   return { kind: 'verify', harness, role, record, workerHarness } as const;
+}
+
+export async function doctorReport(dataDir: string, discover = discoverHarnesses, runProbe = probeHarness, diagnostics = harnessDiagnostics) {
+  const entries = discover();
+  const probes = new Map(entries.map(entry => [entry.id, runProbe(entry)]));
+  const verification = new HarnessVerifications(dataDir, () => entries, entry => probes.get(entry.id)!);
+  await verification.refresh();
+  const pairs = verification.matrix();
+  const status = await Promise.all(entries.map(async entry => {
+    const probe = await probes.get(entry.id)!;
+    const record = readConsultVerification(dataDir, entry.id);
+    return {
+      ...probe,
+      freshConsultVerified: !!record && probe.available && record.version === probe.version && record.launcher === consultLauncherIdentity(entry),
+      diagnostics: probe.available ? await diagnostics(entry, { version: probe.version, dataDir }) : [],
+    };
+  }));
+  return { harnesses: status, missing: harnesses.filter(id => !probes.has(id)), pairs };
 }
 
 const dataDir = dataDirectory();
@@ -143,6 +161,7 @@ async function connect(args: string[]) {
 
 async function main() {
   const [command = 'help', ...args] = process.argv.slice(2);
+  if (command !== 'service-start' && command !== 'ui') isolateDshCredential(command === 'serve' || command.startsWith('verify-'));
   if (command === 'ui') {
     const config = await service();
     if (!config.ownerToken) throw new ServiceError('OWNER_CREDENTIAL_PROTECTED', 'The desktop app holds the owner credential. Open the app, then Settings, General, "Open in a browser". 所有者凭据由桌面应用保管。请打开应用，到“设置 → 通用 → 在浏览器中打开”。');
@@ -230,17 +249,7 @@ async function main() {
   }
   if (command === 'probe-hosts') { console.log(JSON.stringify(await probeHosts(), null, 2)); return; }
   if (command === 'doctor') {
-    const entries = discoverHarnesses();
-    const status = await Promise.all(entries.map(async entry => {
-      const probe = await probeHarness(entry);
-      const record = readConsultVerification(dataDir, entry.id);
-      return {
-        ...probe,
-        freshConsultVerified: !!record && probe.available && record.version === probe.version && record.launcher === consultLauncherIdentity(entry),
-        diagnostics: probe.available ? await harnessDiagnostics(entry, { version: probe.version, dataDir }) : [],
-      };
-    }));
-    console.log(JSON.stringify({ harnesses: status, missing: harnesses.filter(id => !entries.some(e => e.id === id)) }, null, 2));
+    console.log(JSON.stringify(await doctorReport(dataDir), null, 2));
     return;
   }
   if (command === 'serve') { await serve(dataDir); return; }

@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { activePauses, automationActor, automationEnabledSince, automationSettings, seatProblems } from './automation.js';
 import { DomainError, liveRunStates, seatRoles, type Actor, type AutomationPause, type AutomationSettings, type AutomationStep, type Issue, type Run, type SeatRole, type Workspace } from './contracts.js';
 import type { HarnessVerificationProvider } from './harness-verification.js';
+import { planCoverage } from './planning.js';
+import { inScopeChildren } from './scope.js';
 import { queueSeatRun } from './seat-runs.js';
 import { canonical, type Store } from './store.js';
 import type { Workflow } from './workflow.js';
@@ -105,7 +107,9 @@ export class FlowDriver {
     if (stopped(issue)) return false;
     const parent = issue.parentId ? this.store.get<Issue>('issue', issue.parentId) : null;
     if (parent?.state === 'ON_HOLD' || parent?.state === 'ABANDONED') return false;
-    if (this.store.list<Run>('run', workspaceId).some(run => run.issueId === issueId && run.kind !== 'consult' && liveRunStates.includes(run.state as typeof liveRunStates[number]))) return false;
+    if (this.store.list<Run>('run', workspaceId).some(run =>
+      ((run.issueId === issueId && run.kind !== 'consult') || (run.issueId === issue.parentId && run.kind === 'pm'))
+      && liveRunStates.includes(run.state as typeof liveRunStates[number]))) return false;
     if (!this.eligible(issue, since) || activePauses(this.store, workspaceId).some(pause => pause.issueId === issueId)) return false;
 
     const brief = this.flow.execute(actor, 'issue_get', { workspaceId, issueId }) as Brief;
@@ -147,6 +151,8 @@ export class FlowDriver {
 
     const kind = issue.state === 'USER_REJECTED' ? 'pm' : brief.waitingOn?.role;
     if ((kind !== 'lead' && kind !== 'pm') || blocked.has(kind)) return false;
+    if (kind === 'pm' && !parent && issue.planId && inScopeChildren(this.store, issue).some(child => child.state !== 'DONE')
+      && planCoverage(this.store, issue).ready) return false;
     const stepKey = `${issueId}:${issueVersion}:${kind}`;
     if (this.hasStep(stepKey)) return false;
     let run: Extract<Run, { kind: 'lead' | 'pm' }>;

@@ -6,9 +6,27 @@ import { Harness } from './contracts.js';
 
 const exec = promisify(execFile);
 export interface HarnessEntry { id: Harness; command: string; args: string[]; env?: Record<string, string> }
+let dshKey: string | undefined;
+
+export function isolateDshCredential(managed: boolean) {
+  if (managed) dshKey = process.env.DEEPSEEK_API_KEY;
+  for (const name of Object.keys(process.env)) {
+    if (name.toUpperCase() === 'DEEPSEEK_API_KEY') delete process.env[name];
+  }
+}
+
 export function harnessEnvironment(extra?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const internal = new Set(['AGILEDEV_GITHUB_TOKEN', 'AGILEDEV_TOKEN', 'AGILEDEV_ENDPOINT', 'AGILEDEV_DATA_DIR']);
+  const internal = new Set(['AGILEDEV_GITHUB_TOKEN', 'AGILEDEV_TOKEN', 'AGILEDEV_ENDPOINT', 'AGILEDEV_DATA_DIR', 'DEEPSEEK_API_KEY']);
   return Object.fromEntries(Object.entries({ ...process.env, ...extra }).filter(([key]) => !internal.has(key.toUpperCase())));
+}
+
+export function managedEnvironment(entry: HarnessEntry) {
+  const env = harnessEnvironment(entry.env);
+  if (entry.id === 'dsh') {
+    const key = entry.env?.DEEPSEEK_API_KEY ?? dshKey ?? process.env.DEEPSEEK_API_KEY;
+    if (key) env.DEEPSEEK_API_KEY = key;
+  }
+  return env;
 }
 function executable(name: string): string | undefined {
   for (const path of (process.env.PATH ?? '').split(delimiter)) {
@@ -55,8 +73,8 @@ export function discoverHarnesses(): HarnessEntry[] {
 export async function probeHarness(entry: HarnessEntry) {
   try {
     const { stdout } = await exec(entry.command, [...entry.args, '--version'], { env: harnessEnvironment(entry.env), timeout: 10000, windowsHide: true, maxBuffer: 65536 });
-    return { id: entry.id, available: true, version: stdout.trim(), executionVerified: false };
+    return { id: entry.id, available: true, version: stdout.trim() };
   } catch {
-    return { id: entry.id, available: false, error: 'VERSION_PROBE_FAILED', executionVerified: false };
+    return { id: entry.id, available: false, error: 'VERSION_PROBE_FAILED' };
   }
 }

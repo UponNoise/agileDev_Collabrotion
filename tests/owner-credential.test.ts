@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -11,6 +11,38 @@ import { readDescriptor, stopService } from '../src/service-launcher.js';
 import { hash } from '../src/store.js';
 
 const exec = promisify(execFile);
+
+function removeFixture(root: string, link: string) {
+  if (lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(link);
+  rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+}
+
+function* credentialFiles(directory: string): Generator<string> {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (entry.isSymbolicLink()) continue;
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) yield* credentialFiles(path);
+    else if (entry.isFile()) yield path;
+  }
+}
+
+test('credential scan includes nested files and skips linked directories', () => {
+  const root = mkdtempSync(join(tmpdir(), 'agiledev-owner-scan-'));
+  const link = join(root, 'data', 'profile', 'link');
+  try {
+    const data = join(root, 'data');
+    const nested = join(data, 'profile');
+    const service = join(root, 'service');
+    mkdirSync(nested, { recursive: true });
+    mkdirSync(service);
+    writeFileSync(join(nested, 'stored'), 'fixture');
+    writeFileSync(join(service, 'external'), 'outside');
+    symlinkSync(service, link, process.platform === 'win32' ? 'junction' : 'dir');
+    assert.deepEqual([...credentialFiles(data)], [join(nested, 'stored')]);
+  } finally {
+    removeFixture(root, link);
+  }
+});
 
 test('daemon takeover rotates owner access, binds shutdown, survives restart and supports stopped reset', { timeout: 35000 }, async () => {
   const directory = mkdtempSync(join(tmpdir(), 'agiledev-owner-rotation-'));
@@ -64,10 +96,10 @@ test('daemon takeover rotates owner access, binds shutdown, survives restart and
     assert.equal(approved.status, 200);
     const joined = await postPublic(endpoint, '/api/join/poll', { requestId: requested.requestId, secret: requested.secret });
     assert.equal(joined.state, 'APPROVED');
-    for (const file of readdirSync(directory, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())) {
-      const bytes = readFileSync(join(file.parentPath, file.name));
-      for (const secret of [ownerToken, token, joined.token, requested.secret]) assert.ok(!bytes.includes(Buffer.from(secret)), file.name);
-      if (file.name !== 'daemon.json') assert.ok(!bytes.includes(Buffer.from(stopToken)), file.name);
+    for (const file of credentialFiles(directory)) {
+      const bytes = readFileSync(file);
+      for (const secret of [ownerToken, token, joined.token, requested.secret]) assert.ok(!bytes.includes(Buffer.from(secret)), file);
+      if (file !== descriptorFile) assert.ok(!bytes.includes(Buffer.from(stopToken)), file);
     }
     for (const wrong of [undefined, token, ownerToken, agent.token, joined.token]) {
       const response = await fetch(endpoint + '/api/service/stop', { method: 'POST', headers: {
@@ -100,7 +132,7 @@ test('daemon takeover rotates owner access, binds shutdown, survives restart and
     await assert.rejects(new LocalClient(reset.endpoint, token).request('/api/session'), { code: 'UNAUTHENTICATED' });
     assert.equal((await (await login(reset.endpoint, unclaimedCode)).json()).error.code, 'PAIRING_INVALID');
   } finally {
-    await stopService(directory);
-    rmSync(directory, { recursive: true, force: true });
+    try { await stopService(directory); }
+    finally { removeFixture(directory, join(directory, 'current-service')); }
   }
 });

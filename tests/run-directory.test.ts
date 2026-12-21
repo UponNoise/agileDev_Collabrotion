@@ -119,11 +119,16 @@ test('the native adapter gates only DSH SDK launches before generating the patch
   assert.equal(check.mock.callCount(), 4);
 });
 
-test('the Windows rights reader grants both rights in a fresh temp directory', {
+test('the Windows rights reader detects both rights on an explicitly granted directory', {
   skip: process.platform !== 'win32', timeout: 15000,
 }, async t => {
   const directory = mkdtempSync(join(tmpdir(), "agiledev-'directory rights-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const system = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32');
+  const identity = execFileSync(join(system, 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true });
+  const sid = identity.trim().match(/,"(S-1-[\d-]+)"$/i)?.[1];
+  assert.ok(sid);
+  execFileSync(join(system, 'icacls.exe'), [directory, '/grant', `*${sid}:(WDAC,WO)`], { windowsHide: true });
   assert.deepEqual(await readWindowsDirectoryRights(directory), { writeDac: 'GRANTED', writeOwner: 'GRANTED' });
 });
 

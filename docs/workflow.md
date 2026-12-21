@@ -223,6 +223,8 @@ Resume reacquires execution ownership and revalidates evidence. If the saved rev
 
 ## 9. Parent completion and reopening
 
+During an automated planning step, the parent PM may assign, configure QA and dispatch the children in its scope. The flow driver defers automatic steps on those children while the parent PM run is queued, starting, running, stopping or uncertain. Once it finishes or is reconciled, the driver evaluates the current child state again. With a ready plan, automatic PM assignment for parent integration waits until all in-scope children finish. Unrelated requirements proceed independently. AC64 and AC65 cover this scheduling rule.
+
 ### Versioned decomposition and integration protocol, 2026-11-07
 
 `plan_apply` applies a complete requirement decomposition atomically through the same issue, assignment, dependency, and scope guards as individual commands. It compares the parent, previous plan, and every existing child version; omitted existing children cannot disappear from scope. New task references can depend on other new tasks. Each immutable plan records the design, task scope/dependency bindings, explicit integration-only criteria, overlap reasons, and a content/scope hash. Draft plans may remain incomplete and unassigned. A ready plan requires the current human-approved design, nonempty delivery scope, all required criteria mapped, no unknown criteria or dependency cycles, and explanations for deliberately overlapping ownership. Scheduling and assignment remain optional until a particular task starts.
@@ -266,6 +268,8 @@ Adding a child to a done parent requires explicit reopen/scope approval first. R
 Adding or changing in-scope children while a parent is already under review invalidates the affected integration packet and returns it to `IN_PROGRESS`. Child-plan changes and parent closure compare the same parent version transactionally, so a concurrent new child cannot slip behind completion validation.
 
 ## 10. Git and non-Git closure
+
+Before a local Git workspace has a GitHub binding, new requirements default to snapshot delivery. Binding a repository preserves existing snapshot requirements and their approvals. New top-level requirements then default to Git delivery. Children inherit the parent's delivery mode. An active requirement explicitly created in Git mode before binding must return to draft if its design was already approved.
 
 For Git-backed work, closure requires repository identity, full final delivery commit SHA, canonical commit URL, issue-to-change mapping, and successful provider resolution of that SHA in that repository. Store verification timestamp and provenance. URLs to branches, pull requests, compare pages, or abbreviated SHAs do not replace the final commit link.
 
