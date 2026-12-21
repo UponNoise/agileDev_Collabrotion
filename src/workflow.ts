@@ -1044,7 +1044,7 @@ export class Workflow {
     if (op === 'inbox_settings_update') return updateInboxSettings(s,actor,{ workspaceId: w.id,expectedVersion: a.expectedVersion,agingThresholdHours: a.agingThresholdHours },this.now());
     if (op === 'wake_settings_update') return updateWakeSettings(s, actor, w.id, a.expectedVersion, a.enabled);
     if (op === 'automation_update') return updateAutomationSettings(s, actor, w.id, {
-      expectedVersion: a.expectedVersion, enabled: a.enabled, seats: a.seats, limits: a.limits,
+      expectedVersion: a.expectedVersion, enabled: a.enabled, seats: a.seats, ...(a.seatPools ? { seatPools: a.seatPools } : {}), limits: a.limits,
     }, (harness, role) => this.harnessVerification.status(harness, role), this.now);
     if (op === 'workspace_git_bind') {
       requireRole(actor,'human');

@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { findSeatForActor } from '../src/automation.js';
 import { harnesses, verifiedRoles, type AutomationSettings, type Harness, type Issue, type PairStatus, type VerifiedRole } from '../src/contracts.js';
 import { createServer } from '../src/http.js';
 import { Store } from '../src/store.js';
@@ -166,6 +167,51 @@ test('automation_update auto-manages distinct per-role actors when actorId is om
     assert.equal(second.settings.seats.worker?.actorId, seats.worker?.actorId);
     assert.equal(second.settings.seats.worker?.effort, 'low');
     assert.equal(second.settings.seats.qa?.actorId, seats.qa?.actorId);
+
+    // Multi-candidate role pools create distinct managed actors per (harness, model, effort)
+    const pooled = flow.execute(owner.actor, 'automation_update', {
+      workspaceId,
+      idempotencyKey: randomUUID(),
+      expectedVersion: 2,
+      enabled: true,
+      seats: {
+        pm: { harness: 'agy', model: 'gemini-4-neon-high', effort: 'high' },
+        lead: { harness: 'agy', model: 'gemini-4-carbon-high', effort: 'high' },
+        worker: { harness: 'codex', model: 'gpt-6.3-astra', effort: 'medium' },
+        qa: { harness: 'dsh', model: 'deepseek-flash' },
+      },
+      seatPools: {
+        pm: [{ harness: 'agy', model: 'gemini-4-neon-high', effort: 'high' }],
+        lead: [
+          { harness: 'agy', model: 'gemini-4-carbon-high', effort: 'high' },
+          { harness: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+          { harness: 'claude-code', model: 'claude-opus-5-5', effort: 'high' },
+        ],
+        worker: [
+          { harness: 'codex', model: 'gpt-6.3-astra', effort: 'medium' },
+          { harness: 'agy', model: 'gemini-helium-high', effort: 'high' },
+          { harness: 'agy', model: 'gemini-4-hydrogen-high', effort: 'high' },
+        ],
+        qa: [
+          { harness: 'dsh', model: 'deepseek-flash' },
+          { harness: 'dsh', model: 'gemini-4-hydrogen' },
+          { harness: 'codex', model: 'gpt-6.2-terra' },
+        ],
+      },
+      limits: { reworkRounds: 2, dailyRuns: 30 },
+    }) as { settings: AutomationSettings };
+
+    const workerPool = pooled.settings.seatPools!.worker;
+    assert.equal(workerPool.length, 3);
+    assert.equal(new Set(workerPool.map(item => item.actorId)).size, 3);
+    assert.equal(pooled.settings.seats.worker?.actorId, workerPool[0]!.actorId);
+    assert.equal(pooled.settings.seatPools!.lead.length, 3);
+    assert.equal(pooled.settings.seatPools!.qa.length, 3);
+
+    // Runner lookup resolves the exact model/effort for any secondary candidate in the pool
+    const heliumCandidate = workerPool[1]!;
+    const resolved = findSeatForActor(pooled.settings, 'worker', heliumCandidate.actorId, 'agy');
+    assert.deepEqual(resolved, heliumCandidate);
   } finally {
     store.close();
   }

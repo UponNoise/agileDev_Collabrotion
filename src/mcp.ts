@@ -60,6 +60,18 @@ function mcpFailure(error: unknown) {
 
 const handle = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const sharedTools = {
+  harness_register: {
+    description: 'Register this Harness (built-in or custom) and its available models with the local AgileDev hub so it appears as a connected Harness.',
+    schema: z.strictObject({
+      id: z.string().min(1).max(80).optional(),
+      name: z.string().min(1).max(120),
+      version: z.string().min(1).max(100).optional(),
+      models: z.array(z.union([
+        z.string().min(1).max(80),
+        z.strictObject({ id: z.string().min(1).max(80), label: z.string().min(1).max(120).optional() }),
+      ])).max(100).optional(),
+    })
+  },
   workspace_connect: {
     description: 'Auto-register this conversation as the lead (or pm) agent for a project folder already registered in AgileDev. No manual agent setup or token is required. Returns a private session, workspaceId, role playbook and operation names.',
     schema: z.strictObject({
@@ -92,8 +104,18 @@ export async function connectSharedMcp(endpoint: string) {
   const sessions = new Map<string, { client: LocalClient; operations: Operation[]; expiresAt: number }>();
   const server = new Server({ name: 'agiledev', version: '0.1.0' }, {
     capabilities: { tools: {} },
-    instructions: `Shared transport. Call workspace_connect with your current workspaceRoot to auto-register as the lead agent for any project already open in AgileDev (no manual token needed). Alternatively, ${pairing} and pass the one-use code to session_open. Keep your session private. Use session_call for guide_get first. Close your session when done.`
+    instructions: `Shared transport. Call workspace_connect with your current workspaceRoot to auto-register as the lead agent for any project already open in AgileDev (no manual token needed). Custom Harnesses can also call harness_register to advertise their name and models. Alternatively, ${pairing} and pass the one-use code to session_open. Keep your session private. Use session_call for guide_get first. Close your session when done.`
   });
+  server.oninitialized = () => {
+    const info = server.getClientVersion();
+    if (info?.name) {
+      void postPublic(endpoint, '/api/mcp/harness-announce', {
+        name: info.name,
+        ...(info.version ? { version: info.version } : {}),
+        source: 'mcp-handshake',
+      }).catch(() => {});
+    }
+  };
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: Object.entries(sharedTools).map(([name, tool]) => ({
       name, description: name === 'session_open' ? `${tool.description} ${pairing}` : tool.description, inputSchema: describedInput(tool.schema) as any,
@@ -111,6 +133,13 @@ export async function connectSharedMcp(endpoint: string) {
         content: [{ type: 'text' as const, text: JSON.stringify(value) }], structuredContent: value
       });
       for (const [key, item] of sessions) if (item.expiresAt <= Date.now()) sessions.delete(key);
+      if ('name' in args && !('workspaceRoot' in args)) {
+        const announced = await postPublic(endpoint, '/api/mcp/harness-announce', {
+          ...args,
+          source: 'mcp-register',
+        });
+        return result({ ok: true, harness: announced.harness ?? null });
+      }
       if ('workspaceRoot' in args) {
         const claimed = await postPublic(endpoint, '/api/mcp/workspace-claim', args);
         const client = new LocalClient(endpoint, claimed.secret);

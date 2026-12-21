@@ -1515,6 +1515,13 @@ select.sel {
 .catalog-models { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .catalog-pill { font-size: 11px; padding: 1px 5px; border-radius: 4px; background: var(--bg-2, rgba(0,0,0,0.05)); }
 .catalog-missing { margin: 10px 0 2px; font-size: 12px; }
+.mcp-setup-fold { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.seat-count { margin-left: 8px; }
+.seat-pool-list { display: flex; flex-direction: column; gap: 10px; }
+.seat-pool-row { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.seat-pool-row.is-primary { border-color: color-mix(in srgb, var(--accent, #342df4) 40%, var(--line)); }
+.seat-pool-row-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.seat-pool-foot { margin-top: 10px; }
 .prio-chip { font-size: 10.5px; font-weight: 600; padding: 0 5px; line-height: 18px; flex: none; }
 .ihead-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ihead-row h1 { flex: 1; min-width: 180px; }

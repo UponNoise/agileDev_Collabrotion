@@ -66,8 +66,8 @@ export function createServer(
     const path = request.url.split('?')[0]!;
     if (path === '/health' || (path === '/api/ui/status' && request.method === 'GET') || ((request.method === 'GET' || request.method === 'HEAD') && (path === '/' || path === '/favicon.ico' || path === '/favicon.svg' || path.startsWith('/assets/') || /^\/w\/[^/]+\/issues\/[^/]+$/.test(path)))) return;
     if (request.method === 'POST' && (path === '/api/join' || path === '/api/join/poll')) return;
-    if (request.method === 'POST' && path === '/api/mcp/workspace-claim') {
-      if (origin) throw new DomainError('ORIGIN_DENIED', 'Workspace claim is only available to local MCP clients', 403);
+    if (request.method === 'POST' && (path === '/api/mcp/workspace-claim' || path === '/api/mcp/harness-announce')) {
+      if (origin) throw new DomainError('ORIGIN_DENIED', 'Local MCP endpoint is only available to local MCP clients', 403);
       return;
     }
     if (path === '/api/ui/login' && request.method === 'POST') {
@@ -156,6 +156,27 @@ export function createServer(
   app.post('/api/mcp/close', request => {
     grants.delete(hash(request.headers.authorization?.slice(7) ?? ''));
     return { ok: true };
+  });
+  app.post('/api/mcp/harness-announce', request => {
+    const modelItem = z.union([
+      z.string().min(1).max(80),
+      z.strictObject({ id: z.string().min(1).max(80), label: z.string().min(1).max(120).optional() }),
+    ]);
+    const input = z.object({
+      id: z.string().min(1).max(80).optional(),
+      name: z.string().min(1).max(120),
+      version: z.string().min(1).max(100).optional(),
+      models: z.array(modelItem).max(100).optional(),
+      source: z.enum(['mcp-handshake', 'mcp-register']).optional(),
+    }).strict().parse(request.body);
+    const harness = options.modelCatalog?.registerConnected?.({
+      id: input.id,
+      name: input.name,
+      version: input.version,
+      models: input.models,
+      source: input.source ?? 'mcp-handshake',
+    });
+    return { ok: true, harness: harness ?? null };
   });
   app.post('/api/mcp/workspace-claim', request => {
     const input = z.object({

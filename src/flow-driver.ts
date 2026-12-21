@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { activePauses, automationActor, automationEnabledSince, automationSettings, seatProblems } from './automation.js';
+import { activePauses, automationActor, automationEnabledSince, automationSettings, findSeatForActor, seatProblems } from './automation.js';
 import { DomainError, liveRunStates, seatRoles, type Actor, type AutomationPause, type AutomationSettings, type AutomationStep, type Issue, type Run, type SeatRole, type Workspace } from './contracts.js';
 import type { HarnessVerificationProvider } from './harness-verification.js';
 import { planCoverage } from './planning.js';
@@ -152,8 +152,7 @@ export class FlowDriver {
         else this.pause(workspaceId, issue, 'STEP_REFUSED', { operation: 'work_dispatch', code });
         return false;
       }
-      const worker = settings.seats.worker;
-      const seat = worker?.actorId === issue.assignee && worker?.harness === issue.harness ? worker : null;
+      const seat = findSeatForActor(settings, 'worker', issue.assignee, issue.harness);
       this.record(actor, since, {
         id: stepKey, workspaceId, issueId, issueVersion, role: 'automation', operation: 'work_dispatch', start,
         runId: run.id, scopeRevision: issue.scopeRevision, designId: dispatch.args.designId, trigger, seat: 'worker',

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -10,7 +10,6 @@ import {
   ModelCatalog,
   parseAgyModelsOutput,
   parseCodexModelsCache,
-  PRESET_TOOL_PROFILES,
   readPersistedCatalog,
 } from '../src/model-catalog.js';
 import { Store } from '../src/store.js';
@@ -58,31 +57,29 @@ test('parseCodexModelsCache extracts slugs and classifies models', () => {
   assert.equal(classifyModel('deepseek-flash').tier, 'fast');
 });
 
-test('ModelCatalog discovers harnesses, persists under <dataDir>/catalog/, and serves catalog_get to agents', async () => {
+test('ModelCatalog only reports MCP-connected Harnesses, ignores unconfigured tools, and supports custom Harness registration', async () => {
   const root = mkdtempSync(join(tmpdir(), 'agiledev-catalog-test-'));
   const dataDir = join(root, 'data');
   const fakeHome = join(root, 'home');
   mkdirSync(join(fakeHome, '.codex'), { recursive: true });
-  mkdirSync(join(fakeHome, '.copilot'), { recursive: true });
-  mkdirSync(join(fakeHome, '.py-agent'), { recursive: true });
+  mkdirSync(join(fakeHome, '.cursor'), { recursive: true });
+  // Codex has AgileDev MCP configured + local models cache
+  writeFileSync(join(fakeHome, '.codex', 'config.toml'), '[mcp_servers.agiledev]\ncommand = "node"\n');
   writeFileSync(join(fakeHome, '.codex', 'models_cache.json'), JSON.stringify({
-    models: [{ slug: 'gpt-6.2-sol' }, { slug: 'gpt-6.3-astra' }],
+    models: [{ slug: 'gpt-6.3-astra', display_name: 'GPT 6.3 Astra' }, { slug: 'gpt-6.2-terra' }],
   }));
+  // Cursor exists on disk, but does NOT have AgileDev MCP configured — must NOT show up!
+  writeFileSync(join(fakeHome, '.cursor', 'mcp.json'), JSON.stringify({ mcpServers: { other: { command: 'echo' } } }));
 
   const catalog = new ModelCatalog(dataDir, {
     discover: () => [
       { id: 'agy', command: 'agy.exe', args: [] },
       { id: 'codex', command: 'codex.exe', args: [] },
-      { id: 'dsh', command: 'dsh.exe', args: [] },
     ],
     probe: async entry => ({ id: entry.id, available: true, version: `${entry.id}-1.0`, executionVerified: false }),
-    discoverCursor: () => ({ command: 'cursor-agent.exe', args: [] }),
     runCommand: async (cmd, args) => {
       if (cmd === 'agy.exe' && args.includes('models')) {
         return { stdout: 'gemini-4-neon-high\tGemini Neon (High)\ngemini-helium-high\tGemini Helium (High)\n', stderr: '' };
-      }
-      if (cmd === 'cursor-agent.exe' && args.includes('--version')) {
-        return { stdout: 'cursor-agent 0.9.0\n', stderr: '' };
       }
       return { stdout: '', stderr: '' };
     },
@@ -92,46 +89,42 @@ test('ModelCatalog discovers harnesses, persists under <dataDir>/catalog/, and s
   const store = new Store(':memory:');
   try {
     const snap = await catalog.refresh();
-    assert.equal(snap.harnesses.length, PRESET_TOOL_PROFILES.length);
-    const agy = snap.harnesses.find(h => h.id === 'agy')!;
-    assert.equal(agy.installed, true);
-    assert.equal(agy.authStatus, 'READY');
-    assert.equal(agy.automationSupported, true);
-    assert.ok(agy.models.some(m => m.id === 'gemini-helium-high'));
-
-    const cursor = snap.harnesses.find(h => h.id === 'cursor')!;
-    assert.equal(cursor.installed, true);
-    assert.equal(cursor.version, 'cursor-agent 0.9.0');
-    assert.equal(cursor.automationSupported, false);
-
-    const copilot = snap.harnesses.find(h => h.id === 'copilot')!;
-    assert.equal(copilot.installed, true);
-    assert.deepEqual(copilot.detectedPaths, ['~/.copilot']);
-
-    const pyAgent = snap.harnesses.find(h => h.id === 'py-agent')!;
-    assert.equal(pyAgent.installed, true);
-    assert.deepEqual(pyAgent.detectedPaths, ['~/.py-agent']);
-
-    const claude = snap.harnesses.find(h => h.id === 'claude-code')!;
-    assert.equal(claude.installed, false);
+    assert.ok(snap.mcpSetup?.command);
+    assert.equal(snap.harnesses.some(h => h.id === 'agy'), true);
+    assert.equal(snap.harnesses.some(h => h.id === 'codex'), true);
+    // Unconfigured Cursor and Claude Code must NOT be listed
+    assert.equal(snap.harnesses.some(h => h.id === 'cursor'), false);
+    assert.equal(snap.harnesses.some(h => h.id === 'claude-code'), false);
 
     // Persisted files exist in fixed catalog folder
     assert.ok(existsSync(join(dataDir, 'catalog', 'harnesses.json')));
     assert.ok(existsSync(join(dataDir, 'catalog', 'agy.json')));
     assert.ok(existsSync(join(dataDir, 'catalog', 'codex.json')));
-    assert.ok(existsSync(join(dataDir, 'catalog', 'cursor.json')));
     const reloaded = readPersistedCatalog(dataDir);
     assert.equal(reloaded?.harnesses.find(h => h.id === 'agy')?.models.length, 2);
 
-    // Accessible through Workflow catalog_get for human and PM
     const flow = new Workflow(store, Date.now, undefined, undefined, undefined, catalog);
     const owner = store.bootstrap();
     const fromApi = flow.execute(owner.actor, 'catalog_get', {}) as typeof snap;
     assert.equal(fromApi.harnesses.find(h => h.id === 'codex')?.models.length, 2);
 
-    // HTTP POST /api/command/catalog_get with refresh:true must await async refresh and return full snapshot
+    // HTTP POST /api/mcp/harness-announce registers a brand-new user-built custom Harness
     const app = createServer(store, undefined, { modelCatalog: catalog });
     try {
+      const announce = await app.inject({
+        method: 'POST',
+        url: '/api/mcp/harness-announce',
+        headers: { host: '127.0.0.1:43190' },
+        payload: {
+          name: 'My Custom PyAgent',
+          version: '0.2.0',
+          models: [{ id: 'custom-fast-v1', label: 'Custom Fast V1' }],
+          source: 'mcp-register',
+        },
+      });
+      assert.equal(announce.statusCode, 200);
+      assert.equal(announce.json().harness.id, 'my-custom-pyagent');
+
       const response = await app.inject({
         method: 'POST',
         url: '/api/command/catalog_get',
@@ -141,9 +134,10 @@ test('ModelCatalog discovers harnesses, persists under <dataDir>/catalog/, and s
       assert.equal(response.statusCode, 200);
       const body = response.json();
       assert.equal(body.ok, true);
-      assert.equal(body.result.version, 1);
-      assert.equal(Array.isArray(body.result.harnesses), true);
-      assert.equal(body.result.harnesses.length, PRESET_TOOL_PROFILES.length);
+      const custom = body.result.harnesses.find((h: any) => h.id === 'my-custom-pyagent');
+      assert.ok(custom);
+      assert.equal(custom.name, 'My Custom PyAgent');
+      assert.equal(custom.models[0].id, 'custom-fast-v1');
     } finally {
       await app.close();
     }
