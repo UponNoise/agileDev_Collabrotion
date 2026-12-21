@@ -17,10 +17,10 @@ test('Windows unattended preflight checks inherited rights and synthetic Node la
     mkdirSync(runs, { recursive: true });
     mkdirSync(temp);
     const system = join(process.env.SystemRoot!, 'System32');
-    const user = execFileSync(join(system, 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8' });
+    const user = execFileSync(join(system, 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true });
     const sid = user.match(/S-1-[\d-]+/)?.[0];
     assert.ok(sid);
-    execFileSync(join(system, 'icacls.exe'), [runs, '/grant', `*${sid}:(OI)(CI)(WDAC,WO)`]);
+    execFileSync(join(system, 'icacls.exe'), [runs, '/grant', `*${sid}:(OI)(CI)(WDAC,WO)`], { windowsHide: true });
     for (const role of ['lead', 'pm', 'qa', 'worker'] as const) {
       const harness = role === 'worker' ? 'codex' : 'dsh';
       recordHarnessVerification(data, {
@@ -48,6 +48,9 @@ test('Windows unattended preflight checks inherited rights and synthetic Node la
     assert.match(run(1).qa, /NO_RECORD/);
     rmSync(runs, { recursive: true });
     symlinkSync(temp, runs, 'junction');
-    assert.equal(run(1).blockedAt, 'paths');
-    unlinkSync(runs);
+    try {
+      assert.equal(run(1).blockedAt, 'paths');
+    } finally {
+      unlinkSync(runs);
+    }
   });

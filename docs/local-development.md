@@ -238,7 +238,7 @@ $data = 'D:\Lab\data'
 if ($LASTEXITCODE -ne 0) { throw 'Preflight did not confirm readiness' }
 ```
 
-The script checks a new `runs/<probe>/workspace` with the packaged DSH rights reader and removes both empty directories immediately. For missing rights, provision inheritable Full control for the service account on the private runs directory before launch or choose a suitable private data location. A grant on the parent alone can leave new workspaces with only Modify. The script changes no ACLs. It stops on unknown rights even though AC47 permits the service to attempt a launch in that case.
+The script checks a new `runs/<probe>/workspace` with the packaged DSH rights reader and removes both empty directories immediately. DSH needs `WRITE_DAC` and `WRITE_OWNER` in addition to ordinary Modify access. Choose a private data location where new workspaces inherit both rights or provision only the missing rights for the service account on the private runs subtree before launch. A grant on the parent alone can leave new workspaces with only Modify. The script changes no ACLs. It stops on unknown rights even though AC47 permits the service to attempt a launch in that case.
 
 The packaged verifier checks DSH lead, PM and QA plus Codex worker against current launcher identities and CLI versions. Only four passes, confirmed rights, separate temporary roots and a nonempty `DEEPSEEK_API_KEY` in the launch environment yield exit zero. A desktop-only login remains unconfirmed. No credential file is inspected and no model runs. The check cannot validate a key, prove the daemon inherited it, inspect workspace assignments or predict provider availability. A disposable copy of the records checks that copy's directory permissions only.
 
