@@ -79,7 +79,8 @@ export async function serve(dataDir: string) {
   let store: Store | undefined;
   let coordinator: Coordinator | undefined;
   let verifier: GitVerifier | undefined;
-  const harnessVerification = new HarnessVerifications(dataDir);
+  const trustInstalled = process.env.AGILEDEV_STRICT_HARNESS_VERIFY !== '1';
+  const harnessVerification = new HarnessVerifications(dataDir, undefined, undefined, undefined, { trustInstalled });
   const modelCatalog = new ModelCatalog(dataDir);
   let stopping = false;
   const release = () => {
@@ -120,7 +121,7 @@ export async function serve(dataDir: string) {
     verifier = new GitVerifier(store!); verifier.start();
     if (runnerEnabled) void modelCatalog.refresh().catch(() => {});
     if (verification && dispatchVerification) {
-      const adapter = new NativeAdapter(undefined, verification, { dispatchVerification });
+      const adapter = new NativeAdapter(undefined, verification, { dispatchVerification, trustInstalledDispatch: trustInstalled });
       coordinator = new Coordinator(store!, {
         endpoint, directory: join(dataDir, 'runs'), bridgeScript: resolve(dirname(fileURLToPath(import.meta.url)), '../dist/cli.js'), adapter,
         concurrency: Number(process.env.AGILEDEV_CONCURRENCY ?? 2), maxRunMs: Number(process.env.AGILEDEV_MAX_RUN_MS ?? 1800000),

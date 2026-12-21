@@ -3,14 +3,16 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { HarnessVerifications } from '../src/harness-verification.js';
+import { createServer } from '../src/http.js';
 import {
   classifyModel,
   ModelCatalog,
   parseAgyModelsOutput,
   parseCodexModelsCache,
+  PRESET_TOOL_PROFILES,
   readPersistedCatalog,
 } from '../src/model-catalog.js';
-import { createServer } from '../src/http.js';
 import { Store } from '../src/store.js';
 import { Workflow } from '../src/workflow.js';
 
@@ -61,6 +63,8 @@ test('ModelCatalog discovers harnesses, persists under <dataDir>/catalog/, and s
   const dataDir = join(root, 'data');
   const fakeHome = join(root, 'home');
   mkdirSync(join(fakeHome, '.codex'), { recursive: true });
+  mkdirSync(join(fakeHome, '.copilot'), { recursive: true });
+  mkdirSync(join(fakeHome, '.py-agent'), { recursive: true });
   writeFileSync(join(fakeHome, '.codex', 'models_cache.json'), JSON.stringify({
     models: [{ slug: 'gpt-6.2-sol' }, { slug: 'gpt-6.3-astra' }],
   }));
@@ -88,15 +92,25 @@ test('ModelCatalog discovers harnesses, persists under <dataDir>/catalog/, and s
   const store = new Store(':memory:');
   try {
     const snap = await catalog.refresh();
-    assert.equal(snap.harnesses.length, 5);
+    assert.equal(snap.harnesses.length, PRESET_TOOL_PROFILES.length);
     const agy = snap.harnesses.find(h => h.id === 'agy')!;
     assert.equal(agy.installed, true);
     assert.equal(agy.authStatus, 'READY');
+    assert.equal(agy.automationSupported, true);
     assert.ok(agy.models.some(m => m.id === 'gemini-helium-high'));
 
     const cursor = snap.harnesses.find(h => h.id === 'cursor')!;
     assert.equal(cursor.installed, true);
     assert.equal(cursor.version, 'cursor-agent 0.9.0');
+    assert.equal(cursor.automationSupported, false);
+
+    const copilot = snap.harnesses.find(h => h.id === 'copilot')!;
+    assert.equal(copilot.installed, true);
+    assert.deepEqual(copilot.detectedPaths, ['~/.copilot']);
+
+    const pyAgent = snap.harnesses.find(h => h.id === 'py-agent')!;
+    assert.equal(pyAgent.installed, true);
+    assert.deepEqual(pyAgent.detectedPaths, ['~/.py-agent']);
 
     const claude = snap.harnesses.find(h => h.id === 'claude-code')!;
     assert.equal(claude.installed, false);
@@ -129,12 +143,42 @@ test('ModelCatalog discovers harnesses, persists under <dataDir>/catalog/, and s
       assert.equal(body.ok, true);
       assert.equal(body.result.version, 1);
       assert.equal(Array.isArray(body.result.harnesses), true);
-      assert.equal(body.result.harnesses.length, 5);
+      assert.equal(body.result.harnesses.length, PRESET_TOOL_PROFILES.length);
     } finally {
       await app.close();
     }
   } finally {
     store.close();
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('HarnessVerifications trustInstalled makes all locally discovered harnesses selectable across every seat role', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agiledev-trust-installed-'));
+  try {
+    const verifications = new HarnessVerifications(
+      dir,
+      () => [
+        { id: 'agy', command: process.execPath, args: [] },
+        { id: 'codex', command: process.execPath, args: [] },
+        { id: 'dsh', command: process.execPath, args: [] },
+      ],
+      async entry => ({ id: entry.id, available: true, version: '1.0.0', executionVerified: false }),
+      Date.now,
+      { trustInstalled: true },
+    );
+    verifications.start();
+    try {
+      for (const role of ['pm', 'lead', 'worker', 'qa'] as const) {
+        assert.equal(verifications.status('agy', role).status, 'PASS');
+        assert.equal(verifications.status('codex', role).status, 'PASS');
+        assert.equal(verifications.status('dsh', role).status, 'PASS');
+        assert.equal(verifications.status('claude-code', role).status, 'NOT_VERIFIED');
+      }
+    } finally {
+      verifications.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

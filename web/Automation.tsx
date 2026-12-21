@@ -47,7 +47,8 @@ function SeatFields({ role, data, catalog, onClear }: {
   const seatProblems = data.seatProblems[role].filter(code => code !== 'ACTOR_MISSING' && code !== 'SEAT_ACTOR_INVALID');
   const unavailable = invalidHarness || (seat && harness === seat.harness && seatProblems.length > 0);
   const suggestedModels = catalog?.harnesses.find(entry => entry.id === harness)?.models ?? [];
-  const datalistId = `catalog-models-${role}`;
+  const ideOnlyTools = (catalog?.harnesses ?? []).filter(entry => entry.installed && entry.automationSupported === false);
+  const hasSavedCustomModel = Boolean(model && !suggestedModels.some(item => item.id === model));
   const meta = FLAT_SEAT_META[role];
 
   function clear() {
@@ -55,6 +56,18 @@ function SeatFields({ role, data, catalog, onClear }: {
     setHarness('');
     setModel('');
     setEffort('');
+  }
+
+  function selectHarness(nextHarness: string) {
+    if (!nextHarness) {
+      clear();
+      return;
+    }
+    setHarness(nextHarness);
+    const nextModels = catalog?.harnesses.find(entry => entry.id === nextHarness)?.models ?? [];
+    if (model && !nextModels.some(item => item.id === model)) {
+      setModel('');
+    }
   }
 
   return (
@@ -69,41 +82,53 @@ function SeatFields({ role, data, catalog, onClear }: {
           <select
             name={role + '-harness'}
             value={invalidHarness ? '' : harness}
-            onChange={e => e.target.value ? setHarness(e.target.value) : clear()}
+            onChange={e => selectHarness(e.target.value)}
           >
             <option value="">{t('Unassigned')}</option>
             {verified.map(pair => (
-              <option key={pair.harness} value={pair.harness}>{harnessName(pair.harness)}</option>
+              <option key={pair.harness} value={pair.harness}>
+                {harnessName(pair.harness)}
+                {pair.reason === 'INSTALLED_LOCAL' ? '' : ''}
+              </option>
+            ))}
+            {ideOnlyTools.length > 0 && (
+              <optgroup label={t('IDE chat only (use workspace_connect)')}>
+                {ideOnlyTools.map(entry => (
+                  <option key={entry.id} value="" disabled>
+                    {entry.name} ({t('IDE chat only')})
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+        </Field>
+        <Field label={t('Model (optional)')}>
+          <select
+            name={role + '-model'}
+            disabled={!occupied}
+            value={model}
+            onChange={e => setModel(e.target.value)}
+          >
+            <option value="">{t('Auto (default model)')}</option>
+            {hasSavedCustomModel && <option value={model}>{model}</option>}
+            {suggestedModels.map(item => (
+              <option key={item.id} value={item.id}>
+                {item.label && item.label !== item.id ? `${item.label} (${item.id})` : item.id}
+              </option>
             ))}
           </select>
         </Field>
-        <Field label={t('Model')}>
-          <input
-            name={role + '-model'}
-            list={datalistId}
-            disabled={!occupied}
-            placeholder={t('Default')}
-            value={model}
-            onChange={e => setModel(e.target.value)}
-            maxLength={80}
-            pattern="[A-Za-z0-9][A-Za-z0-9._:\/\-]{0,79}"
-            title={t('Start with a letter or digit. Use letters, digits or . _ : / -')}
-          />
-          {suggestedModels.length ? (
-            <datalist id={datalistId}>
-              {suggestedModels.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-            </datalist>
-          ) : null}
-        </Field>
-        <Field label={t('Effort')}>
+        <Field label={t('Effort (optional)')}>
           <select name={role + '-effort'} disabled={!occupied} value={effort} onChange={e => setEffort(e.target.value)}>
-            <option value="">{t('Default')}</option>
-            {efforts.map(value => <option key={value}>{value}</option>)}
+            <option value="">{t('Auto')}</option>
+            {efforts.filter(value => value !== 'off' || harness === 'dsh').map(value => (
+              <option key={value} value={value}>{value}</option>
+            ))}
           </select>
         </Field>
       </div>
       <div className="ws-grp-h">
-        {!verified.length && <span className="muted">{t('No verified AI tool for this role yet.')}</span>}
+        {!verified.length && <span className="muted">{t('No installed execution tool detected for this role.')}</span>}
         {unavailable && <span>{harnessName(harness)} · {t('Saved seat unavailable. Replace it or clear it.')} {seatProblems.join(' · ')}</span>}
         {occupied && <button type="button" className="btn sm" onClick={clear}>{t('Clear seat')}</button>}
       </div>
@@ -112,8 +137,15 @@ function SeatFields({ role, data, catalog, onClear }: {
         <p>{t('Verification starts a real run and may cost money. Reload after recording the result.')}</p>
         {pairs.map(pair => (
           <div className="pair-status" key={pair.harness}>
-            <b>{harnessName(pair.harness)}</b> · {t(pair.status === 'PASS' ? 'Verified' : pair.status === 'FAIL' ? 'Failed' :
-              pair.reason?.startsWith('STALE') ? 'Verification expired' : 'Not verified')} {pair.reason}
+            <b>{harnessName(pair.harness)}</b> · {t(
+              pair.status === 'PASS'
+                ? (pair.reason === 'INSTALLED_LOCAL' ? 'Ready (installed locally)' : 'Verified')
+                : pair.status === 'FAIL'
+                  ? 'Failed'
+                  : pair.reason?.startsWith('STALE')
+                    ? 'Verification expired'
+                    : 'Not verified'
+            )} {pair.reason && pair.reason !== 'INSTALLED_LOCAL' ? pair.reason : ''}
             <div>{t('Recorded version')} {pair.version ?? '—'} · {t('Current version')} {pair.currentVersion ?? '—'}</div>
             {pair.status !== 'PASS' && <code>agiledev verify-harness {pair.harness} {role} --record</code>}
           </div>
@@ -267,6 +299,8 @@ export default function Automation({ data, online, onSaved }: { data: WorkspaceD
   const locked = busy || !online;
   const pauses = settings?.enabled ? snapshot?.pauses ?? [] : [];
   const missing = roles.filter(role => pauses.some(pause => pause.reason === 'SEAT_UNAVAILABLE' && pause.detail.role === role));
+  const installedTools = (catalog?.harnesses ?? []).filter(entry => entry.installed);
+  const notInstalledTools = (catalog?.harnesses ?? []).filter(entry => !entry.installed);
 
   return (
     <section className="automation" aria-busy={busy}>
@@ -320,7 +354,7 @@ export default function Automation({ data, online, onSaved }: { data: WorkspaceD
         <details className="catalog-box" open>
           <summary>
             <b>{t('Detected local AI tools & models')}</b>
-            {' '}({catalog.harnesses.filter(item => item.installed).length}/{catalog.harnesses.length})
+            {' '}({installedTools.length}/{catalog.harnesses.length})
           </summary>
           <p className="dim auto-connect-tip">
             {t('Once your local AI tools are connected, opening a new chat in any IDE for a workspace open in AgileDev automatically lets it register as the lead agent and coordinate planning with you.')}
@@ -332,28 +366,40 @@ export default function Automation({ data, online, onSaved }: { data: WorkspaceD
             </button>
           </div>
           <div className="catalog-grid">
-            {catalog.harnesses.map(entry => (
+            {installedTools.map(entry => (
               <div className="catalog-item" key={entry.id}>
                 <div className="catalog-head">
                   <b>{entry.name}</b>
-                  <span className={`chip ${entry.installed ? (entry.authStatus === 'LOGIN_REQUIRED' ? 'warn' : 'ok') : ''}`}>
-                    {t(!entry.installed ? 'Not installed' : entry.authStatus === 'READY' ? 'Ready' : entry.authStatus === 'LOGIN_REQUIRED' ? 'Login required' : 'Installed')}
+                  <span className={`chip ${entry.automationSupported ? (entry.authStatus === 'LOGIN_REQUIRED' ? 'warn' : 'ok') : ''}`}>
+                    {t(
+                      entry.authStatus === 'LOGIN_REQUIRED'
+                        ? 'Login required'
+                        : entry.automationSupported
+                          ? 'Auto-run ready'
+                          : 'IDE chat only'
+                    )}
                   </span>
                 </div>
                 <small className="muted">
-                  {entry.version ?? '—'} · {entry.models.length} {t('models')}
+                  {entry.detectedPaths && entry.detectedPaths.length > 0 ? entry.detectedPaths[0] : (entry.version ?? '—')}
+                  {entry.models.length > 0 ? ` · ${entry.models.length} ${t('models')}` : ''}
                 </small>
                 {entry.models.length > 0 && (
                   <div className="catalog-models">
-                    {entry.models.slice(0, 8).map(item => (
+                    {entry.models.slice(0, 6).map(item => (
                       <code key={item.id} className="catalog-pill" title={`${item.label} (${item.tier})`}>{item.id}</code>
                     ))}
-                    {entry.models.length > 8 && <small className="muted">+{entry.models.length - 8}</small>}
+                    {entry.models.length > 6 && <small className="muted">+{entry.models.length - 6}</small>}
                   </div>
                 )}
               </div>
             ))}
           </div>
+          {notInstalledTools.length > 0 && (
+            <p className="muted catalog-missing">
+              {t('Not detected in user folder')}: {notInstalledTools.map(item => item.name).join(' · ')}
+            </p>
+          )}
         </details>
       )}
 
@@ -394,7 +440,7 @@ export default function Automation({ data, online, onSaved }: { data: WorkspaceD
               <input type="hidden" name="enabled" value={settings.enabled ? 'on' : ''} disabled={!settings.enabled} />
               <div className="auto-seats-head">
                 <h3>{t('Role assignments')}</h3>
-                <small className="dim">{t('Pick the AI tool, model, and effort for each role. Agent identities are managed automatically.')}</small>
+                <small className="dim">{t('Just pick an AI tool for each role. Model and effort default to Auto and are optional.')}</small>
               </div>
               {roles.map(role => (
                 <SeatFields key={role} role={role} onClear={markDirty} data={snapshot} catalog={catalog} />

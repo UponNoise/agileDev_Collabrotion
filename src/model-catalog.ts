@@ -8,7 +8,19 @@ import { discoverHarnesses, harnessEnvironment, probeHarness, type HarnessEntry 
 
 const exec = promisify(execFile);
 
-export type CatalogHarnessId = Harness | 'cursor';
+export type CatalogHarnessId =
+  | Harness
+  | 'cursor'
+  | 'copilot'
+  | 'cline'
+  | 'trae'
+  | 'codebuddy'
+  | 'workbuddy'
+  | 'windsurf'
+  | 'aider'
+  | 'opencode'
+  | 'py-agent';
+
 export type ModelTier = 'frontier' | 'workhorse' | 'fast';
 export type AuthStatus = 'READY' | 'LOGIN_REQUIRED' | 'UNKNOWN';
 export type EffortLevel = typeof seatEfforts[number];
@@ -28,7 +40,9 @@ export interface HarnessCatalogEntry {
   installed: boolean;
   version: string | null;
   authStatus: AuthStatus;
-  discoverySource: 'cli' | 'cache' | 'known-defaults' | 'unavailable';
+  discoverySource: 'home-dir' | 'cli' | 'cache' | 'known-defaults' | 'unavailable';
+  automationSupported: boolean;
+  detectedPaths: string[];
   models: CatalogModel[];
   updatedAt: string;
 }
@@ -45,15 +59,132 @@ export interface ModelCatalogProvider {
   refresh(): Promise<ModelCatalogSnapshot>;
 }
 
-const HARNESS_NAMES: Record<CatalogHarnessId, string> = {
-  agy: 'Antigravity',
-  codex: 'Codex',
-  'claude-code': 'Claude Code',
-  cursor: 'Cursor',
-  dsh: 'DeepSeek Harness',
-};
+interface PresetToolProfile {
+  id: CatalogHarnessId;
+  name: string;
+  automationSupported: boolean;
+  /** Relative subdirectories inside the user's home directory (C:\Users\<user> or ~). */
+  homeDirs: readonly string[];
+  defaultModels: readonly [string, string][];
+}
 
-const CATALOG_ORDER: readonly CatalogHarnessId[] = ['agy', 'codex', 'claude-code', 'cursor', 'dsh'];
+export const PRESET_TOOL_PROFILES: readonly PresetToolProfile[] = [
+  {
+    id: 'agy',
+    name: 'Antigravity',
+    automationSupported: true,
+    homeDirs: ['.antigravity', '.antigravity-agent', '.antigravity-ide', join('.gemini', 'antigravity')],
+    defaultModels: [
+      ['gemini-4-neon-high', 'Gemini Neon (High)'],
+      ['gemini-4-carbon-high', 'Gemini Carbon (High)'],
+      ['gemini-4-hydrogen-high', 'Gemini Hydrogen (High)'],
+      ['gemini-helium-high', 'Gemini Helium (High)'],
+    ],
+  },
+  {
+    id: 'codex',
+    name: 'Codex',
+    automationSupported: true,
+    homeDirs: ['.codex'],
+    defaultModels: [
+      ['gpt-6.3-astra', 'GPT 6.3 Astra'],
+    ],
+  },
+  {
+    id: 'dsh',
+    name: 'DeepSeek Harness',
+    automationSupported: true,
+    homeDirs: ['.dsh', '.deepseek'],
+    defaultModels: [
+      ['deepseek-flash', 'DeepSeek 4.1 Flash'],
+      ['gemini-4-hydrogen', 'Gemini 4 Hydrogen'],
+    ],
+  },
+  {
+    id: 'claude-code',
+    name: 'Claude Code',
+    automationSupported: true,
+    homeDirs: ['.claude'],
+    defaultModels: [
+      ['claude-opus-5-5', 'Claude Opus 5.5'],
+      ['claude-sonnet-5-5', 'Claude Sonnet 5.5'],
+    ],
+  },
+  {
+    id: 'cursor',
+    name: 'Cursor',
+    automationSupported: false,
+    homeDirs: ['.cursor'],
+    defaultModels: [
+      ['auto', 'Cursor Auto'],
+      ['claude-sonnet-5-5', 'Claude Sonnet 5.5'],
+      ['gpt-6.3-astra', 'GPT 6.3 Astra'],
+    ],
+  },
+  {
+    id: 'copilot',
+    name: 'GitHub Copilot',
+    automationSupported: false,
+    homeDirs: ['.copilot', join('.config', 'github-copilot')],
+    defaultModels: [],
+  },
+  {
+    id: 'cline',
+    name: 'Cline',
+    automationSupported: false,
+    homeDirs: ['.cline'],
+    defaultModels: [],
+  },
+  {
+    id: 'trae',
+    name: 'Trae',
+    automationSupported: false,
+    homeDirs: ['.trae', '.trae-cn'],
+    defaultModels: [],
+  },
+  {
+    id: 'codebuddy',
+    name: 'CodeBuddy',
+    automationSupported: false,
+    homeDirs: ['.codebuddy'],
+    defaultModels: [],
+  },
+  {
+    id: 'workbuddy',
+    name: 'WorkBuddy',
+    automationSupported: false,
+    homeDirs: ['.workbuddy'],
+    defaultModels: [],
+  },
+  {
+    id: 'windsurf',
+    name: 'Windsurf',
+    automationSupported: false,
+    homeDirs: ['.windsurf', join('.codeium', 'windsurf')],
+    defaultModels: [],
+  },
+  {
+    id: 'aider',
+    name: 'Aider',
+    automationSupported: false,
+    homeDirs: ['.aider'],
+    defaultModels: [],
+  },
+  {
+    id: 'opencode',
+    name: 'OpenCode',
+    automationSupported: false,
+    homeDirs: ['.opencode', join('.config', 'opencode')],
+    defaultModels: [],
+  },
+  {
+    id: 'py-agent',
+    name: 'Py-Agent / Pi',
+    automationSupported: false,
+    homeDirs: ['.py-agent', '.pi', '.pydantic-ai'],
+    defaultModels: [],
+  },
+];
 
 export function classifyModel(id: string, label?: string): CatalogModel {
   const lower = id.toLowerCase();
@@ -265,6 +396,16 @@ export function readPersistedCatalog(dataDir: string): ModelCatalogSnapshot | nu
   return null;
 }
 
+function readPersistedHarness(dataDir: string, id: CatalogHarnessId): HarnessCatalogEntry | null {
+  const file = join(catalogDirectory(dataDir), `${id}.json`);
+  if (!existsSync(file)) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(file, 'utf8')) as HarnessCatalogEntry;
+    if (parsed && parsed.id === id && Array.isArray(parsed.models)) return parsed;
+  } catch {}
+  return null;
+}
+
 export function persistCatalog(dataDir: string, snapshot: ModelCatalogSnapshot) {
   const dir = catalogDirectory(dataDir);
   mkdirSync(dir, { recursive: true });
@@ -274,34 +415,45 @@ export function persistCatalog(dataDir: string, snapshot: ModelCatalogSnapshot) 
   }
 }
 
+function detectHomeDirs(baseHome: string, relDirs: readonly string[]): string[] {
+  const found: string[] = [];
+  for (const rel of relDirs) {
+    const full = join(baseHome, rel);
+    if (existsSync(full)) found.push(`~/${rel.replace(/\\/g, '/')}`);
+  }
+  return found;
+}
+
 export class ModelCatalog implements ModelCatalogProvider {
   private current: ModelCatalogSnapshot;
   private inflight: Promise<ModelCatalogSnapshot> | null = null;
   private readonly discover: () => HarnessEntry[];
-  private readonly probe: typeof probeHarness;
+  private readonly probe?: typeof probeHarness;
   private readonly discoverCursor: () => { command: string; args: string[] } | undefined;
-  private readonly runCommand: NonNullable<CatalogDeps['runCommand']>;
+  private readonly runCommand?: NonNullable<CatalogDeps['runCommand']>;
   private readonly homeDir: () => string;
   private readonly now: () => number;
 
   constructor(private readonly dataDir: string, deps: CatalogDeps = {}) {
     this.discover = deps.discover ?? discoverHarnesses;
-    this.probe = deps.probe ?? probeHarness;
+    this.probe = deps.probe;
     this.discoverCursor = deps.discoverCursor ?? discoverCursorCli;
-    this.runCommand = deps.runCommand ?? defaultRunCommand;
+    this.runCommand = deps.runCommand;
     this.homeDir = deps.homeDir ?? homedir;
     this.now = deps.now ?? (() => Date.now());
     this.current = readPersistedCatalog(dataDir) ?? {
       version: 1,
       catalogDir: catalogDirectory(dataDir),
       updatedAt: new Date(this.now()).toISOString(),
-      harnesses: CATALOG_ORDER.map(id => ({
-        id,
-        name: HARNESS_NAMES[id],
+      harnesses: PRESET_TOOL_PROFILES.map(profile => ({
+        id: profile.id,
+        name: profile.name,
         installed: false,
         version: null,
         authStatus: 'UNKNOWN',
         discoverySource: 'unavailable',
+        automationSupported: profile.automationSupported,
+        detectedPaths: [],
         models: [],
         updatedAt: new Date(this.now()).toISOString(),
       })),
@@ -327,120 +479,139 @@ export class ModelCatalog implements ModelCatalogProvider {
   }
 
   private async scan(): Promise<ModelCatalogSnapshot> {
+    const baseHome = this.homeDir();
     const discovered = new Map(this.discover().map(entry => [entry.id as CatalogHarnessId, entry]));
     const ts = new Date(this.now()).toISOString();
+    const runCmd = this.runCommand ?? defaultRunCommand;
 
-    const entries = await Promise.all(CATALOG_ORDER.map(async (id): Promise<HarnessCatalogEntry> => {
+    const entries = await Promise.all(PRESET_TOOL_PROFILES.map(async (profile): Promise<HarnessCatalogEntry> => {
+      const id = profile.id;
+      const detectedPaths = detectHomeDirs(baseHome, profile.homeDirs);
+      const cliEntry = discovered.get(id);
+      const previous = this.current.harnesses.find(item => item.id === id) ?? readPersistedHarness(this.dataDir, id);
+
       if (id === 'cursor') {
-        const cursor = this.discoverCursor();
-        if (!cursor) {
-          return { id, name: HARNESS_NAMES[id], installed: false, version: null, authStatus: 'UNKNOWN', discoverySource: 'unavailable', models: [], updatedAt: ts };
+        const cursorCli = detectedPaths.length > 0 ? undefined : this.discoverCursor();
+        const installed = detectedPaths.length > 0 || Boolean(cursorCli);
+        if (!installed) {
+          return {
+            id, name: profile.name, installed: false, version: null, authStatus: 'UNKNOWN',
+            discoverySource: 'unavailable', automationSupported: false, detectedPaths: [], models: [], updatedAt: ts,
+          };
         }
-        let version: string | null = null;
-        const isGuiExe = process.platform === 'win32' && /cursor\.exe$/i.test(cursor.command);
-        if (!isGuiExe) {
+        let version: string | null = previous?.version ?? null;
+        if (this.runCommand && cursorCli) {
           try {
-            const v = await this.runCommand(cursor.command, [...cursor.args, '--version'], harnessEnvironment(), 3000);
+            const v = await this.runCommand(cursorCli.command, [...cursorCli.args, '--version'], harnessEnvironment(), 3000);
             version = v.stdout.trim().split(/\r?\n/)[0]?.trim() || null;
           } catch {}
         }
         return {
           id,
-          name: HARNESS_NAMES[id],
+          name: profile.name,
           installed: true,
           version,
-          authStatus: version ? 'READY' : 'UNKNOWN',
-          discoverySource: 'known-defaults',
-          models: [
-            classifyModel('auto', 'Cursor Auto'),
-            classifyModel('claude-sonnet-5-5', 'Claude Sonnet 5.5'),
-            classifyModel('gpt-6.3-astra', 'GPT 6.3 Astra'),
-          ],
+          authStatus: 'READY',
+          discoverySource: detectedPaths.length > 0 ? 'home-dir' : 'known-defaults',
+          automationSupported: false,
+          detectedPaths,
+          models: profile.defaultModels.map(([mId, mLabel]) => classifyModel(mId, mLabel)),
           updatedAt: ts,
         };
       }
 
-      const entry = discovered.get(id);
-      if (!entry) {
-        return { id, name: HARNESS_NAMES[id], installed: false, version: null, authStatus: 'UNKNOWN', discoverySource: 'unavailable', models: [], updatedAt: ts };
+      const installed = Boolean(cliEntry || detectedPaths.length > 0);
+      if (!installed) {
+        return {
+          id, name: profile.name, installed: false, version: null, authStatus: 'UNKNOWN',
+          discoverySource: 'unavailable', automationSupported: profile.automationSupported, detectedPaths: [], models: [], updatedAt: ts,
+        };
       }
 
-      const probed = await this.probe(entry).catch(() => ({ id, available: false as const, version: undefined }));
-      const version = probed.available && probed.version ? probed.version : null;
-
-      if (id === 'agy') {
-        try {
-          const out = await this.runCommand(entry.command, [...entry.args, 'models'], harnessEnvironment(entry.env), 8000);
-          const parsed = parseAgyModelsOutput(`${out.stdout}\n${out.stderr}`);
-          return {
-            id,
-            name: HARNESS_NAMES[id],
-            installed: true,
-            version,
-            authStatus: parsed.authStatus,
-            discoverySource: parsed.models.length > 0 ? 'cli' : 'unavailable',
-            models: parsed.models,
-            updatedAt: ts,
-          };
-        } catch (error) {
-          const msg = error instanceof Error ? `${error.message} ${(error as { stdout?: string; stderr?: string }).stdout ?? ''} ${(error as { stderr?: string }).stderr ?? ''}` : String(error);
-          const needsLogin = /authentication required|please visit the url to log in/i.test(msg);
-          return {
-            id,
-            name: HARNESS_NAMES[id],
-            installed: true,
-            version,
-            authStatus: needsLogin ? 'LOGIN_REQUIRED' : 'UNKNOWN',
-            discoverySource: 'unavailable',
-            models: [],
-            updatedAt: ts,
-          };
-        }
+      // Fast path: never spawn blocking version probes on every rescan unless an explicit probe dep was injected.
+      let version: string | null = previous?.version ?? null;
+      if (this.probe && cliEntry) {
+        const probed = await this.probe(cliEntry).catch(() => ({ id, available: false as const, version: undefined }));
+        if (probed.available && probed.version) version = probed.version;
       }
 
       if (id === 'codex') {
-        const cachePath = join(this.homeDir(), '.codex', 'models_cache.json');
+        const cachePath = join(baseHome, '.codex', 'models_cache.json');
         const models = existsSync(cachePath) ? parseCodexModelsCache(readFileSync(cachePath, 'utf8')) : [];
         return {
           id,
-          name: HARNESS_NAMES[id],
+          name: profile.name,
           installed: true,
           version,
-          authStatus: models.length > 0 ? 'READY' : 'UNKNOWN',
-          discoverySource: models.length > 0 ? 'cache' : 'known-defaults',
-          models: models.length > 0 ? models : [classifyModel('gpt-6.3-astra', 'GPT 6.3 Astra')],
+          authStatus: models.length > 0 || detectedPaths.length > 0 ? 'READY' : 'UNKNOWN',
+          discoverySource: models.length > 0 ? 'cache' : 'home-dir',
+          automationSupported: true,
+          detectedPaths,
+          models: models.length > 0 ? models : profile.defaultModels.map(([mId, mLabel]) => classifyModel(mId, mLabel)),
           updatedAt: ts,
         };
       }
 
-      if (id === 'dsh') {
+      if (id === 'agy') {
+        // Reuse locally cached model list instantaneously; only invoke CLI if no cached models exist or an explicit runCommand dep is injected.
+        if (!this.runCommand && previous && previous.models.length > 0) {
+          return {
+            id,
+            name: profile.name,
+            installed: true,
+            version,
+            authStatus: previous.authStatus === 'LOGIN_REQUIRED' ? 'LOGIN_REQUIRED' : 'READY',
+            discoverySource: 'cache',
+            automationSupported: true,
+            detectedPaths,
+            models: previous.models,
+            updatedAt: ts,
+          };
+        }
+        if (cliEntry) {
+          try {
+            const out = await runCmd(cliEntry.command, [...cliEntry.args, 'models'], harnessEnvironment(cliEntry.env), 4000);
+            const parsed = parseAgyModelsOutput(`${out.stdout}\n${out.stderr}`);
+            if (parsed.models.length > 0 || parsed.authStatus === 'LOGIN_REQUIRED') {
+              return {
+                id,
+                name: profile.name,
+                installed: true,
+                version,
+                authStatus: parsed.authStatus,
+                discoverySource: parsed.models.length > 0 ? 'cli' : 'unavailable',
+                automationSupported: true,
+                detectedPaths,
+                models: parsed.models,
+                updatedAt: ts,
+              };
+            }
+          } catch {}
+        }
         return {
           id,
-          name: HARNESS_NAMES[id],
+          name: profile.name,
           installed: true,
           version,
-          authStatus: version ? 'READY' : 'UNKNOWN',
-          discoverySource: 'known-defaults',
-          models: [
-            classifyModel('deepseek-flash', 'DeepSeek 4.1 Flash'),
-            classifyModel('gemini-4-hydrogen', 'Gemini 4 Hydrogen'),
-          ],
+          authStatus: detectedPaths.length > 0 ? 'READY' : 'UNKNOWN',
+          discoverySource: detectedPaths.length > 0 ? 'home-dir' : 'known-defaults',
+          automationSupported: true,
+          detectedPaths,
+          models: profile.defaultModels.map(([mId, mLabel]) => classifyModel(mId, mLabel)),
           updatedAt: ts,
         };
       }
 
-      // claude-code
       return {
         id,
-        name: HARNESS_NAMES[id],
+        name: profile.name,
         installed: true,
         version,
-        authStatus: 'UNKNOWN',
-        discoverySource: 'known-defaults',
-        models: [
-          classifyModel('claude-opus-5-5', 'Claude Opus 5.5'),
-          classifyModel('claude-sonnet-5-5', 'Claude Sonnet 5.5'),
-        ],
+        authStatus: detectedPaths.length > 0 || Boolean(cliEntry) ? 'READY' : 'UNKNOWN',
+        discoverySource: detectedPaths.length > 0 ? 'home-dir' : 'known-defaults',
+        automationSupported: profile.automationSupported,
+        detectedPaths,
+        models: profile.defaultModels.map(([mId, mLabel]) => classifyModel(mId, mLabel)),
         updatedAt: ts,
       };
     }));

@@ -288,6 +288,7 @@ export class NativeAdapter implements ExecutionAdapter {
   private dispatchStale = new Set<Harness>();
   private readonly runDirectoryCheck: (directory: string) => Promise<RunDirectoryCheck>;
   private readonly dispatchVerification: ReadonlyMap<Harness, DispatchVerification>;
+  private readonly trustInstalledDispatch: boolean;
   private readonly agyExtraMcpServers?: Record<string, { command: string; args: string[] }>;
   constructor(
     private entries: () => HarnessEntry[] = discoverHarnesses,
@@ -295,11 +296,13 @@ export class NativeAdapter implements ExecutionAdapter {
     options: {
       runDirectoryCheck?: (directory: string) => Promise<RunDirectoryCheck>;
       dispatchVerification?: ReadonlyMap<Harness, DispatchVerification>;
+      trustInstalledDispatch?: boolean;
       agyExtraMcpServers?: Record<string, { command: string; args: string[] }>;
     } = {},
   ) {
     this.runDirectoryCheck = options.runDirectoryCheck ?? checkDshRunDirectory;
     this.dispatchVerification = options.dispatchVerification ?? new Map();
+    this.trustInstalledDispatch = options.trustInstalledDispatch === true;
     this.agyExtraMcpServers = options.agyExtraMcpServers;
   }
   private verifiedFresh(harness: Harness) {
@@ -313,6 +316,9 @@ export class NativeAdapter implements ExecutionAdapter {
   }
   supportsDispatch(harness: Harness) {
     if (harness !== 'agy') return true;
+    if (this.trustInstalledDispatch) {
+      return Boolean(this.entries().find(candidate => candidate.id === harness));
+    }
     if (this.dispatchStale.has(harness)) return false;
     const verified = this.dispatchVerification.get(harness);
     if (!verified || !dispatchOpen(verified)) return false;
@@ -327,7 +333,7 @@ export class NativeAdapter implements ExecutionAdapter {
     if (c.seat?.effort === 'off' && c.harness !== 'dsh') {
       throw new DomainError('INVALID_MODEL_SETTING', 'This harness has no off reasoning effort');
     }
-    if (c.harness === 'agy' && c.kind !== 'lead' && c.kind !== 'pm') {
+    if (c.harness === 'agy' && c.kind !== 'lead' && c.kind !== 'pm' && !this.trustInstalledDispatch) {
       const verified = this.dispatchStale.has('agy') ? undefined : this.dispatchVerification.get('agy');
       if (!verified || !dispatchOpen(verified)) {
         throw new DomainError('HARNESS_NOT_VERIFIED', 'Antigravity has not been verified on this computer; the owner runs verify-agy first');
