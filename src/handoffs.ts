@@ -8,7 +8,8 @@ export type HandoffStage =
   | 'DELIVERY'
   | 'PRE_QA_REVIEW'
   | 'QA_REPORT'
-  | 'FINAL_REVIEW';
+  | 'FINAL_REVIEW'
+  | 'ALERT';
 
 export interface IssueHandoff {
   id: string;

@@ -107,7 +107,7 @@ interface RunFields {
   messageIds?: string[];
   lastHeartbeatAt?: string; summary?: string; errorCode?: string; stopReason?: string;
 }
-export const automationPauseReasons = ['REWORK_LIMIT', 'NO_PROGRESS', 'RUN_FAILED', 'HARNESS_UNAVAILABLE', 'STEP_REFUSED', 'DAILY_LIMIT', 'SEAT_UNAVAILABLE'] as const;
+export const automationPauseReasons = ['REWORK_LIMIT', 'NO_PROGRESS', 'RUN_FAILED', 'USAGE_LIMIT_REACHED', 'HARNESS_UNAVAILABLE', 'STEP_REFUSED', 'DAILY_LIMIT', 'SEAT_UNAVAILABLE'] as const;
 export interface AutomationPause {
   id: string; workspaceId: string; issueId: string | null; issueVersion: number | null;
   reason: typeof automationPauseReasons[number]; detail: Record<string, unknown>;

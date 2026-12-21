@@ -81,7 +81,17 @@ export function classifyModel(id: string, label?: string): CatalogModel {
       tags: ['implementation', 'coding'],
     };
   }
-  if (lower.includes('neon') || lower.includes('opus') || lower.includes('orchestrator') || lower.includes('6.3-astra')) {
+  if (lower.includes('6.3-astra')) {
+    return {
+      id,
+      label: displayLabel,
+      effort,
+      tier: 'frontier',
+      recommendedRoles: ['lead', 'pm', 'worker', 'qa'],
+      tags: ['architecture', 'implementation', 'coding', 'recommended'],
+    };
+  }
+  if (lower.includes('neon') || lower.includes('opus') || lower.includes('orchestrator')) {
     return {
       id,
       label: displayLabel,
@@ -395,7 +405,7 @@ export class ModelCatalog implements ModelCatalogProvider {
           version,
           authStatus: models.length > 0 ? 'READY' : 'UNKNOWN',
           discoverySource: models.length > 0 ? 'cache' : 'known-defaults',
-          models: models.length > 0 ? models : [classifyModel('gpt-6.2-sol', 'GPT 6.2 Sol')],
+          models: models.length > 0 ? models : [classifyModel('gpt-6.3-astra', 'GPT 6.3 Astra')],
           updatedAt: ts,
         };
       }

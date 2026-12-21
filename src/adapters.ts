@@ -42,18 +42,26 @@ function ownerSetting(name: string) {
   return value;
 }
 
-function cachedCodexSol(entry: HarnessEntry) {
+export function isUsageLimitMessage(text: string): boolean {
+  return /hit your usage limit|usage limit reached|quota exceeded|rate limit exceeded|insufficient_quota|credit balance is too low|out of credits|billing hard limit|too many requests.*try again/i.test(text);
+}
+
+function cachedCodexDefault(entry: HarnessEntry) {
   const home = entry.env?.CODEX_HOME ?? process.env.CODEX_HOME ?? join(homedir(), '.codex');
   try {
     const cache = JSON.parse(readFileSync(join(home, 'models_cache.json'), 'utf8'));
     if (!Array.isArray(cache?.models)) return undefined;
     const models: ({ slug?: unknown; visibility?: unknown } | null)[] = cache.models;
-    return models.flatMap(record => {
+    const visible = models.flatMap(record => {
       const slug = record?.slug;
       const visibility = record?.visibility;
-      return typeof slug === 'string' && slug.endsWith('-sol') && settingPattern.test(slug) &&
+      return typeof slug === 'string' && settingPattern.test(slug) &&
         (visibility === undefined || visibility === 'list') ? [slug] : [];
-    }).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0];
+    });
+    const pick = (suffix: string) => visible
+      .filter(slug => slug.endsWith(suffix))
+      .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0];
+    return pick('-astra') ?? pick('-sol');
   } catch { return undefined; }
 }
 
@@ -114,9 +122,11 @@ function processSession(entry: HarnessEntry, args: string[], context: AdapterCon
   const secrets = [context.token, env.DEEPSEEK_API_KEY].filter((value): value is string => !!value);
   const redact = (text: string) => secrets.reduce((out, value) => out.replaceAll(value, '[redacted]').replaceAll(encodeURIComponent(value), '[redacted]'), text);
   const transcript = context.directory ? new TranscriptWriter(join(context.directory, 'transcript.jsonl'), redact) : null;
+  let usageLimitSummary: string | undefined;
   child.stderr.on('data', data => {
     const chunk = redact(String(data)).slice(0, 4000);
     context.onOutput(chunk);
+    if (isUsageLimitMessage(chunk)) usageLimitSummary = chunk.trim();
     if (chunk.trim()) transcript?.append({ kind: 'error', title: 'stderr', text: chunk.trim() });
   });
   let interrupted = false; let treeStopped = false; let terminal: 'succeeded' | 'failed' | undefined;
@@ -138,7 +148,11 @@ function processSession(entry: HarnessEntry, args: string[], context: AdapterCon
     }
     if (decoded.model && decoded.sessionId && decoded.model !== context.token && context.seat?.model == null) context.onModelSettings?.({ model: { value: decoded.model, source: 'harness' } });
     if (decoded.terminal) terminal = decoded.terminal;
-    if (decoded.text) { summary = redact(decoded.text).slice(-16000); context.onOutput(summary); }
+    if (decoded.text) {
+      summary = redact(decoded.text).slice(-16000);
+      if (isUsageLimitMessage(summary)) usageLimitSummary = summary.trim();
+      context.onOutput(summary);
+    }
     if (transcript) transcript.write(extractTranscriptEvents(entry.id, event, redact));
     listener?.(event);
   });
@@ -150,7 +164,11 @@ function processSession(entry: HarnessEntry, args: string[], context: AdapterCon
     lines.close();
     if (termination) treeStopped = await termination;
     if (interrupted) settle({ outcome: treeStopped ? failureOnStop ? 'failed' : 'cancelled' : 'uncertain', errorCode: treeStopped ? failureOnStop ?? 'INTERRUPTED' : 'STOP_UNCONFIRMED', summary });
-    else settle({ outcome: code === 0 && terminal === 'succeeded' && sessionId && !malformed ? 'succeeded' : 'failed', errorCode: code === 0 && terminal === 'succeeded' && sessionId && !malformed ? undefined : 'PROVIDER_FAILED', summary });
+    else {
+      const succeeded = code === 0 && terminal === 'succeeded' && sessionId && !malformed;
+      const failedCode = usageLimitSummary ? 'USAGE_LIMIT_REACHED' : 'PROVIDER_FAILED';
+      settle({ outcome: succeeded ? 'succeeded' : 'failed', errorCode: succeeded ? undefined : failedCode, summary: usageLimitSummary || summary });
+    }
   });
   const interrupt = async (failureCode?: string) => {
     if (settled) return true;
@@ -447,9 +465,9 @@ export class NativeAdapter implements ExecutionAdapter {
       const windowsSandbox = process.platform === 'win32' ? ['-c', 'windows.sandbox="elevated"'] : [];
       args = ['exec', '--json', '--ignore-user-config', ...windowsSandbox, '--sandbox', readonly ? 'read-only' : 'workspace-write', '--cd', c.cwd, '--skip-git-repo-check', '-c', `mcp_servers.agiledev.command=${JSON.stringify(process.execPath)}`, '-c', `mcp_servers.agiledev.args=${JSON.stringify([c.bridgeScript, 'mcp'])}`, '-c', 'mcp_servers.agiledev.env_vars=["AGILEDEV_TOKEN","AGILEDEV_ENDPOINT"]', '-c', 'mcp_servers.agiledev.required=true', '-c', 'mcp_servers.agiledev.default_tools_approval_mode="approve"'];
       const override = c.seat?.model == null ? ownerSetting('AGILEDEV_CODEX_MODEL') : undefined;
-      const model = c.seat?.model == null ? selectedSetting(override, override ? undefined : cachedCodexSol(entry), 'codex-cache') : seatSetting(c.seat.model);
+      const model = c.seat?.model == null ? selectedSetting(override, override ? undefined : cachedCodexDefault(entry), 'codex-cache') : seatSetting(c.seat.model);
       const effort = c.seat?.effort == null
-        ? selectedSetting(ownerSetting('AGILEDEV_CODEX_REASONING_EFFORT'), model.value ? 'high' : undefined)
+        ? selectedSetting(ownerSetting('AGILEDEV_CODEX_REASONING_EFFORT'), model.value ? 'medium' : undefined)
         : seatSetting(c.seat.effort);
       if (model.value) args.push('-c', `model=${JSON.stringify(model.value)}`);
       if (effort.value) args.push('-c', `model_reasoning_effort=${JSON.stringify(effort.value)}`);

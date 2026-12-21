@@ -134,7 +134,7 @@ export interface IssueHandoffView {
   id: string;
   workspaceId: string;
   issueId: string;
-  stage: 'DESIGN' | 'DELIVERY' | 'PRE_QA_REVIEW' | 'QA_REPORT' | 'FINAL_REVIEW';
+  stage: 'DESIGN' | 'DELIVERY' | 'PRE_QA_REVIEW' | 'QA_REPORT' | 'FINAL_REVIEW' | 'ALERT';
   actorId: string;
   actorName: string;
   role: Actor['role'];

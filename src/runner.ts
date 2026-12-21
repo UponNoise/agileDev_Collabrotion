@@ -10,7 +10,8 @@ import { candidateSnapshot } from './qa-policy.js';
 import { CheckExecutor } from './checks.js';
 import { isAggregate } from './planning.js';
 import { ancestorHeldOrAbandoned, descendants, effectivePriority } from './hierarchy.js';
-import { handoffPromptContext } from './handoffs.js';
+import { handoffPromptContext, recordHandoff } from './handoffs.js';
+import { isUsageLimitMessage } from './adapters.js';
 import { scopeState } from './scope.js';
 import { IterationService } from './iterations.js';
 import { playbook, runText } from './guide.js';
@@ -435,8 +436,20 @@ export class Coordinator {
       }
       new IssueMessages(this.store).captureQaEvidence(run);
       run.state = result.outcome === 'succeeded' ? 'SUCCEEDED' : result.outcome === 'cancelled' ? 'CANCELLED' : result.outcome === 'uncertain' ? 'UNCERTAIN' : 'FAILED';
-      run.errorCode = owned.errorCode ?? result.errorCode; run.summary = (result.summary || run.summary)?.replaceAll(owned.token, '[redacted]').slice(-16000); run.finishedAt = new Date(this.now()).toISOString(); run.version = (run.version ?? 1) + 1;
+      run.summary = (result.summary || run.summary)?.replaceAll(owned.token, '[redacted]').slice(-16000);
+      const rawError = owned.errorCode ?? result.errorCode;
+      run.errorCode = run.state === 'FAILED' && run.summary && isUsageLimitMessage(run.summary) ? 'USAGE_LIMIT_REACHED' : rawError;
+      run.finishedAt = new Date(this.now()).toISOString(); run.version = (run.version ?? 1) + 1;
       this.store.put('run', run, run.workspaceId);
+      if (run.errorCode === 'USAGE_LIMIT_REACHED') {
+        const modelLabel = run.modelSettings?.model?.value ? `${run.harness} (${run.modelSettings.model.value})` : run.harness;
+        recordHandoff(this.store, {
+          workspaceId: run.workspaceId, issueId: run.issueId, stage: 'ALERT', actor: owned.actor, verdict: 'BLOCKED',
+          title: `Usage limit reached on ${modelLabel}`,
+          body: run.summary || `${modelLabel} reached its usage limit. Switch to another model/harness or retry after quota resets.`,
+          refId: run.id, now: this.now,
+        });
+      }
       this.store.revokeActor(owned.actor.id);
       if ((run.kind ?? 'implementation') === 'implementation' && ['FAILED','CANCELLED'].includes(run.state) && issue.candidate?.runId === id) {
         this.store.put('candidate',issue.candidate,issue.workspaceId);
