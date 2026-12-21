@@ -1417,3 +1417,30 @@ select.sel {
 @media (max-width: 850px) {
   .automation .seat-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.tr-drawer { display: flex; flex-direction: column; gap: 10px; max-height: 70vh; overflow-y: auto; padding: 14px 18px 18px; }
+.tr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.tr-sid { font-size: 11.5px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.tr-item { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--bg-2, transparent); }
+.tr-item.tr-status { border-style: dashed; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; padding: 6px 10px; }
+.tr-item.tr-err { border-color: var(--crit, #c62828); }
+.tr-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tr-tool-name { font-size: 12px; font-weight: 600; word-break: break-all; }
+.tr-details { margin-top: 6px; font-size: 12px; }
+.tr-details > summary { cursor: pointer; color: var(--fg-2); }
+.tr-pre { margin: 6px 0 0; padding: 8px; border-radius: 6px; background: var(--bg-1, rgba(0,0,0,0.04)); font-size: 12px; white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow-y: auto; }
+.tr-err-text { margin: 6px 0 0; color: var(--crit, #c62828); font-size: 12.5px; }
+.tr-more { display: flex; justify-content: center; padding-top: 4px; }
+.tr-runs-list { display: flex; flex-direction: column; gap: 6px; }
+.tr-run-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; }
+.tr-run-info { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.tr-run-info small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.catalog-box { margin: 10px 0 14px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+.catalog-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; }
+.catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 8px; }
+.catalog-item { border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+.catalog-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.catalog-models { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.catalog-pill { font-size: 11px; padding: 1px 5px; border-radius: 4px; background: var(--bg-2, rgba(0,0,0,0.05)); }

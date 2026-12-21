@@ -29,6 +29,7 @@ const entries = {
   artifact_read: all,
   run_list: all,
   run_get: all,
+  run_transcript_get: all,
   check_profile_list: all,
   evidence_get: all,
   gap_list: all,
@@ -154,6 +155,7 @@ const extraPurposes: Record<string, string> = {
   dependency_add: 'Add a scoped blocking dependency at the current version; rejects cycles and stales affected plans.',
   run_list: 'Read bounded scoped run summaries; queued, uncertain and succeeded executions remain distinct.',
   run_get: 'Read one scoped run and its captured execution state; no state changes.',
+  run_transcript_get: 'Read the redacted chronological session transcript (thoughts, messages, tool calls, file diffs, errors) for one scoped run.',
   run_interrupt: 'Request interruption of the exact current run version with a reason; uncertainty requires human reconciliation.',
   check_profile_list: 'Read the check commands and their approval states for this workspace.',
   check_profile_propose: 'Propose a check command for the owner to approve. Give an absolute native executable, arguments (put {check} where a QA check file goes), a timeout and a reason. It cannot run until the owner approves it.',
@@ -201,7 +203,7 @@ const seatRunOperations: Record<'lead' | 'pm', Set<Operation>> = {
 };
 export const permitsSeatRunOperation = (kind: 'lead' | 'pm', operation: Operation) => seatRunOperations[kind].has(operation);
 export const advertisedOperations = (Object.keys(entries) as Operation[]).filter(operation => entries[operation].some(role => role !== 'human'));
-const readOperations = new Set<Operation>('workspace_list catalog_get guide_get agent_list connection_list issue_get design_get issue_list run_get run_list gap_list event_list check_profile_list qa_check_get work_check_get evidence_get grant_list grant_request_list plan_get integration_get artifact_read scope_get iteration_list iteration_get defect_list defect_get message_list message_wait'.split(' ') as Operation[]);
+const readOperations = new Set<Operation>('workspace_list catalog_get guide_get agent_list connection_list issue_get design_get issue_list run_get run_list run_transcript_get gap_list event_list check_profile_list qa_check_get work_check_get evidence_get grant_list grant_request_list plan_get integration_get artifact_read scope_get iteration_list iteration_get defect_list defect_get message_list message_wait'.split(' ') as Operation[]);
 export const isReadOperation = (operation: Operation) => readOperations.has(operation);
 export function toolDescription(operation: Operation) {
   const purpose = purposes[operation] ?? extraPurposes[operation];

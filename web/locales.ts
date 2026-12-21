@@ -1439,7 +1439,31 @@ const cardPairs: [string, string][] = [
   ['{count} problems', '{count} 个问题'],
   ['Agent specification (technical)', 'Agent 详细规格（技术）'],
   ['Acceptance summary', '验收摘要'],
-  ['Technical details (for agents & audit)', '技术与审计详情（供 Agent 与复核）']
+  ['Technical details (for agents & audit)', '技术与审计详情（供 Agent 与复核）'],
+  ['Session transcript', '会话过程'],
+  ['Sessions', '运行会话'],
+  ['1 session', '1 次会话'],
+  ['{count} sessions', '{count} 次会话'],
+  ['View session', '查看过程'],
+  ['Thinking', '思考过程'],
+  ['Tool call', '工具调用'],
+  ['Tool result', '工具返回'],
+  ['Tool error', '工具报错'],
+  ['Arguments', '参数'],
+  ['Output', '输出'],
+  ['File changed', '文件变更'],
+  ['Message', '消息'],
+  ['Load more', '加载更多'],
+  ['Transcript reached the retention limit; earlier events are shown.', '会话记录已达上限，仅展示前面的事件。'],
+  ['No session events recorded for this run yet.', '本次运行尚无记录的会话事件。'],
+  ['Detected local AI tools & models', '已检测本机 AI 工具与可用模型'],
+  ['Rescan', '重新扫描'],
+  ['Scanning…', '扫描中…'],
+  ['Not installed', '未安装'],
+  ['Ready', '就绪'],
+  ['Login required', '需要登录'],
+  ['Installed', '已安装'],
+  ['models', '个模型']
 ];
 const zh = new Map([...pairs, ...cardPairs]);
 const folded = new Map([...pairs, ...cardPairs].map(([source, target]) => [source.toLowerCase(), target]));

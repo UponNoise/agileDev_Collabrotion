@@ -105,6 +105,7 @@ export async function serve(dataDir: string) {
       dispatchAvailable: harness => coordinator ? coordinator.canDispatch(harness) : harness !== 'agy',
       harnessVerification,
       modelCatalog,
+      runsDir: join(dataDir, 'runs'),
     });
   }
   catch (error) { harnessVerification.close(); store?.close(); release(); throw error; }

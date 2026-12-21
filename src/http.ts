@@ -23,13 +23,13 @@ declare module 'fastify' { interface FastifyRequest { actor: Actor; browserSessi
 export function createServer(
   store: Store,
   lifecycle?: { instance: string; stopToken: string; stop(): Promise<void>; ownerClaimed?(): void },
-  options: { now?: () => number; consultAvailable?: ConsultAvailability; dispatchAvailable?: (harness: Harness) => boolean; harnessVerification?: HarnessVerificationProvider; modelCatalog?: ModelCatalogProvider } = {}
+  options: { now?: () => number; consultAvailable?: ConsultAvailability; dispatchAvailable?: (harness: Harness) => boolean; harnessVerification?: HarnessVerificationProvider; modelCatalog?: ModelCatalogProvider; runsDir?: string } = {}
 ) {
   const app = Fastify({ logger: false, bodyLimit: 262144, requestTimeout: 15000 });
   const shutdown = new AbortController();
   app.addHook('preClose', async () => { shutdown.abort(); });
   const now = options.now ?? Date.now;
-  const workflow = new Workflow(store, now, options.consultAvailable, options.dispatchAvailable, options.harnessVerification, options.modelCatalog);
+  const workflow = new Workflow(store, now, options.consultAvailable, options.dispatchAvailable, options.harnessVerification, options.modelCatalog, options.runsDir);
   const sessions = new WebSessions(store, now);
   const joins = new JoinRequests(store, now);
   const grants = new Map<string, { digest: string; expiresAt: number; ticket: boolean }>();
