@@ -20,7 +20,7 @@ import { IssueMessages, type IssueMessage } from './messages.js';
 import { consultBudgetMs, consultQuestion, wakeSettings } from './consult.js';
 import { join } from 'node:path';
 import { copyAcceptanceIn, getCheckProfile, listCheckProfiles, profileApproved, usesCheckEntry } from './acceptance.js';
-import { automationSettings } from './automation.js';
+import { automationSettings, findSeatForActor } from './automation.js';
 import type { HarnessVerificationProvider } from './harness-verification.js';
 import { seatRunDecided } from './seat-runs.js';
 import { FlowDriver } from './flow-driver.js';
@@ -295,7 +295,9 @@ export class Coordinator {
   private async launch(run: Run, owned: OwnedExecution, cwd: string, prompt: string) {
     const id = run.id;
     const implementationOrQa = run.kind === undefined || run.kind === 'implementation' || run.kind === 'qa';
-    const seat = implementationOrQa ? automationSettings(this.store, run.workspaceId).seats[run.kind === 'qa' ? 'qa' : 'worker'] : null;
+    const seat = implementationOrQa
+      ? findSeatForActor(automationSettings(this.store, run.workspaceId), run.kind === 'qa' ? 'qa' : 'worker', run.actorId, run.harness)
+      : null;
     const context: AdapterContext = {
       harness: run.harness, cwd, directory: join(this.options.directory, id), prompt,
       token: owned.token, endpoint: this.options.endpoint, bridgeScript: this.options.bridgeScript,

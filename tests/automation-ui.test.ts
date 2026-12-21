@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Actor, AutomationPause, AutomationSettings, PairStatus } from '../src/contracts.ts';
-import { resumeInput, seatOptions, settingsInput, toggleEnabledInput } from '../web/automation-model.ts';
+import { initialSeatPools, poolsUpdateInput, resumeInput, seatOptions, settingsInput, toggleEnabledInput } from '../web/automation-model.ts';
 import { historySentence, pauseLabels, renderSentence } from '../web/sentences.ts';
 import { translate } from '../web/locales.ts';
 import { matchOpenEntry } from '../web/card-model.ts';
@@ -49,6 +49,17 @@ test('disable preserves stale seats, while explicit edits may clear or replace t
   assert.deepEqual(settingsInput(settings, autoForm).seats.worker, { harness: 'codex', model: 'gpt-6.3-astra', effort: 'medium' });
   assert.deepEqual(toggleEnabledInput(settings, false), { ...previous, expectedVersion: version, enabled: false });
   assert.deepEqual(toggleEnabledInput({ ...settings, enabled: false }, true), { ...previous, expectedVersion: version, enabled: true });
+
+  const drafts = initialSeatPools(settings);
+  assert.equal(drafts.pm.length, 1);
+  assert.equal(drafts.pm[0]!.harness, 'dsh');
+  drafts.worker = [
+    { key: 'w1', harness: 'codex', model: 'gpt-6.3-astra', effort: 'medium' },
+    { key: 'w2', harness: 'agy', model: 'gemini-helium-high', effort: 'high' },
+  ];
+  const poolPayload = poolsUpdateInput(settings, true, drafts, { reworkRounds: 2, dailyRuns: 30 });
+  assert.equal(poolPayload.seatPools.worker.length, 2);
+  assert.deepEqual(poolPayload.seats.worker, { harness: 'codex', model: 'gpt-6.3-astra', effort: 'medium' });
 });
 
 test('resume uses issue version and only active issue pauses in this enabled workspace', () => {

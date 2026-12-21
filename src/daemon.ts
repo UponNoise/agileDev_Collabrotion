@@ -81,7 +81,9 @@ export async function serve(dataDir: string) {
   let verifier: GitVerifier | undefined;
   const trustInstalled = process.env.AGILEDEV_STRICT_HARNESS_VERIFY !== '1';
   const harnessVerification = new HarnessVerifications(dataDir, undefined, undefined, undefined, { trustInstalled });
-  const modelCatalog = new ModelCatalog(dataDir);
+  const modelCatalog = new ModelCatalog(dataDir, {
+    endpoint: () => endpoint || `http://127.0.0.1:${process.env.AGILEDEV_PORT ?? '43170'}`,
+  });
   let stopping = false;
   const release = () => {
     control.transaction(() => {

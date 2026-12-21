@@ -347,6 +347,8 @@ const fieldDescriptions: Record<string, string> = {
   "flowLimit": "Maximum bounded daily flow samples.",
   "goal": "Human-readable iteration planning goal; never approval to execute.",
   "name": "Human-readable record name supplied by the caller.",
+  "version": "Optional version string reported by the connected Harness.",
+  "models": "Optional list of model IDs or { id, label } entries supported by the connected Harness.",
   "title": "Requirement title or task suffix [Type] Area: action -> outcome.",
   "description": "Requirement or task description defining the proposed scope.",
   "artifactMode": "Explicit git or artifact delivery mode; artifact mode needs a reason.",

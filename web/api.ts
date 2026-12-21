@@ -102,13 +102,21 @@ export interface HarnessCatalogView {
   discoverySource: string;
   automationSupported?: boolean;
   detectedPaths?: string[];
+  lastSeenAt?: string | null;
   models: CatalogModelView[];
   updatedAt: string;
+}
+export interface McpSetupView {
+  serverName: string;
+  command: string;
+  args: string[];
+  env: Record<string, string>;
 }
 export interface ModelCatalogView {
   version: 1;
   catalogDir: string;
   updatedAt: string;
+  mcpSetup?: McpSetupView;
   harnesses: HarnessCatalogView[];
 }
 export interface IssueMessageView {

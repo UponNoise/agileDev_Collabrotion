@@ -26,6 +26,7 @@ export interface Seat { actorId: string; harness: Harness; model?: string; effor
 export interface AutomationSettings {
   workspaceId: string; enabled: boolean;
   seats: Record<SeatRole, Seat | null>;
+  seatPools?: Record<SeatRole, Seat[]>;
   limits: { reworkRounds: number; dailyRuns: number };
   version: number;
 }
@@ -198,6 +199,12 @@ export const schemas = {
     expectedVersion: z.number().int().nonnegative(),
     enabled: z.boolean(),
     seats: z.strictObject({ pm: seat.nullable(), lead: seat.nullable(), worker: seat.nullable(), qa: seat.nullable() }),
+    seatPools: z.strictObject({
+      pm: z.array(seat).max(12),
+      lead: z.array(seat).max(12),
+      worker: z.array(seat).max(12),
+      qa: z.array(seat).max(12),
+    }).optional(),
     limits: z.strictObject({ reworkRounds: z.number().int().min(0).max(10), dailyRuns: z.number().int().min(1).max(500) }),
   }).strict(),
   automation_resume: z.object({ ...change }).strict(),
