@@ -48,7 +48,7 @@ export interface GitBinding { id: string; workspaceId: string; repository: strin
 export interface GitRepositoryEntry { repository: string; subdirectory: string; sha: string; url: string }
 export interface GitSubmission { id: string; workspaceId: string; issueId: string; candidateId: string; snapshotId: string; bindingId: string; entries: GitRepositoryEntry[]; actorId: string; createdAt: string; state: 'QUEUED' | 'VERIFYING' | 'VERIFIED' | 'UNAVAILABLE' | 'FAILED' | 'STALE'; attempt: number; currentAttemptId?: string; errorCode?: string; verifiedAt?: string; rootTreeSha?: string; treeSha?: string; expectedTreeSha?: string }
 export interface GitAttempt { id: string; submissionId: string; workspaceId: string; issueId: string; attempt: number; entryIndex: number; treeComparison: boolean; evidenceRole: 'snapshot' | 'reference'; startedAt: string; finishedAt?: string; state: 'VERIFYING' | 'VERIFIED' | 'UNAVAILABLE' | 'FAILED' | 'STALE'; apiVersion: string; repository: string; sha: string; errorCode?: string; rootTreeSha?: string; treeSha?: string; expectedTreeSha?: string }
-export interface Design { id: string; issueId: string; content: string; criteria: string[]; status: 'DRAFT' | 'IN_REVIEW' | 'APPROVED' | 'CHANGES_REQUESTED'; hash: string; requirementDescription?: string }
+export interface Design { id: string; issueId: string; content: string; humanSummary?: string; agentSpec?: string; criteria: string[]; status: 'DRAFT' | 'IN_REVIEW' | 'APPROVED' | 'CHANGES_REQUESTED'; hash: string; requirementDescription?: string }
 export const grantActions = ['hold', 'resume', 'abandon', 'reopen', 'complete'] as const;
 export const grantRequestActions = ['abandon'] as const;
 export interface AcknowledgedMinor { id: string; version: number }
@@ -64,7 +64,7 @@ export interface ScopeDecision { id: string; workspaceId: string; issueId: strin
 export interface ScopeState { status: 'INCLUDED' | 'EXCLUDED' | 'STALE'; decision: ScopeDecision | null; blocking: string[] }
 export interface Coverage { ready: boolean; status: string; blocking: string[]; criteria: { criterionId: string; tasks: { issueId: string; key: string; state: State }[]; integration: boolean; overlap: boolean; overlapReason: string | null; delivered: boolean }[]; unknown: string[]; children: { total: number; inScope: number; done: number; excluded: number; abandoned: number; staleExclusions: number }; unassigned: string[]; unscheduled: string[] }
 export interface IntegrationManifest { planId: string; planScopeHash: string; hash: string; children: { issueId: string; candidateId: string; snapshotId: string; snapshotHash: string; digest: string; commitUrl?: string }[]; excluded?: { issueId: string; decisionId: string; decisionHash: string; replacementIds: string[] }[] }
-export interface Candidate { id: string; workerId: string; sessionId: string; designId: string; files: { path: string; hash: string }[]; hash: string; summary: string; executionRoot?: string; runId?: string; baseSha?: string; snapshotId?: string; digestPolicy?: 2 | 3 | 4; integration?: IntegrationManifest }
+export interface Candidate { id: string; workerId: string; sessionId: string; designId: string; files: { path: string; hash: string }[]; hash: string; summary: string; humanSummary?: string; executionRoot?: string; runId?: string; baseSha?: string; snapshotId?: string; digestPolicy?: 2 | 3 | 4; integration?: IntegrationManifest }
 export interface Snapshot { id: string; workspaceId: string; issueId: string; candidateId: string; root: string; files: { path: string; hash: string; bytes: number; mode: string; blob?: string }[]; hash: string; createdAt: string }
 export interface CheckProfile {
   id: string; workspaceId: string; name: string; command: string; args: string[];
@@ -137,7 +137,7 @@ export function ownsIssueExecution(run: Run) {
   return (run.kind === undefined || run.kind === 'implementation' || run.kind === 'qa') && (liveRunStates as readonly string[]).includes(run.state);
 }
 export interface Issue {
-  id: string; workspaceId: string; key: string; parentId: string | null; title: string; description: string;
+  id: string; workspaceId: string; key: string; parentId: string | null; title: string; description: string; agentSpec?: string;
   state: State; stage: 'PRE_QA' | 'FINAL' | null; version: number; scopeRevision: number;
   criteria: string[]; assignee: string | null; harness: Harness | null; dependencies: string[];
   priority: number; plannedStart: string | null; dueDate: string | null; designId: string | null; designBindingId?: string;
@@ -209,7 +209,7 @@ export const schemas = {
   agent_disable: z.object({ ...scoped, ...mutation, actorId: id, reason: z.string().min(1).max(1000).optional() }).strict(),
   join_request_decide: z.object({ ...scoped, ...mutation, requestId: id, expectedVersion: z.number().int().positive(), decision: z.enum(['APPROVE', 'REFUSE']) }).strict(),
   actor_enroll: z.object({ ...scoped, ...mutation, role: z.enum(agentRoles), name: z.string().min(1).max(120) }).strict(),
-  issue_create: z.object({ ...scoped, ...mutation, parentId: id.optional(), expectedParentVersion: z.number().int().positive().optional(), title: z.string().min(1).max(300), description: z.string().max(65536).default(''), criteria: z.array(id).max(100).default([]), artifactMode: z.enum(['git', 'artifact']).optional(), artifactReason: text.optional() }).strict(),
+  issue_create: z.object({ ...scoped, ...mutation, parentId: id.optional(), expectedParentVersion: z.number().int().positive().optional(), title: z.string().min(1).max(300), description: z.string().max(65536).default(''), agentSpec: z.string().max(65536).optional(), criteria: z.array(id).max(100).default([]), artifactMode: z.enum(['git', 'artifact']).optional(), artifactReason: text.optional() }).strict(),
   issue_get: z.object({ ...target, view: z.enum(['summary','full']).default('summary') }).strict(),
   design_get: z.object({
     ...target,
@@ -218,14 +218,14 @@ export const schemas = {
     limit: z.number().int().min(1).max(100).default(20)
   }).strict(),
   issue_list: z.object({ ...scoped, state: z.enum(states).optional(), limit: z.number().int().min(1).max(100).default(20), offset: z.number().int().min(0).default(0), view: z.enum(['summary','full']).default('summary') }).strict(),
-  issue_update: z.object({ ...change, title: z.string().min(1).max(300).optional(), description: z.string().max(65536).optional(), criteria: z.array(id).max(100).optional(),...schedule,memberships: z.array(iterationMembershipPreconditionSchema).max(100).default([]) },retiredIterationError).strict(),
+  issue_update: z.object({ ...change, title: z.string().min(1).max(300).optional(), description: z.string().max(65536).optional(), agentSpec: z.string().max(65536).optional(), criteria: z.array(id).max(100).optional(),...schedule,memberships: z.array(iterationMembershipPreconditionSchema).max(100).default([]) },retiredIterationError).strict(),
   plan_apply: z.object({ ...change,memberships: z.array(iterationMembershipPreconditionSchema).max(100).default([]),expectedPlanId: id.nullable().default(null),designId: id.nullable(),mode: z.enum(['DRAFT','READY']),tasks: z.array(planTask).max(100),integrationCriteria: z.array(id).max(100).default([]),overlapReasons: z.record(id,text).refine(value => Object.keys(value).length <= 100).default({}),reason: text }).strict(),
   plan_get: z.object({ ...target,planId: id.optional(),view: z.enum(['summary','full']).default('summary'),offset: z.number().int().nonnegative().default(0),limit: z.number().int().min(1).max(100).default(20) }).strict(),
   scope_get: z.object({ ...target,offset: z.number().int().nonnegative().default(0),limit: z.number().int().min(1).max(100).default(20) }).strict(),
   scope_decide: z.object({ ...change,expectedParentVersion: z.number().int().positive(),designId: id,expectedDecisionId: id.nullable().default(null),scopeHash: id,childScopeHash: id,action: z.enum(['EXCLUDE','REPLACE','RESTORE']),replacements: z.array(z.object({ issueId: id,expectedVersion: z.number().int().positive(),scopeHash: id }).strict()).max(100).default([]),reason: text,reopenParent: z.boolean().default(false),reopenChild: z.boolean().default(false) }).strict(),
   integration_get: z.object({ ...target,offset: z.number().int().nonnegative().default(0),limit: z.number().int().min(1).max(100).default(20) }).strict(),
   artifact_read: z.object({ ...target,snapshotId: id,path: z.string().min(1).max(500),offset: z.number().int().nonnegative().default(0),limit: z.number().int().min(1).max(65536).default(16384),encoding: z.enum(['utf8','base64']).default('utf8') }).strict(),
-  design_set: z.object({ ...change, content: text, criteria: z.array(id).min(1).max(100) }).strict(),
+  design_set: z.object({ ...change, content: text.optional(), humanSummary: text.optional(), agentSpec: z.string().max(65536).optional(), criteria: z.array(id).min(1).max(100) }).strict().refine(value => Boolean(value.content || value.humanSummary), 'Provide humanSummary or content for the design'),
   design_submit: z.object(change).strict(),
   design_decide: z.discriminatedUnion('decision', [
     z.object({ ...change, designId: id, designHash: id.optional(), riskHash, decision: z.literal('APPROVED'), reason: text.optional() }).strict(),
@@ -244,9 +244,9 @@ export const schemas = {
   work_heartbeat: z.object({ ...change, fence: z.number().int().positive() }).strict(),
   work_check_run: z.object({ ...change, fence: z.number().int().positive(), profileId: id }).strict(),
   work_check_get: z.object({ ...scoped, checkId: id.describe('Advisory work check ID returned by work_check_run.') }).strict(),
-  work_submit: z.object({ ...change, fence: z.number().int().positive(), summary: text, files: z.array(z.string().min(1).max(500)).min(1).max(32) }).strict(),
+  work_submit: z.object({ ...change, fence: z.number().int().positive(), summary: text, humanSummary: text.optional(), files: z.array(z.string().min(1).max(500)).min(1).max(32) }).strict(),
   work_reconcile: z.object({ ...change,fence: z.number().int().nonnegative(),candidateId: id.nullable().default(null),confirmStopped: z.literal(true),reason: text }).strict(),
-  review_submit: z.object({ ...change, candidateId: id, verdict: z.enum(['PASS', 'FAIL']), reason: text }).strict(),
+  review_submit: z.object({ ...change, candidateId: id, verdict: z.enum(['PASS', 'FAIL']), reason: text, humanSummary: text.optional() }).strict(),
   issue_transition: z.object({ ...change, action: z.enum(['hold', 'resume', 'abandon', 'reopen']), reason: text, grantId: id.optional() }).strict(),
   work_dispatch: z.object({ ...change, designId: id, scopeRevision: z.number().int().positive(), start: z.enum(['candidate', 'workspace']).default('candidate') }).strict(),
   run_list: z.object({ ...scoped, limit: z.number().int().min(1).max(100).default(20), view: z.enum(['summary','full']).default('summary') }).strict(),

@@ -621,11 +621,34 @@ export class Workflow {
     if (snapshot.files.some(f => !!f.blob !== git) || (git && !baseSha)) return none('ARTIFACT_MODE');
     return { kind: 'candidate', candidateId: candidate.id, snapshotId: snapshot.id, ...(baseSha ? { baseSha } : {}) };
   }
-  private draftDesign(actor: Actor, issue: Issue, content: string, criteria: string[]) {
+  private draftDesign(actor: Actor, issue: Issue, input: { content?: string; humanSummary?: string; agentSpec?: string }, criteria: string[]) {
     const workspace = this.store.get<Workspace>('workspace',issue.workspaceId);
     issue.designBindingId = issue.artifactMode === 'artifact' ? undefined : workspace.gitBindingId;
     const normalized = [...new Set(criteria)];
-    const design: Design = { id: randomUUID(),issueId: issue.id,content,criteria: normalized,status: 'DRAFT',requirementDescription: issue.description,hash: hash(canonical({ content,criteria: normalized,requirementDescription: issue.description,artifactMode: issue.artifactMode,artifactReason: issue.artifactReason,gitBindingId: issue.designBindingId })) };
+    const humanSummary = input.humanSummary?.trim() ? input.humanSummary : undefined;
+    const agentSpec = input.agentSpec?.trim() ? input.agentSpec : undefined;
+    const content = input.content ?? (humanSummary && agentSpec ? `${humanSummary}\n\n---\n\n${agentSpec}` : humanSummary ?? '');
+    const hashInput = {
+      content,
+      ...(humanSummary !== undefined ? { humanSummary } : {}),
+      ...(agentSpec !== undefined ? { agentSpec } : {}),
+      criteria: normalized,
+      requirementDescription: issue.description,
+      artifactMode: issue.artifactMode,
+      artifactReason: issue.artifactReason,
+      gitBindingId: issue.designBindingId
+    };
+    const design: Design = {
+      id: randomUUID(),
+      issueId: issue.id,
+      content,
+      ...(humanSummary !== undefined ? { humanSummary } : {}),
+      ...(agentSpec !== undefined ? { agentSpec } : {}),
+      criteria: normalized,
+      status: 'DRAFT',
+      requirementDescription: issue.description,
+      hash: hash(canonical(hashInput))
+    };
     this.store.put('design',design,issue.workspaceId); issue.designId = design.id; issue.criteria = design.criteria; this.invalidate(issue);
     for (const child of this.store.list<Issue>('issue',issue.workspaceId).filter(c => c.parentId === issue.id && c.state !== 'ABANDONED')) { this.invalidate(child); this.save(actor,'design_invalidated',child,{ designId: design.id }); }
     return design;
@@ -979,7 +1002,7 @@ export class Workflow {
       s.put('git_binding',binding,w.id); w.gitBindingId = binding.id; s.put('workspace',w,w.id);
       for (const previous of affected) {
         const issue = s.get<Issue>('issue',previous.id);
-        if (!issue.parentId) { const design = this.design(issue); if (design) this.draftDesign(actor,issue,design.content,design.criteria); else issue.designBindingId = binding.id; }
+        if (!issue.parentId) { const design = this.design(issue); if (design) this.draftDesign(actor,issue,{ content: design.content, humanSummary: design.humanSummary, agentSpec: design.agentSpec },design.criteria); else issue.designBindingId = binding.id; }
         else issue.designBindingId = binding.id;
         issue.acceptedDigest = undefined; this.save(actor,'scope_git_binding_set',issue,{ bindingId: binding.id,designId: this.design(issue)?.id });
       }
@@ -1066,7 +1089,7 @@ export class Workflow {
         this.save(actor, 'scope_child_added', parent);
       }
       w.sequence++; s.put('workspace', w, w.id);
-      const i: Issue = { id: randomUUID(), workspaceId: w.id, key: `${w.prefix}-${String(w.sequence).padStart(4, '0')}`, parentId: a.parentId ?? null, title: a.title, description: a.description, criteria: [...new Set<string>(a.criteria)], version: 1, scopeRevision: 1, state: 'NOT_STARTED', stage: null, assignee: null, harness: null, dependencies: [], priority: 2, plannedStart: null, dueDate: null, designId: null, fence: 0, lease: null, candidate: null, initialReview: null, qaReview: null, finalReview: null, savedState: null };
+      const i: Issue = { id: randomUUID(), workspaceId: w.id, key: `${w.prefix}-${String(w.sequence).padStart(4, '0')}`, parentId: a.parentId ?? null, title: a.title, description: a.description, ...(a.agentSpec ? { agentSpec: a.agentSpec } : {}), criteria: [...new Set<string>(a.criteria)], version: 1, scopeRevision: 1, state: 'NOT_STARTED', stage: null, assignee: null, harness: null, dependencies: [], priority: 2, plannedStart: null, dueDate: null, designId: null, fence: 0, lease: null, candidate: null, initialReview: null, qaReview: null, finalReview: null, savedState: null };
       const parent = a.parentId ? s.get<Issue>('issue',a.parentId) : null;
       const gitDelivery = !!w.commonDir && !!w.gitBindingId;
       i.artifactMode = parent?.artifactMode ?? a.artifactMode ?? (gitDelivery ? 'git' : 'artifact');
@@ -1295,7 +1318,7 @@ export class Workflow {
       }
       return { ...this.save(actor,op,i,{ approvalId: approval.id, reason: a.reason }), approval, closureBlocked: i.state === 'USER_ACCEPTANCE' ? this.closureBlockers(i) : [] };
     }
-    const scopeChanged = op === 'issue_update' && ((a.description !== undefined && a.description !== i.description) || (a.criteria !== undefined && canonical(a.criteria) !== canonical(i.criteria)));
+    const scopeChanged = op === 'issue_update' && ((a.description !== undefined && a.description !== i.description) || (a.agentSpec !== undefined && a.agentSpec !== (i.agentSpec ?? '')) || (a.criteria !== undefined && canonical(a.criteria) !== canonical(i.criteria)));
     if (['issue_assign', 'dependency_add', 'dependency_set', 'design_set'].includes(op) || scopeChanged) {
       if (s.list<Run>('run', w.id).some(r => (r.issueId === i.id || ((op === 'design_set' || (scopeChanged && !i.parentId)) && s.get<Issue>('issue', r.issueId).parentId === i.id)) && ownsIssueExecution(r))) throw new DomainError('RUN_EXISTS', 'Reconcile queued, live, or uncertain executions before changing their assignment or scope');
     }
@@ -1308,11 +1331,13 @@ export class Workflow {
       if (start && end && start > end) throw new DomainError('SCHEDULE_INVALID','The due date cannot precede the planned start');
       if (scopeChanged) {
         this.assertParentMutable(i); i.scopeRevision++; if (a.description !== undefined) i.description = a.description;
+        if (a.agentSpec !== undefined) i.agentSpec = a.agentSpec || undefined;
         const previous = this.design(i);
-        if (!i.parentId && previous) this.draftDesign(actor,i,previous.content,previous.criteria);
+        if (!i.parentId && previous) this.draftDesign(actor,i,{ content: previous.content, humanSummary: previous.humanSummary, agentSpec: previous.agentSpec },previous.criteria);
         else this.invalidate(i);
       }
       for (const key of ['title', 'description', 'criteria', 'priority', 'plannedStart', 'dueDate', 'estimate'] as const) if (a[key] !== undefined) (i as any)[key] = a[key];
+      if (a.agentSpec !== undefined) i.agentSpec = a.agentSpec || undefined;
       let result: { issue: ReturnType<Workflow['display']> };
       if (a.iterationId !== undefined && (i.iterationId ?? null) !== a.iterationId) {
         this.iterations().changeMembership(actor,w.id,[{ issueId: i.id,expectedVersion: i.version,iterationId: a.iterationId }],a.memberships ?? [],'Issue planning metadata update', updated => {
@@ -1327,7 +1352,7 @@ export class Workflow {
       requireRole(actor, 'human', 'lead');
       if (i.parentId) throw new DomainError('PARENT_DESIGN_REQUIRED', 'Design revisions belong to the parent requirement');
       if (['DONE', 'ABANDONED'].includes(i.state)) throw new DomainError('ISSUE_CLOSED', 'Reopen before changing scope');
-      const design = this.draftDesign(actor,i,a.content,a.criteria);
+      const design = this.draftDesign(actor,i,{ content: a.content, humanSummary: a.humanSummary, agentSpec: a.agentSpec },a.criteria);
       return this.save(actor, op, i, { designId: design.id });
     }
     if (op === 'design_submit' || op === 'design_decide') {
@@ -1413,7 +1438,7 @@ export class Workflow {
         return { path: relative(root, file), hash: hash(readFileSync(file)) };
       });
       const integration = integrationManifest(s,i);
-      i.candidate = { id: randomUUID(), workerId: actor.id, sessionId: actor.sessionId, designId: this.design(i)!.id, files, hash: hash(canonical(files)), summary: a.summary,executionRoot: root,runId: run.id,baseSha: run.baseSha,digestPolicy: 4,...(integration ? { integration } : {}) };
+      i.candidate = { id: randomUUID(), workerId: actor.id, sessionId: actor.sessionId, designId: this.design(i)!.id, files, hash: hash(canonical(files)), summary: a.summary, ...(a.humanSummary ? { humanSummary: a.humanSummary } : {}), executionRoot: root,runId: run.id,baseSha: run.baseSha,digestPolicy: 4,...(integration ? { integration } : {}) };
       s.put('candidate',i.candidate,w.id);
       i.initialReview = null; i.qaReview = null; i.finalReview = null; i.lease = null; i.state = 'LEAD_REVIEW'; i.stage = 'PRE_QA';
       i.gitSubmissionId = undefined; i.acceptedDigest = undefined;
@@ -1431,7 +1456,7 @@ export class Workflow {
       else throw new DomainError('INVALID_TRANSITION', 'Issue is not awaiting a review');
       if (i.state === 'QA_TEST') throw new DomainError('EVIDENCE_MISSING', 'Use an assigned QA report with captured test evidence; narrative review cannot move the QA gate');
       if (i.state === 'LEAD_REVIEW' && i.stage === 'FINAL' && (!i.initialReview || !i.qaReview)) throw new DomainError('EVIDENCE_MISSING', 'Final review requires current initial and independent QA evidence');
-      const review = { id: randomUUID(), issueId: i.id, workspaceId: w.id, actorId: actor.id, sessionId: actor.sessionId, candidateId: i.candidate.id, snapshotId: i.candidate.snapshotId, stage: i.stage ?? 'QA', verdict: a.verdict, reason: a.reason, at: new Date(this.now()).toISOString() };
+      const review = { id: randomUUID(), issueId: i.id, workspaceId: w.id, actorId: actor.id, sessionId: actor.sessionId, candidateId: i.candidate.id, snapshotId: i.candidate.snapshotId, stage: i.stage ?? 'QA', verdict: a.verdict, reason: a.reason, ...(a.humanSummary ? { humanSummary: a.humanSummary } : {}), at: new Date(this.now()).toISOString() };
       s.put('review', review, w.id);
       if (a.verdict === 'FAIL') { i.state = 'LEAD_REJECTED'; i.stage = null; }
       else if (i.stage === 'PRE_QA') { i.initialReview = review.id; i.state = 'QA_TEST'; i.stage = null; const run = queueQa(s, i, automatedActor(s, actor)); if (run) s.event(w.id,actor,'qa_dispatched',run.id,{ candidateId: i.candidate.id }); }

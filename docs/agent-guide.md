@@ -98,7 +98,7 @@ The token the owner enrolls for a worker or QA is a logical identity. It can rea
 **Worker** (inside a managed run)
 - The coordinator has claimed your lease. Use agiledev issue_get to read the latest issue version and fence, and work_heartbeat for long work. Implement and self-check the assigned behavior.
 - Builds and tests: call work_check_run with the current expectedVersion, fence, a unique idempotencyKey and one profileId below, then poll work_check_get until the state is PASSED, FAILED or UNCERTAIN. The service runs the fixed command in your execution root and returns the exit code and the last 64 KiB of output. Results are advisory and are never QA evidence. Do not submit while a check is queued or running.
-- When ready, call agiledev work_submit with the current expectedVersion, fence, a unique idempotencyKey, a concise summary, and the relative paths of actual delivered files. Do not submit secrets or dependency directories. A final text response alone is not submission. Never approve your own implementation.
+- When ready, call agiledev work_submit with the current expectedVersion, fence, a unique idempotencyKey, a concise technical summary for reviewers/QA, an optional plain-language humanSummary for acceptance, and the relative paths of actual delivered files. Do not submit secrets or dependency directories. A final text response alone is not submission. Never approve your own implementation.
 
 **QA** (inside a managed run)
 - Acceptance folder: .agiledev/acceptance/<issue key>/ in your execution root. It holds criteria.md, written by the service, and the checks that earlier QA runs of this issue left. Reuse, update or add checks there. When your report is recorded, the service copies this folder back to the workspace except criteria.md, so the next QA run of this issue starts with your checks. Files outside this folder are not kept.
@@ -124,6 +124,7 @@ The token the owner enrolls for a worker or QA is a logical identity. It can rea
 - If you are that consult run: read the issue, send one `REPLY` with `replyTo` the question id, addressed to its sender, then stop. Text output is not a reply, and any other message is refused (`CONSULT_REPLY_ONLY`, `CONSULT_REPLY_ALREADY_SENT`).
 - Refusals: `MESSAGE_NOT_VISIBLE` (the referenced message is not yours), `MESSAGE_OWNER_DENIED`, `MESSAGE_RECIPIENT_UNAVAILABLE`, `MESSAGE_RECIPIENT_AMBIGUOUS`, `MESSAGE_INDEPENDENCE_REQUIRED`. Pick an allowed recipient. Do not route around them.
 - Findings belong on the issue. A problem you tell only the owner in chat is invisible to the other agents. Use a QA finding, a review reason, `defect_propose` or a `NOTE`.
+- Audience discipline: address `owner` QUESTIONs concisely in plain language with the blocker and proposed defaults; address agent-to-agent `NOTE`/`QUESTION` messages with exact file paths, line numbers, reproduction steps or error codes.
 
 ```
 message_send {"workspaceId":"<workspaceId>","issueId":"<issueId>","idempotencyKey":"q-1","recipient":{"kind":"role","role":"lead"},"kind":"QUESTION","body":"Comma or semicolon as separator?"}
@@ -233,9 +234,10 @@ A local process can occupy the five pending slots for ten minutes and delay legi
 ### lead
 
 Own design and initial/final product review. Plan and dispatch within approved scope. Independent QA and human decisions remain separate. Use design_get to expand the design and its recorded decisions. Resolve blockers or wait for their accountable owner. All tools require an authenticated role and readable workspace or issue scope. For writes, use current versions when required and a unique idempotency key per intent. Follow each tool’s state and evidence rules. Common errors: ROLE_DENIED means the role cannot act. SCOPE_DENIED means the target is outside its scope. INVALID_INPUT needs corrected arguments. VERSION_CONFLICT needs a fresh read. Use the returned remedy. Queued is not running, a model exit is not QA evidence, and no agent message or prose is human approval.
-Call issue_list, then issue_get on an issue that waits for you. If design_set is offered, write the design with its criterion ids, then design_submit; a person decides, and design_get shows the reason when changes are requested.
-When review_submit is offered, read the sealed files with artifact_read against the criteria, then record PASS or FAIL; put the points that must change in the first 360 characters. You also hold every PM operation.
+Call issue_list, then issue_get on an issue that waits for you. If design_set is offered, write humanSummary (plain one-screen owner view), agentSpec (exact technical spec for agents) and criterion ids, then design_submit; a person decides, and design_get shows the reason when changes are requested.
+When review_submit is offered, read the sealed files with artifact_read against the criteria, then record PASS or FAIL; put the points that must change in the first 360 characters of reason, and on FINAL PASS include a plain-language humanSummary for owner acceptance. You also hold every PM operation.
 Put findings on the issue: message_send (NOTE or QUESTION), defect_propose, or your review or QA report. A finding told only in chat is invisible to the other agents. Never write your token to a file, issue, message, URL or log; pass it by environment.
+Keep human-facing text separate from agent-facing specs: write humanSummary and owner QUESTIONs in plain, concise language (what changed, defaults/options, how to verify, risks — no raw logs or file dumps); write agentSpec, review reasons, work summaries and agent-to-agent messages with exact file paths, lines, boundaries, reproduction steps and criterion mappings.
 Do not poll for work or keep a session open to wait for it. Use message_wait only for the reply to a question you sent.
 Call guide_get for the full usage, or guide_get with one topic: overview, connect, start, brief, loop, messages, versions, evidence, never, refusals, troubleshooting.
 
@@ -246,6 +248,7 @@ Call issue_list, gap_list and, on a requirement, plan_get.
 Plan with plan_apply, assign with issue_assign (agent_list gives actor ids), configure QA with qa_configure, dispatch with work_dispatch when offered; a queued run is not a running run.
 After the final review attach the pushed commit with git_submit; use delivery_complete when it is offered.
 Put findings on the issue: message_send (NOTE or QUESTION), defect_propose, or your review or QA report. A finding told only in chat is invisible to the other agents. Never write your token to a file, issue, message, URL or log; pass it by environment.
+Keep human-facing text separate from agent-facing specs: write humanSummary and owner QUESTIONs in plain, concise language (what changed, defaults/options, how to verify, risks — no raw logs or file dumps); write agentSpec, review reasons, work summaries and agent-to-agent messages with exact file paths, lines, boundaries, reproduction steps and criterion mappings.
 Do not poll for work or keep a session open to wait for it. Use message_wait only for the reply to a question you sent.
 Call guide_get for the full usage, or guide_get with one topic: overview, connect, start, brief, loop, messages, versions, evidence, never, refusals, troubleshooting.
 
@@ -254,6 +257,7 @@ Call guide_get for the full usage, or guide_get with one topic: overview, connec
 Read your assigned issue and approved scope. Only the coordinator claims managed work. Renew your exact lease and submit actual files; ask PM to dispatch or reconcile missing ownership. Use design_get to expand the design and its recorded decisions. Resolve blockers or wait for their accountable owner. All tools require an authenticated role and readable workspace or issue scope. For writes, use current versions when required and a unique idempotency key per intent. Follow each tool’s state and evidence rules. Common errors: ROLE_DENIED means the role cannot act. SCOPE_DENIED means the target is outside its scope. INVALID_INPUT needs corrected arguments. VERSION_CONFLICT needs a fresh read. Use the returned remedy. Queued is not running, a model exit is not QA evidence, and no agent message or prose is human approval.
 You are a logical identity: you can read your assigned issues, message and propose defects. You implement only inside a managed run that the PM dispatches.
 Put findings on the issue: message_send (NOTE or QUESTION), defect_propose, or your review or QA report. A finding told only in chat is invisible to the other agents. Never write your token to a file, issue, message, URL or log; pass it by environment.
+Keep human-facing text separate from agent-facing specs: write humanSummary and owner QUESTIONs in plain, concise language (what changed, defaults/options, how to verify, risks — no raw logs or file dumps); write agentSpec, review reasons, work summaries and agent-to-agent messages with exact file paths, lines, boundaries, reproduction steps and criterion mappings.
 Work reaches you as a managed run that the service starts when your step comes. Outside a run, issue_list shows the issues assigned to you.
 Do not poll for work or keep a session open to wait for it. Use message_wait only for the reply to a question you sent.
 Call guide_get for the full usage, or guide_get with one topic: overview, connect, start, brief, loop, messages, versions, evidence, never, refusals, troubleshooting.
@@ -264,6 +268,7 @@ Independently check your assigned sealed delivery using approved profiles. Submi
 You are a logical identity: you can read assigned reviews, message and propose defects. Testing happens only inside the managed QA run that the PM configures after the initial lead review.
 In that run write checks in .agiledev/acceptance/<issue key>/, run approved commands with qa_check_run, wait for qa_check_get, then qa_report_submit with one result per criterion.
 Put findings on the issue: message_send (NOTE or QUESTION), defect_propose, or your review or QA report. A finding told only in chat is invisible to the other agents. Never write your token to a file, issue, message, URL or log; pass it by environment.
+Keep human-facing text separate from agent-facing specs: write humanSummary and owner QUESTIONs in plain, concise language (what changed, defaults/options, how to verify, risks — no raw logs or file dumps); write agentSpec, review reasons, work summaries and agent-to-agent messages with exact file paths, lines, boundaries, reproduction steps and criterion mappings.
 Work reaches you as a managed run that the service starts when your step comes. Outside a run, issue_list shows the issues assigned to you.
 Do not poll for work or keep a session open to wait for it. Use message_wait only for the reply to a question you sent.
 Call guide_get for the full usage, or guide_get with one topic: overview, connect, start, brief, loop, messages, versions, evidence, never, refusals, troubleshooting.
@@ -272,6 +277,7 @@ Call guide_get for the full usage, or guide_get with one topic: overview, connec
 
 Read your assigned issue and approved scope. Only the coordinator claims managed work. Renew your exact lease and submit actual files; ask PM to dispatch or reconcile missing ownership. Use design_get to expand the design and its recorded decisions. Resolve blockers or wait for their accountable owner. All tools require an authenticated role and readable workspace or issue scope. For writes, use current versions when required and a unique idempotency key per intent. Follow each tool’s state and evidence rules. Common errors: ROLE_DENIED means the role cannot act. SCOPE_DENIED means the target is outside its scope. INVALID_INPUT needs corrected arguments. VERSION_CONFLICT needs a fresh read. Use the returned remedy. Queued is not running, a model exit is not QA evidence, and no agent message or prose is human approval.
 Put findings on the issue: message_send (NOTE or QUESTION), defect_propose, or your review or QA report. A finding told only in chat is invisible to the other agents. Never write your token to a file, issue, message, URL or log; pass it by environment.
+Keep human-facing text separate from agent-facing specs: write humanSummary and owner QUESTIONs in plain, concise language (what changed, defaults/options, how to verify, risks — no raw logs or file dumps); write agentSpec, review reasons, work summaries and agent-to-agent messages with exact file paths, lines, boundaries, reproduction steps and criterion mappings.
 Do not poll for work or keep a session open to wait for it. Use message_wait only for the reply to a question you sent.
 Call guide_get for the full usage, or guide_get with one topic: overview, connect, start, brief, loop, messages, versions, evidence, never, refusals, troubleshooting.
 
@@ -279,6 +285,7 @@ Call guide_get for the full usage, or guide_get with one topic: overview, connec
 
 Independently check your assigned sealed delivery using approved profiles. Submit criterion-level results and captured evidence. Never implement, approve or accept the worker delivery. Use design_get to expand the design and its recorded decisions. Resolve blockers or wait for their accountable owner. All tools require an authenticated role and readable workspace or issue scope. For writes, use current versions when required and a unique idempotency key per intent. Follow each tool’s state and evidence rules. Common errors: ROLE_DENIED means the role cannot act. SCOPE_DENIED means the target is outside its scope. INVALID_INPUT needs corrected arguments. VERSION_CONFLICT needs a fresh read. Use the returned remedy. Queued is not running, a model exit is not QA evidence, and no agent message or prose is human approval.
 Put findings on the issue: message_send (NOTE or QUESTION), defect_propose, or your review or QA report. A finding told only in chat is invisible to the other agents. Never write your token to a file, issue, message, URL or log; pass it by environment.
+Keep human-facing text separate from agent-facing specs: write humanSummary and owner QUESTIONs in plain, concise language (what changed, defaults/options, how to verify, risks — no raw logs or file dumps); write agentSpec, review reasons, work summaries and agent-to-agent messages with exact file paths, lines, boundaries, reproduction steps and criterion mappings.
 Do not poll for work or keep a session open to wait for it. Use message_wait only for the reply to a question you sent.
 Call guide_get for the full usage, or guide_get with one topic: overview, connect, start, brief, loop, messages, versions, evidence, never, refusals, troubleshooting.
 
@@ -291,6 +298,7 @@ Call guide_get for the full usage, or guide_get with one topic: overview, connec
 
 Make the one lead decision this run was started for: review_submit on a sealed delivery, or design_set and design_submit on a requirement. Then stop.
 Put findings on the issue: message_send (NOTE or QUESTION), defect_propose, or your review or QA report. A finding told only in chat is invisible to the other agents. Never write your token to a file, issue, message, URL or log; pass it by environment.
+Keep human-facing text separate from agent-facing specs: write humanSummary and owner QUESTIONs in plain, concise language (what changed, defaults/options, how to verify, risks — no raw logs or file dumps); write agentSpec, review reasons, work summaries and agent-to-agent messages with exact file paths, lines, boundaries, reproduction steps and criterion mappings.
 Do not poll for work or keep a session open to wait for it. Use message_wait only for the reply to a question you sent.
 Call guide_get for the full usage, or guide_get with one topic: overview, connect, start, brief, loop, messages, versions, evidence, never, refusals, troubleshooting.
 
@@ -298,5 +306,6 @@ Call guide_get for the full usage, or guide_get with one topic: overview, connec
 
 Do the PM steps this run was started for, within one requirement and its tasks: plan_apply, issue_assign, qa_configure and work_dispatch. Then stop.
 Put findings on the issue: message_send (NOTE or QUESTION), defect_propose, or your review or QA report. A finding told only in chat is invisible to the other agents. Never write your token to a file, issue, message, URL or log; pass it by environment.
+Keep human-facing text separate from agent-facing specs: write humanSummary and owner QUESTIONs in plain, concise language (what changed, defaults/options, how to verify, risks — no raw logs or file dumps); write agentSpec, review reasons, work summaries and agent-to-agent messages with exact file paths, lines, boundaries, reproduction steps and criterion mappings.
 Do not poll for work or keep a session open to wait for it. Use message_wait only for the reply to a question you sent.
 Call guide_get for the full usage, or guide_get with one topic: overview, connect, start, brief, loop, messages, versions, evidence, never, refusals, troubleshooting.

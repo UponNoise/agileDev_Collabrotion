@@ -722,6 +722,14 @@ export function IssuePanel({
                     onEditingChange={setEditing}
                     onSaved={onRefresh}
                   />
+                  {issue.agentSpec ? (
+                    <details className="audit agent-spec-fold">
+                      <summary>{t('Agent specification (technical)')}</summary>
+                      <div className="agent-spec-body">
+                        <Markdown source={issue.agentSpec} />
+                      </div>
+                    </details>
+                  ) : null}
                 </CollapsibleSection>
 
                 {packet.lastRejection ? (
@@ -736,7 +744,7 @@ export function IssuePanel({
                 {!issue.parentId && packet.design ? (
                   <CollapsibleSection
                     title={t('Design')}
-                    preview={previewSnippet(packet.design.content)}
+                    preview={previewSnippet(packet.design.humanSummary ?? packet.design.content)}
                     extra={
                       <>
                         {packet.design.status === 'DRAFT' ? <span className="chip">{t('Draft')}</span> : null}
@@ -751,11 +759,29 @@ export function IssuePanel({
                       <details className="audit">
                         <summary>{t('Approved design')}</summary>
                         <div className="design-expanded">
-                          <Markdown source={packet.design.content} />
+                          <Markdown source={packet.design.humanSummary ?? packet.design.content} />
+                          {packet.design.agentSpec ? (
+                            <details className="audit agent-spec-fold">
+                              <summary>{t('Agent specification (technical)')}</summary>
+                              <div className="agent-spec-body">
+                                <Markdown source={packet.design.agentSpec} />
+                              </div>
+                            </details>
+                          ) : null}
                         </div>
                       </details>
                     ) : (
-                      <Markdown source={packet.design.content} />
+                      <>
+                        <Markdown source={packet.design.humanSummary ?? packet.design.content} />
+                        {packet.design.agentSpec ? (
+                          <details className="audit agent-spec-fold">
+                            <summary>{t('Agent specification (technical)')}</summary>
+                            <div className="agent-spec-body">
+                              <Markdown source={packet.design.agentSpec} />
+                            </div>
+                          </details>
+                        ) : null}
+                      </>
                     )}
                   </CollapsibleSection>
                 ) : null}

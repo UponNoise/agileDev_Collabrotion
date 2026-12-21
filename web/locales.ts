@@ -1390,7 +1390,10 @@ const cardPairs: [string, string][] = [
   ['1 criterion', '1 条标准'],
   ['{count} criteria', '{count} 条标准'],
   ['1 problem', '1 个问题'],
-  ['{count} problems', '{count} 个问题']
+  ['{count} problems', '{count} 个问题'],
+  ['Agent specification (technical)', 'Agent 详细规格（技术）'],
+  ['Acceptance summary', '验收摘要'],
+  ['Technical details (for agents & audit)', '技术与审计详情（供 Agent 与复核）']
 ];
 const zh = new Map([...pairs, ...cardPairs]);
 const folded = new Map([...pairs, ...cardPairs].map(([source, target]) => [source.toLowerCase(), target]));
