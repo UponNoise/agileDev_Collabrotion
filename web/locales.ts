@@ -1469,7 +1469,14 @@ const cardPairs: [string, string][] = [
   ['P2 · Normal', 'P2 · 中'],
   ['P3 · Low', 'P3 · 低'],
   ['P4 · Lowest', 'P4 · 最低'],
-  ['Auto-complete parent when all sub-requirements pass', '所有子需求独立通过后自动将父需求流转为已完成']
+  ['Auto-complete parent when all sub-requirements pass', '所有子需求独立通过后自动将父需求流转为已完成'],
+  ['Test plan', '测试方案'],
+  ['Design handoff', '设计方案'],
+  ['Delivery report', '开发成果汇报'],
+  ['QA report', '独立测试报告'],
+  ['Delivered files', '交付文件'],
+  ['Criteria results', '验收标准结果'],
+  ['No messages or stage handoffs yet.', '暂无讨论或阶段交接记录。']
 ];
 const zh = new Map([...pairs, ...cardPairs]);
 const folded = new Map([...pairs, ...cardPairs].map(([source, target]) => [source.toLowerCase(), target]));

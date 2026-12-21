@@ -1448,3 +1448,7 @@ select.sel {
 .ihead-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ihead-row h1 { flex: 1; min-width: 180px; }
 .prio-inline { font-size: 12px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg-1, transparent); color: var(--fg-1); cursor: pointer; }
+.handoff-card { border-left: 3px solid var(--accent, #3b82f6); }
+.handoff-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+.handoff-body { font-size: 13px; }
+.handoff-files, .handoff-criteria { margin: 6px 0 0; padding-left: 18px; font-size: 12px; display: flex; flex-direction: column; gap: 3px; }

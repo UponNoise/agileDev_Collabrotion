@@ -144,6 +144,12 @@ export function DesignCard({ entry, gone, hasNext, onNext }: CardProps) {
           </div>
         ) : null}
         <Document rows={rows} />
+        {design.testPlan ? (
+          <details className="audit agent-spec-fold">
+            <summary>{t('Test plan')}</summary>
+            <div className="agent-spec-body"><Markdown source={design.testPlan} /></div>
+          </details>
+        ) : null}
         {design.agentSpec ? (
           <details className="audit agent-spec-fold">
             <summary>{t('Agent specification (technical)')}</summary>

@@ -22,6 +22,7 @@ import { workspaceView,issueView,runsView } from './web-views.js';
 import { currentPlan, isAggregate, planChildren, planCoverage, planScope, validateDependencyGraph } from './planning.js';
 import { inScopeChildren, scopeBinding, scopeState, taskScopeHash } from './scope.js';
 import { ancestors, ancestorHeldOrAbandoned, descendants, hasAncestorState, issueDepth, MAX_HIERARCHY_DEPTH, rootIssue } from './hierarchy.js';
+import { listHandoffs, recordHandoff } from './handoffs.js';
 import { InboxPolicy, inboxAgingGaps, inboxList, inboxSettings, updateInboxSettings } from './inbox.js';
 import { rejectionContext } from './rejection-context.js';
 import { blockerDetail, briefDefect, briefIssue, briefRun, briefText, isPlanningBlocker, issueStatus, waitingParty, type IssueAction } from './issue-brief.js';
@@ -442,6 +443,7 @@ export class Workflow {
       defects: { observation: registry.observe(issue), decisionSet: registry.confirmedSet(actor, workspace.id, issue.id) },
       executionRecovery,
       deliveryDigest, git, closureBlocked, view: 'full' as const,
+      handoffs: listHandoffs(s, workspace.id, issue.id),
       ...(discussion ? { discussion } : {}),
       ...(decisionRisks ? { decisionRisks } : {}),
       ...(designRisks ? { designRisks } : {}),
@@ -634,17 +636,19 @@ export class Workflow {
     if (snapshot.files.some(f => !!f.blob !== git) || (git && !baseSha)) return none('ARTIFACT_MODE');
     return { kind: 'candidate', candidateId: candidate.id, snapshotId: snapshot.id, ...(baseSha ? { baseSha } : {}) };
   }
-  private draftDesign(actor: Actor, issue: Issue, input: { content?: string; humanSummary?: string; agentSpec?: string }, criteria: string[]) {
+  private draftDesign(actor: Actor, issue: Issue, input: { content?: string; humanSummary?: string; agentSpec?: string; testPlan?: string }, criteria: string[]) {
     const workspace = this.store.get<Workspace>('workspace',issue.workspaceId);
     issue.designBindingId = issue.artifactMode === 'artifact' ? undefined : workspace.gitBindingId;
     const normalized = [...new Set(criteria)];
     const humanSummary = input.humanSummary?.trim() ? input.humanSummary : undefined;
     const agentSpec = input.agentSpec?.trim() ? input.agentSpec : undefined;
+    const testPlan = input.testPlan?.trim() ? input.testPlan : undefined;
     const content = input.content ?? (humanSummary && agentSpec ? `${humanSummary}\n\n---\n\n${agentSpec}` : humanSummary ?? '');
     const hashInput = {
       content,
       ...(humanSummary !== undefined ? { humanSummary } : {}),
       ...(agentSpec !== undefined ? { agentSpec } : {}),
+      ...(testPlan !== undefined ? { testPlan } : {}),
       criteria: normalized,
       requirementDescription: issue.description,
       artifactMode: issue.artifactMode,
@@ -657,6 +661,7 @@ export class Workflow {
       content,
       ...(humanSummary !== undefined ? { humanSummary } : {}),
       ...(agentSpec !== undefined ? { agentSpec } : {}),
+      ...(testPlan !== undefined ? { testPlan } : {}),
       criteria: normalized,
       status: 'DRAFT',
       requirementDescription: issue.description,
@@ -1350,6 +1355,12 @@ export class Workflow {
       validateQaReport(s,i,actor,report);
       const files = copyAcceptanceBack(s,w,i,run.executionRoot!);
       s.put('qa_report',report,w.id); run.reportId = report.id; run.version++; s.put('run',run,w.id);
+      recordHandoff(s, {
+        workspaceId: w.id, issueId: i.id, stage: 'QA_REPORT', actor, verdict: report.verdict,
+        title: `Independent QA report (${report.verdict})`, body: report.summary,
+        criteria: report.results.map(r => ({ id: r.criterionId, result: r.result, reason: r.reason })),
+        refId: report.id, now: this.now,
+      });
       return { ...this.save(actor,op,i,{ reportId: report.id, acceptanceFiles: files }), report, reviewPendingStop: true };
     }
     if (op === 'delivery_decide') {
@@ -1389,7 +1400,7 @@ export class Workflow {
         this.assertParentMutable(i); i.scopeRevision++; if (a.description !== undefined) i.description = a.description;
         if (a.agentSpec !== undefined) i.agentSpec = a.agentSpec || undefined;
         const previous = this.design(i);
-        if (!i.parentId && previous) this.draftDesign(actor,i,{ content: previous.content, humanSummary: previous.humanSummary, agentSpec: previous.agentSpec },previous.criteria);
+        if (!i.parentId && previous) this.draftDesign(actor,i,{ content: previous.content, humanSummary: previous.humanSummary, agentSpec: previous.agentSpec, testPlan: previous.testPlan },previous.criteria);
         else this.invalidate(i);
       }
       for (const key of ['title', 'description', 'criteria', 'priority', 'autoRollup', 'plannedStart', 'dueDate', 'estimate'] as const) if (a[key] !== undefined) (i as any)[key] = a[key];
@@ -1408,14 +1419,21 @@ export class Workflow {
       requireRole(actor, 'human', 'lead');
       if (i.parentId) throw new DomainError('PARENT_DESIGN_REQUIRED', 'Design revisions belong to the parent requirement');
       if (['DONE', 'ABANDONED'].includes(i.state)) throw new DomainError('ISSUE_CLOSED', 'Reopen before changing scope');
-      const design = this.draftDesign(actor,i,{ content: a.content, humanSummary: a.humanSummary, agentSpec: a.agentSpec },a.criteria);
+      const design = this.draftDesign(actor,i,{ content: a.content, humanSummary: a.humanSummary, agentSpec: a.agentSpec, testPlan: a.testPlan },a.criteria);
       return this.save(actor, op, i, { designId: design.id });
     }
     if (op === 'design_submit' || op === 'design_decide') {
       requireRole(actor, ...(op === 'design_decide' ? ['human'] as const : ['human', 'lead'] as const));
       if (!i.designId || i.parentId) throw new DomainError('DESIGN_REQUIRED', 'Create a parent design first');
       const d = s.get<Design>('design', i.designId);
-      if (op === 'design_submit') { if (d.status !== 'DRAFT' && d.status !== 'CHANGES_REQUESTED') throw new DomainError('INVALID_TRANSITION', 'Design is not editable'); d.status = 'IN_REVIEW'; }
+      if (op === 'design_submit') {
+        if (d.status !== 'DRAFT' && d.status !== 'CHANGES_REQUESTED') throw new DomainError('INVALID_TRANSITION', 'Design is not editable');
+        d.status = 'IN_REVIEW';
+        recordHandoff(s, {
+          workspaceId: w.id, issueId: i.id, stage: 'DESIGN', actor, verdict: 'SUBMITTED',
+          title: 'Design submitted', body: d.humanSummary ?? d.content, testPlan: d.testPlan, refId: d.id, now: this.now,
+        });
+      }
       else {
         if (a.designId !== d.id || a.designHash !== d.hash) throw new DomainError('APPROVAL_STALE', 'Design revision changed');
         if (d.requirementDescription !== i.description) throw new DomainError('DESIGN_SCOPE_STALE','Create a current scope-bound design revision before approving it');
@@ -1502,6 +1520,11 @@ export class Workflow {
       s.put('candidate',i.candidate,w.id);
       i.initialReview = null; i.qaReview = null; i.finalReview = null; i.lease = null; i.state = 'LEAD_REVIEW'; i.stage = 'PRE_QA';
       i.gitSubmissionId = undefined; i.acceptedDigest = undefined;
+      recordHandoff(s, {
+        workspaceId: w.id, issueId: i.id, stage: 'DELIVERY', actor, verdict: 'SUBMITTED',
+        title: 'Implementation delivered', body: a.humanSummary ?? a.summary,
+        files: files.map(f => f.path), refId: i.candidate.id, now: this.now,
+      });
       return this.save(actor, op, i, { candidateId: i.candidate.id, artifactHash: i.candidate.hash });
     }
     if (op === 'review_submit') {
@@ -1518,6 +1541,13 @@ export class Workflow {
       if (i.state === 'LEAD_REVIEW' && i.stage === 'FINAL' && (!i.initialReview || !i.qaReview)) throw new DomainError('EVIDENCE_MISSING', 'Final review requires current initial and independent QA evidence');
       const review = { id: randomUUID(), issueId: i.id, workspaceId: w.id, actorId: actor.id, sessionId: actor.sessionId, candidateId: i.candidate.id, snapshotId: i.candidate.snapshotId, stage: i.stage ?? 'QA', verdict: a.verdict, reason: a.reason, ...(a.humanSummary ? { humanSummary: a.humanSummary } : {}), at: new Date(this.now()).toISOString() };
       s.put('review', review, w.id);
+      recordHandoff(s, {
+        workspaceId: w.id, issueId: i.id,
+        stage: review.stage === 'FINAL' ? 'FINAL_REVIEW' : 'PRE_QA_REVIEW',
+        actor, verdict: review.verdict,
+        title: review.stage === 'FINAL' ? `Final lead review (${review.verdict})` : `Initial lead review (${review.verdict})`,
+        body: review.humanSummary ?? review.reason, refId: review.id, now: this.now,
+      });
       if (a.verdict === 'FAIL') { i.state = 'LEAD_REJECTED'; i.stage = null; }
       else if (i.stage === 'PRE_QA') { i.initialReview = review.id; i.state = 'QA_TEST'; i.stage = null; const run = queueQa(s, i, automatedActor(s, actor)); if (run) s.event(w.id,actor,'qa_dispatched',run.id,{ candidateId: i.candidate.id }); }
       else { i.finalReview = review.id; i.state = 'USER_ACCEPTANCE'; i.stage = null; }
