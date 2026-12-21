@@ -20,6 +20,7 @@ const entries = {
   defect_list: all,
   defect_get: all,
   workspace_list: all,
+  catalog_get: all,
   guide_get: ['lead', 'pm', 'worker', 'qa'],
   issue_get: all,
   design_get: all,
@@ -110,6 +111,7 @@ const purposes: Record<string, string> = {
   iteration_close: 'Explicitly close an iteration with complete member versions and unfinished carry-over/backlog dispositions; seal historical summary without changing issue lifecycle.',
   guide_get: 'Read how to use AgileDev for your role or run: every topic, or one topic. Needs no workspace.',
   workspace_list: 'List only workspaces authorized for this agent. Select an explicit workspace for all subsequent commands.',
+  catalog_get: 'Read the auto-discovered catalog of locally installed harnesses (Antigravity, Codex, Claude Code, Cursor, DSH) and their live available models, tiers, effort levels, and auth status stored under <dataDir>/catalog/. Use this to pick specialist models when planning or assigning tasks.',
   issue_get: 'Read the scoped issue brief, current versions, blockers and next actions. Use view full for complete issue details and evidence references.',
   design_get: 'Expand the current or named historical design, captured requirement scope and criteria. A readable child resolves to its requirement. Decision history is paginated and preserves the recorded reasons.',
   issue_list: 'List compact scoped issues with pagination. Use issue_get or view full to expand records.',
@@ -194,12 +196,12 @@ export const seatStepOperations = {
   pm: ['plan_apply', 'issue_assign', 'qa_configure', 'work_dispatch'],
 } as const satisfies Record<'lead' | 'pm', readonly Operation[]>;
 const seatRunOperations: Record<'lead' | 'pm', Set<Operation>> = {
-  lead: new Set<Operation>(['guide_get', 'issue_get', 'design_get', 'evidence_get', 'artifact_read', 'integration_get', 'defect_list', 'defect_get', 'message_list', 'message_wait', 'message_send', 'defect_propose', ...seatStepOperations.lead]),
-  pm: new Set<Operation>(['guide_get', 'issue_get', 'design_get', 'evidence_get', 'plan_get', 'scope_get', 'agent_list', 'check_profile_list', 'defect_list', 'defect_get', 'message_list', 'message_wait', 'message_send', 'defect_propose', ...seatStepOperations.pm]),
+  lead: new Set<Operation>(['guide_get', 'catalog_get', 'issue_get', 'design_get', 'evidence_get', 'artifact_read', 'integration_get', 'defect_list', 'defect_get', 'message_list', 'message_wait', 'message_send', 'defect_propose', ...seatStepOperations.lead]),
+  pm: new Set<Operation>(['guide_get', 'catalog_get', 'issue_get', 'design_get', 'evidence_get', 'plan_get', 'scope_get', 'agent_list', 'check_profile_list', 'defect_list', 'defect_get', 'message_list', 'message_wait', 'message_send', 'defect_propose', ...seatStepOperations.pm]),
 };
 export const permitsSeatRunOperation = (kind: 'lead' | 'pm', operation: Operation) => seatRunOperations[kind].has(operation);
 export const advertisedOperations = (Object.keys(entries) as Operation[]).filter(operation => entries[operation].some(role => role !== 'human'));
-const readOperations = new Set<Operation>('workspace_list guide_get agent_list connection_list issue_get design_get issue_list run_get run_list gap_list event_list check_profile_list qa_check_get work_check_get evidence_get grant_list grant_request_list plan_get integration_get artifact_read scope_get iteration_list iteration_get defect_list defect_get message_list message_wait'.split(' ') as Operation[]);
+const readOperations = new Set<Operation>('workspace_list catalog_get guide_get agent_list connection_list issue_get design_get issue_list run_get run_list gap_list event_list check_profile_list qa_check_get work_check_get evidence_get grant_list grant_request_list plan_get integration_get artifact_read scope_get iteration_list iteration_get defect_list defect_get message_list message_wait'.split(' ') as Operation[]);
 export const isReadOperation = (operation: Operation) => readOperations.has(operation);
 export function toolDescription(operation: Operation) {
   const purpose = purposes[operation] ?? extraPurposes[operation];
@@ -236,6 +238,9 @@ const fieldDescriptions: Record<string, string> = {
   operation: 'Operation name listed by session_open for this agent.',
   input: 'Arguments matching session_describe for the selected operation.',
   topic: 'Optional topic to read. Omit to return the full guide.',
+  refresh: 'When true, re-scans locally installed harnesses and their available models and refreshes <dataDir>/catalog/.',
+  humanSummary: 'Concise plain-language summary written for the human owner (one-screen approval or acceptance view, without raw logs or file dumps).',
+  agentSpec: 'Exact technical specification written for implementing or reviewing agents (files, boundaries, constraints, and test expectations).',
   agentRole: 'Only agents of this role.',
   includeDisabled: 'Also list disabled agents; they cannot act or be assigned.',
   "recipient": "Issue-scoped named agent, role, or owner; only the lead or PM can address the owner.",
