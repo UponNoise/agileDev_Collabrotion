@@ -1463,7 +1463,13 @@ const cardPairs: [string, string][] = [
   ['Ready', '就绪'],
   ['Login required', '需要登录'],
   ['Installed', '已安装'],
-  ['models', '个模型']
+  ['models', '个模型'],
+  ['P0 · Critical', 'P0 · 紧急'],
+  ['P1 · High', 'P1 · 高'],
+  ['P2 · Normal', 'P2 · 中'],
+  ['P3 · Low', 'P3 · 低'],
+  ['P4 · Lowest', 'P4 · 最低'],
+  ['Auto-complete parent when all sub-requirements pass', '所有子需求独立通过后自动将父需求流转为已完成']
 ];
 const zh = new Map([...pairs, ...cardPairs]);
 const folded = new Map([...pairs, ...cardPairs].map(([source, target]) => [source.toLowerCase(), target]));

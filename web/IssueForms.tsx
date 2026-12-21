@@ -93,11 +93,15 @@ export function IssueForm({
         <AsyncForm
           onDone={done}
           onSave={async (data) => {
+            const priority = Number(data.get('priority') ?? 2);
+            const autoRollup = data.get('autoRollup') === 'on';
             const result = await mutation<{ issue: Issue }>('issue_create', {
               workspaceId: selected.id,
               ...formKey(data),
               title: String(data.get('title')),
               description: String(data.get('description') ?? ''),
+              ...(priority !== 2 ? { priority } : {}),
+              ...(autoRollup ? { autoRollup: true } : {}),
               ...(!selected.commonDir
                 ? { artifactMode: 'artifact', artifactReason: 'Non-Git workspace delivery' }
                 : {})
@@ -118,6 +122,19 @@ export function IssueForm({
             <Field label={t('What you want (optional)')}>
               <textarea name="description" rows={5} />
             </Field>
+            <Field label={t('Priority')}>
+              <select name="priority" defaultValue={2}>
+                <option value={0}>{t('P0 · Critical')}</option>
+                <option value={1}>{t('P1 · High')}</option>
+                <option value={2}>{t('P2 · Normal')}</option>
+                <option value={3}>{t('P3 · Low')}</option>
+                <option value={4}>{t('P4 · Lowest')}</option>
+              </select>
+            </Field>
+            <label className="check-row">
+              <input type="checkbox" name="autoRollup" defaultChecked />
+              {t('Auto-complete parent when all sub-requirements pass')}
+            </label>
           </div>
           {footer('Create')}
         </AsyncForm>

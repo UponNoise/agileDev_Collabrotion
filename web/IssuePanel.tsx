@@ -21,6 +21,7 @@ import {
   enrichHistoryEvents,
   historyAuditRow,
   isActiveAgent,
+  issueDepthInList,
   issueIconKind,
   issueStatusForPacket,
   issueSteps,
@@ -241,6 +242,27 @@ export function IssuePanel({
   const [actionError, setActionError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [inspectRun, setInspectRun] = useState<Run | null>(null);
+  const [priorityBusy, setPriorityBusy] = useState(false);
+  const depth = useMemo(() => issueDepthInList(issue, workspace.issues), [issue, workspace.issues]);
+
+  async function updatePriority(next: number) {
+    if (priorityBusy || !online || next === issue.priority) return;
+    setPriorityBusy(true);
+    setActionError(null);
+    try {
+      await mutation('issue_update', {
+        workspaceId: issue.workspaceId,
+        issueId: issue.id,
+        expectedVersion: issue.version,
+        priority: next,
+      });
+      onRefresh();
+    } catch (failure) {
+      setActionError(errorText(failure));
+    } finally {
+      setPriorityBusy(false);
+    }
+  }
 
   useEffect(() => {
     setTab('overview');
@@ -598,7 +620,24 @@ export function IssuePanel({
         <div className="issue">
           <div className="i-main">
             <div className="ihead6">
-              <h1>{issue.titleSuffix}</h1>
+              <div className="ihead-row">
+                <h1>{issue.titleSuffix}</h1>
+                {!['DONE', 'ABANDONED'].includes(issue.state) ? (
+                  <select
+                    className="prio-inline"
+                    aria-label={t('Priority')}
+                    value={issue.priority}
+                    disabled={!online || priorityBusy}
+                    onChange={event => void updatePriority(Number(event.target.value))}
+                  >
+                    <option value={0}>{t('P0 · Critical')}</option>
+                    <option value={1}>{t('P1 · High')}</option>
+                    <option value={2}>{t('P2 · Normal')}</option>
+                    <option value={3}>{t('P3 · Low')}</option>
+                    <option value={4}>{t('P4 · Lowest')}</option>
+                  </select>
+                ) : null}
+              </div>
               {primaryRoute || actions.work.length || actions.lifecycle.length || actions.more.length ? <div className="act-bar" role="group" aria-label={t('Issue actions')}>
                 {primaryRoute && actions.primary ? <a className="btn primary sm" href={routeUrl(primaryRoute)} onClick={event => follow(event, primaryRoute)}>{t(actions.primary.labelKey)}</a> : null}
                 {actions.work.map(action => <button key={action.id} type="button" className={`btn sm ${action.tier}`} disabled={!online} onClick={() => void runIssueAction(action.id)}>{t(action.labelKey)}</button>)}
@@ -789,7 +828,7 @@ export function IssuePanel({
                   </CollapsibleSection>
                 ) : null}
 
-                {!issue.parentId ? (
+                {depth < 3 ? (
                   <CollapsibleSection
                     title={t('Tasks')}
                     preview={childTasks.length === 1 ? t('1 task') : childTasks.length ? t('{count} tasks').replace('{count}', String(childTasks.length)) : ''}

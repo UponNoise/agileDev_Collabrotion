@@ -146,7 +146,7 @@ export interface Issue {
   finalReview: string | null; savedState: { state: State; stage: Issue['stage'] } | null;
   qaAssignee?: string; qaHarness?: Harness; checkProfileIds?: string[];
   artifactMode?: 'git' | 'artifact'; artifactReason?: string; acceptedDigest?: string; gitSubmissionId?: string;
-  aggregate?: boolean; planId?: string; scopeDecisionId?: string; unmanagedExecution?: boolean; estimate?: { value: number; unit: 'hours' | 'points'; confidence: 'low' | 'medium' | 'high' } | null; iteration?: string | null; iterationId?: string | null; legacyIterationLabel?: string | null;
+  aggregate?: boolean; autoRollup?: boolean; planId?: string; scopeDecisionId?: string; unmanagedExecution?: boolean; estimate?: { value: number; unit: 'hours' | 'points'; confidence: 'low' | 'medium' | 'high' } | null; iteration?: string | null; iterationId?: string | null; legacyIterationLabel?: string | null;
 }
 export class DomainError extends Error {
   constructor(public code: string, message: string, public statusCode = 409, public details?: unknown, public remedy?: unknown) { super(message); }
@@ -210,7 +210,7 @@ export const schemas = {
   agent_disable: z.object({ ...scoped, ...mutation, actorId: id, reason: z.string().min(1).max(1000).optional() }).strict(),
   join_request_decide: z.object({ ...scoped, ...mutation, requestId: id, expectedVersion: z.number().int().positive(), decision: z.enum(['APPROVE', 'REFUSE']) }).strict(),
   actor_enroll: z.object({ ...scoped, ...mutation, role: z.enum(agentRoles), name: z.string().min(1).max(120) }).strict(),
-  issue_create: z.object({ ...scoped, ...mutation, parentId: id.optional(), expectedParentVersion: z.number().int().positive().optional(), title: z.string().min(1).max(300), description: z.string().max(65536).default(''), agentSpec: z.string().max(65536).optional(), criteria: z.array(id).max(100).default([]), artifactMode: z.enum(['git', 'artifact']).optional(), artifactReason: text.optional() }).strict(),
+  issue_create: z.object({ ...scoped, ...mutation, parentId: id.optional(), expectedParentVersion: z.number().int().positive().optional(), title: z.string().min(1).max(300), description: z.string().max(65536).default(''), agentSpec: z.string().max(65536).optional(), criteria: z.array(id).max(100).default([]), priority: z.number().int().min(0).max(4).optional(), autoRollup: z.boolean().optional(), artifactMode: z.enum(['git', 'artifact']).optional(), artifactReason: text.optional() }).strict(),
   issue_get: z.object({ ...target, view: z.enum(['summary','full']).default('summary') }).strict(),
   design_get: z.object({
     ...target,
@@ -219,7 +219,7 @@ export const schemas = {
     limit: z.number().int().min(1).max(100).default(20)
   }).strict(),
   issue_list: z.object({ ...scoped, state: z.enum(states).optional(), limit: z.number().int().min(1).max(100).default(20), offset: z.number().int().min(0).default(0), view: z.enum(['summary','full']).default('summary') }).strict(),
-  issue_update: z.object({ ...change, title: z.string().min(1).max(300).optional(), description: z.string().max(65536).optional(), agentSpec: z.string().max(65536).optional(), criteria: z.array(id).max(100).optional(),...schedule,memberships: z.array(iterationMembershipPreconditionSchema).max(100).default([]) },retiredIterationError).strict(),
+  issue_update: z.object({ ...change, title: z.string().min(1).max(300).optional(), description: z.string().max(65536).optional(), agentSpec: z.string().max(65536).optional(), criteria: z.array(id).max(100).optional(), autoRollup: z.boolean().optional(), ...schedule,memberships: z.array(iterationMembershipPreconditionSchema).max(100).default([]) },retiredIterationError).strict(),
   plan_apply: z.object({ ...change,memberships: z.array(iterationMembershipPreconditionSchema).max(100).default([]),expectedPlanId: id.nullable().default(null),designId: id.nullable(),mode: z.enum(['DRAFT','READY']),tasks: z.array(planTask).max(100),integrationCriteria: z.array(id).max(100).default([]),overlapReasons: z.record(id,text).refine(value => Object.keys(value).length <= 100).default({}),reason: text }).strict(),
   plan_get: z.object({ ...target,planId: id.optional(),view: z.enum(['summary','full']).default('summary'),offset: z.number().int().nonnegative().default(0),limit: z.number().int().min(1).max(100).default(20) }).strict(),
   scope_get: z.object({ ...target,offset: z.number().int().nonnegative().default(0),limit: z.number().int().min(1).max(100).default(20) }).strict(),

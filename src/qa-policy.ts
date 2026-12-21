@@ -8,6 +8,7 @@ import { inside } from './paths.js';
 import { currentPlan, isAggregate, planChildren, planCoverage } from './planning.js';
 import { isDisabled } from './identities.js';
 import { inScopeChildren, scopeState } from './scope.js';
+import { rootIssue } from './hierarchy.js';
 import { getCheckProfile, prepareAcceptance, profileApproved } from './acceptance.js';
 
 export function candidateSnapshot(store: Store, issue: Issue) {
@@ -26,7 +27,12 @@ export function integrationManifest(store: Store, issue: Issue): IntegrationMani
   if (!plan || !coverage.ready) throw new DomainError('PLAN_NOT_READY','Integration requires current complete criterion coverage',409,{ blockers: coverage.blocking });
   const children = inScopeChildren(store,issue);
   if (children.some(child => child.state !== 'DONE')) throw new DomainError('CHILDREN_INCOMPLETE','Finish every in-scope child before preparing integration');
-  const manifest = children.map(child => {
+  const leafChildren = (node: Issue): Issue[] => {
+    if (node.candidate?.snapshotId) return [node];
+    const subs = inScopeChildren(store, node);
+    return subs.length ? subs.flatMap(leafChildren) : [node];
+  };
+  const manifest = children.flatMap(leafChildren).map(child => {
     const digest = acceptanceDigest(store,child);
     if (child.acceptedDigest !== digest || !store.list<any>('delivery_approval',issue.workspaceId).some(a => a.issueId === child.id && a.digest === digest && a.decision === 'ACCEPT' && store.get<Actor>('actor',a.actorId).role === 'human')) throw new DomainError('CHILD_ACCEPTANCE_STALE','Integration requires each exact accepted child snapshot');
     const snapshot = store.get<Snapshot>('snapshot',child.candidate!.snapshotId!);
@@ -92,7 +98,7 @@ export function acceptanceDigest(store: Store, issue: Issue) {
     if (review.issueId !== issue.id || review.candidateId !== issue.candidate!.id || review.snapshotId !== snapshot.id || review.stage !== stage || review.verdict !== 'PASS') throw new DomainError('EVIDENCE_STALE','Review does not approve the current snapshot');
     if (stage === 'QA') { const report = store.get<QaReport>('qa_report',review.reportId); if (report.verdict !== 'PASS' || report.snapshotId !== snapshot.id || store.get<Run>('run',report.runId).state !== 'SUCCEEDED') throw new DomainError('EVIDENCE_STALE','Independent QA has not completed successfully'); }
   }
-  const root = issue.parentId ? store.get<Issue>('issue',issue.parentId) : issue;
+  const root = rootIssue(store, issue);
   const design = root.designId ? store.get<any>('design',root.designId) : null;
   if (!design || design.status !== 'APPROVED' || design.id !== issue.candidate!.designId) throw new DomainError('APPROVAL_STALE','The candidate must match the current approved design');
   if (design.requirementDescription !== root.description) throw new DomainError('DESIGN_SCOPE_STALE','Current acceptance requires a design bound to the requirement scope');
