@@ -9,6 +9,7 @@ const pairs: [string, string][] = [
   ['Verify the required harness again before resuming.', '请重新验证所需的开发环境再恢复。'],
   ['The agent made no progress. Review its instructions before resuming.', '智能体未推进工作，请检查任务说明再恢复。'],
   ['The run failed. Check the run details before resuming.', '运行失败，请查看运行详情再恢复。'],
+  ['Model usage limit reached. Switch to another model or wait for the quota to reset before resuming.', '模型使用额度已用完，自动流转已暂停。请在设置中切换其他模型，或等额度恢复后再恢复。'],
   ['The service refused the step. Check the issue before resuming.', '服务拒绝执行此步骤，请检查事项再恢复。'],
   ['Model', '模型'],
   ['Effort', '推理强度'],
@@ -1049,6 +1050,7 @@ export const sentencePairs: [string, string][] = [
   ['Nothing was recorded; your input is kept', '没有记录成功，已保留你的输入'],
   ['{harness} could not be started', '没能启动 {harness}'],
   ['The model service returned an error; this run produced nothing', '模型服务返回错误，这次运行没有产出'],
+  ['{harness} reached its model usage limit; switch models or retry after the quota resets', '{harness} 的模型使用额度已用完；请切换其他模型，或等额度恢复后再重试'],
   ['The model settings are incomplete; check the launch settings', '模型设置不完整，请检查启动设置'],
   ['The run was not started: AgileDev could not keep your other MCP servers out of it. Run the diagnostics or check your DSH configuration.', '运行没有启动：无法把你配置的其他 MCP 服务挡在这次运行之外。请运行诊断命令或检查 DSH 配置。'],
   ['DSH did not start: your Windows account needs Full control on the run directory. Add it there, or move the data folder into your user folder', 'DSH 没有启动：你的账户对运行目录缺少完全控制权限。请给运行目录加上完全控制，或把数据目录移到用户主目录下'],
@@ -1476,6 +1478,7 @@ const cardPairs: [string, string][] = [
   ['QA report', '独立测试报告'],
   ['Delivered files', '交付文件'],
   ['Criteria results', '验收标准结果'],
+  ['Flow alert', '流转提醒'],
   ['No messages or stage handoffs yet.', '暂无讨论或阶段交接记录。']
 ];
 const zh = new Map([...pairs, ...cardPairs]);

@@ -234,7 +234,13 @@ export class FlowDriver {
     if (stopped(issue) || activePauses(this.store, workspaceId).some(pause => pause.issueId === issueId)) return;
     const kind = run.kind ?? 'implementation';
     if (run.state === 'FAILED') {
-      if (errorCode === 'HARNESS_NOT_VERIFIED' || errorCode === 'HARNESS_UNAVAILABLE') {
+      if (errorCode === 'USAGE_LIMIT_REACHED') {
+        this.pause(workspaceId, issue, 'USAGE_LIMIT_REACHED', {
+          runId, role: kind === 'implementation' ? 'worker' : kind, harness,
+          model: run.modelSettings?.model?.value ?? null,
+          summary: run.summary?.slice(0, 400) ?? null,
+        });
+      } else if (errorCode === 'HARNESS_NOT_VERIFIED' || errorCode === 'HARNESS_UNAVAILABLE') {
         this.pause(workspaceId, issue, 'HARNESS_UNAVAILABLE', { runId, role: kind === 'implementation' ? 'worker' : kind, harness });
       } else {
         this.pause(workspaceId, issue, 'RUN_FAILED', { runId, kind, errorCode });

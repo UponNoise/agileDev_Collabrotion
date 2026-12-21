@@ -161,6 +161,7 @@ const errorKeys: Record<string, string> = {
   HARNESS_UNAVAILABLE: '{harness} could not be started',
   LAUNCH_FAILED: '{harness} could not be started',
   PROVIDER_FAILED: 'The model service returned an error; this run produced nothing',
+  USAGE_LIMIT_REACHED: '{harness} reached its model usage limit; switch models or retry after the quota resets',
   DSH_SESSION_FAILED: 'The model service returned an error; this run produced nothing',
   EXECUTION_FAILED: 'The model service returned an error; this run produced nothing',
   PROVIDER_ID_REQUIRED: 'The model service returned an error; this run produced nothing',
@@ -237,6 +238,7 @@ export const pauseLabels: Record<AutomationPause['reason'], string> = {
   HARNESS_UNAVAILABLE: 'Verify the required harness again before resuming.',
   NO_PROGRESS: 'The agent made no progress. Review its instructions before resuming.',
   RUN_FAILED: 'The run failed. Check the run details before resuming.',
+  USAGE_LIMIT_REACHED: 'Model usage limit reached. Switch to another model or wait for the quota to reset before resuming.',
   STEP_REFUSED: 'The service refused the step. Check the issue before resuming.'
 };
 

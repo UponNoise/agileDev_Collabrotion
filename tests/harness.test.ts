@@ -80,9 +80,9 @@ test('Codex chooses the newest visible Sol and records when it inherits the harn
     };
     assert.equal((await (await adapter.start(launch)).result).outcome, 'succeeded');
     const args = () => JSON.parse(readFileSync(join(root, 'codex-args.json'), 'utf8')) as string[];
-    assert.ok(args().includes('model="gpt-6.10-sol"'));
-    assert.ok(args().includes('model_reasoning_effort="high"'));
-    assert.deepEqual(settings, { model: { value: 'gpt-6.10-sol', source: 'codex-cache' }, reasoningEffort: { value: 'high', source: 'managed-default' } });
+    assert.ok(args().includes('model="gpt-8-astra"'));
+    assert.ok(args().includes('model_reasoning_effort="medium"'));
+    assert.deepEqual(settings, { model: { value: 'gpt-8-astra', source: 'codex-cache' }, reasoningEffort: { value: 'medium', source: 'managed-default' } });
     writeFileSync(cache, '{broken');
     assert.equal((await (await adapter.start(launch)).result).outcome, 'succeeded');
     assert.ok(!args().some(value => /^(model|model_reasoning_effort)=/.test(value)));

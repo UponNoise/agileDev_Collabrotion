@@ -1083,6 +1083,7 @@ export function IssuePanel({
                       PRE_QA_REVIEW: 'Initial review',
                       QA_REPORT: 'QA report',
                       FINAL_REVIEW: 'Final review',
+                      ALERT: 'Flow alert',
                     };
                     const timelineItems = [
                       ...handoffs.map(item => ({ type: 'handoff' as const, at: item.createdAt, item })),
