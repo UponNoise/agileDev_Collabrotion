@@ -1,5 +1,15 @@
 # Implementation evidence and remaining work
 
+## Unattended two-harness trial, 2026-12-21
+
+Installed portable `0.1.0-6af8f33` ran one disposable requirement with private data and no production changes. Before launch the operator confirmed inherited `WRITE_DAC` and `WRITE_OWNER` on a fresh workspace and separate temporary and service data directories. DSH 0.3.0-rc.4 (`deepseek-official/deepseek-flash`, max) handled lead, PM and QA. Codex CLI 0.179.0-alpha.5.1 (`gpt-6.2-sol`, high) handled implementation.
+
+The fixture owner created the requirement (#11) and approved its exact design (#18, 06:17:03.778 UTC). Direct assignment (#22) and dispatch (#23) led to an initial lead rejection (#37) because the deliberately partial prototype lacked `sameLabel` for AC2. Automatic rework from the candidate (#39) passed initial review (#53). The PM configured QA (#58). All three QA checks (#64, #66, #68) exited 0 with 14,510 cumulative assertions. QA passed (#70) and final lead approval opened `USER_ACCEPTANCE` (#75, 06:25:03.000 UTC).
+
+**All nine automated runs succeeded**, including the run that reported the rejection. There were no owner events from #19 through the last run's success (#76). Design approval to `USER_ACCEPTANCE` took 479.222 seconds. An independent oracle passed 36/36 cases on the sealed artifact before a test-only `delivery_decide` (#77) moved the fixture to `DONE`, 584.232 seconds after creation. This decision conveys no user or release approval.
+
+The [branch preflight script](local-development.md#preflight-a-windows-dsh-and-codex-deployment) separately passed against the private data after the measured window. The installed build did not include that script. B35/AC64 remains open because the trial used two harnesses and exercised no QA rejection.
+
 ## Local harness and scheduling checks, 2026-12-19
 
 The development build based on `8a8da68` checks the effective DSH MCP configuration after disabling its manager for a managed run. It keeps the DSH provider key out of the AgileDev MCP bridge. Disposable verification recorded passes for DSH lead, PM and QA and a Codex worker. These records apply to the tested installations and can become stale after launcher changes.
