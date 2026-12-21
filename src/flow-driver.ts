@@ -4,6 +4,7 @@ import { DomainError, liveRunStates, seatRoles, type Actor, type AutomationPause
 import type { HarnessVerificationProvider } from './harness-verification.js';
 import { planCoverage } from './planning.js';
 import { inScopeChildren } from './scope.js';
+import { ancestorHeldOrAbandoned, descendants, effectivePriority, rootIssue } from './hierarchy.js';
 import { queueSeatRun } from './seat-runs.js';
 import { canonical, type Store } from './store.js';
 import type { Workflow } from './workflow.js';
@@ -65,7 +66,16 @@ export class FlowDriver {
     }
     if (this.dailyLimitReached(actor, workspaceId, limits.dailyRuns) || !since) return;
 
-    for (const { id } of this.store.list<Issue>('issue', workspaceId)) {
+    const orderedIssues = this.store.list<Issue>('issue', workspaceId).sort((a, b) => {
+      const eff = effectivePriority(this.store, a) - effectivePriority(this.store, b);
+      if (eff !== 0) return eff;
+      if (a.priority !== b.priority) return a.priority - b.priority;
+      const aBlocked = a.dependencies.some(dep => this.store.get<Issue>('issue', dep).state !== 'DONE') ? 1 : 0;
+      const bBlocked = b.dependencies.some(dep => this.store.get<Issue>('issue', dep).state !== 'DONE') ? 1 : 0;
+      if (aBlocked !== bBlocked) return aBlocked - bBlocked;
+      return a.key.localeCompare(b.key);
+    });
+    for (const { id } of orderedIssues) {
       let started: boolean;
       try {
         started = this.store.db.transaction(() => this.evaluateIssue(actor, this.store.get<Issue>('issue', id), settings, since, blocked)).immediate();
@@ -90,23 +100,23 @@ export class FlowDriver {
   }
 
   private eligible(issue: Issue, since: EnabledSince) {
-    const rootId = issue.parentId ?? issue.id;
+    const root = rootIssue(this.store, issue);
+    const familyIds = [root.id, ...descendants(this.store, root).map(item => item.id)];
+    const placeholders = familyIds.map(() => '?').join(', ');
     return !!this.store.db.prepare(`
       SELECT 1 FROM events AS event
       JOIN records AS actor ON actor.kind = 'actor' AND actor.id = event.actor_id
       WHERE event.workspace_id = ? AND event.sequence > ? AND json_extract(actor.data, '$.role') = 'human'
-        AND (event.target_id = ? OR event.target_id IN (
-          SELECT id FROM records WHERE kind = 'issue' AND workspace_id = ? AND json_extract(data, '$.parentId') = ?
-        ))
+        AND event.target_id IN (${placeholders})
       LIMIT 1
-    `).get(issue.workspaceId, since.sequence, rootId, issue.workspaceId, rootId);
+    `).get(issue.workspaceId, since.sequence, ...familyIds);
   }
 
   private evaluateIssue(actor: Actor, issue: Issue, settings: AutomationSettings, since: EnabledSince, blocked: ReadonlySet<SeatRole>): boolean {
     const { id: issueId, workspaceId, version: issueVersion } = issue;
     if (stopped(issue)) return false;
     const parent = issue.parentId ? this.store.get<Issue>('issue', issue.parentId) : null;
-    if (parent?.state === 'ON_HOLD' || parent?.state === 'ABANDONED') return false;
+    if (ancestorHeldOrAbandoned(this.store, issue)) return false;
     if (this.store.list<Run>('run', workspaceId).some(run =>
       ((run.issueId === issueId && run.kind !== 'consult') || (run.issueId === issue.parentId && run.kind === 'pm'))
       && liveRunStates.includes(run.state as typeof liveRunStates[number]))) return false;

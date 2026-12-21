@@ -21,6 +21,7 @@ import { githubCommitUrl, inspectGitBinding, normalizeLegacyAttempt, submissionE
 import { workspaceView,issueView,runsView } from './web-views.js';
 import { currentPlan, isAggregate, planChildren, planCoverage, planScope, validateDependencyGraph } from './planning.js';
 import { inScopeChildren, scopeBinding, scopeState, taskScopeHash } from './scope.js';
+import { ancestors, ancestorHeldOrAbandoned, descendants, hasAncestorState, issueDepth, MAX_HIERARCHY_DEPTH, rootIssue } from './hierarchy.js';
 import { InboxPolicy, inboxAgingGaps, inboxList, inboxSettings, updateInboxSettings } from './inbox.js';
 import { rejectionContext } from './rejection-context.js';
 import { blockerDetail, briefDefect, briefIssue, briefRun, briefText, isPlanningBlocker, issueStatus, waitingParty, type IssueAction } from './issue-brief.js';
@@ -230,7 +231,7 @@ export class Workflow {
     }
     if (op === 'design_get') {
       const issue = s.issue(actor, workspace.id, a.issueId);
-      const root = issue.parentId ? s.issue(actor, workspace.id, issue.parentId) : issue;
+      const root = rootIssue(s, issue);
       const designId = a.designId ?? root.designId;
       const design = designId ? s.get<Design>('design', designId) : null;
       if (design && design.issueId !== root.id) {
@@ -315,7 +316,7 @@ export class Workflow {
   }
   private issuePacket(actor: Actor, issue: Issue, workspace: Workspace, full: boolean) {
     const s = this.store;
-    const root = issue.parentId ? s.get<Issue>('issue', issue.parentId) : issue;
+    const root = rootIssue(s, issue);
     const design = this.design(issue);
     const decisionRow = design ? s.db.prepare(`
       SELECT data FROM records
@@ -536,7 +537,7 @@ export class Workflow {
     return actions;
   }
   design(issue: Issue): Design | null {
-    const root = issue.parentId ? this.store.get<Issue>('issue', issue.parentId) : issue;
+    const root = rootIssue(this.store, issue);
     return root.designId ? this.store.get<Design>('design', root.designId) : null;
   }
   private inboxPolicy(): InboxPolicy {
@@ -559,7 +560,7 @@ export class Workflow {
     if (this.unmanagedWork(i)) blocking.push('UNMANAGED_EXECUTION');
     if (this.defects().needsScopeRevision(i)) blocking.push('SCOPE_REVISION_REQUIRED');
     if (i.lease && i.lease.expiresAt <= this.now()) blocking.push('LEASE_EXPIRED');
-    const workspace = this.store.get<Workspace>('workspace',i.workspaceId); const root = i.parentId ? this.store.get<Issue>('issue',i.parentId) : i;
+    const workspace = this.store.get<Workspace>('workspace',i.workspaceId); const root = rootIssue(this.store, i);
     if (i.artifactMode !== 'artifact' && root.designBindingId && root.designBindingId !== workspace.gitBindingId) blocking.push('DESIGN_BINDING_STALE');
     if (this.design(i)?.status !== 'APPROVED') blocking.push('DESIGN_APPROVAL_REQUIRED');
     if (!i.assignee) blocking.push('ASSIGNEE_REQUIRED');
@@ -567,9 +568,10 @@ export class Workflow {
     if (admission && i.harness && this.dispatchAvailable && !this.dispatchAvailable(i.harness)) blocking.push('HARNESS_NOT_VERIFIED');
     if (!i.criteria.length) blocking.push('CRITERIA_REQUIRED');
     if (!i.description.trim()) blocking.push('SCOPE_REQUIRED');
-    if (i.state === 'ON_HOLD' || (i.parentId && this.store.get<Issue>('issue', i.parentId).state === 'ON_HOLD')) blocking.push('ON_HOLD');
+    if (i.state === 'ON_HOLD' || hasAncestorState(this.store, i, 'ON_HOLD')) blocking.push('ON_HOLD');
     if (i.dependencies.some(id => this.store.get<Issue>('issue', id).state !== 'DONE')) blocking.push('DEPENDENCY_BLOCKED');
-    if (inScopeChildren(this.store,i).some(child => child.state !== 'DONE')) blocking.push('CHILDREN_INCOMPLETE');
+    const moduleOwned = Boolean(i.parentId && i.assignee);
+    if (!moduleOwned && inScopeChildren(this.store,i).some(child => child.state !== 'DONE')) blocking.push('CHILDREN_INCOMPLETE');
     if (i.parentId) { const scope = scopeState(this.store,i); if (scope.status === 'EXCLUDED') blocking.push('SCOPE_EXCLUDED'); blocking.push(...scope.blocking); }
     const d = this.design(i);
     if (d && d.requirementDescription !== root.description) blocking.push('DESIGN_SCOPE_STALE');
@@ -661,8 +663,46 @@ export class Workflow {
       hash: hash(canonical(hashInput))
     };
     this.store.put('design',design,issue.workspaceId); issue.designId = design.id; issue.criteria = design.criteria; this.invalidate(issue);
-    for (const child of this.store.list<Issue>('issue',issue.workspaceId).filter(c => c.parentId === issue.id && c.state !== 'ABANDONED')) { this.invalidate(child); this.save(actor,'design_invalidated',child,{ designId: design.id }); }
+    for (const child of descendants(this.store, issue).filter(c => c.state !== 'ABANDONED')) { this.invalidate(child); this.save(actor,'design_invalidated',child,{ designId: design.id }); }
     return design;
+  }
+  private rollupCompletedAncestors(actor: Actor, completed: Issue) {
+    const s = this.store;
+    // If an intermediate module was dispatched & completed directly, mark its unstarted covered children DONE too.
+    if (completed.parentId) {
+      for (const child of inScopeChildren(s, completed)) {
+        if (child.state !== 'DONE' && child.state !== 'ABANDONED') {
+          child.state = 'DONE';
+          child.stage = null;
+          child.lease = null;
+          this.save(actor, 'completed_by_parent_module', child, { parentId: completed.id, parentKey: completed.key });
+        }
+      }
+    }
+    let current = completed;
+    while (current.parentId) {
+      const parent = s.get<Issue>('issue', current.parentId);
+      if (['DONE', 'ABANDONED', 'ON_HOLD'].includes(parent.state)) break;
+      const children = inScopeChildren(s, parent);
+      if (!children.length || children.some(child => child.state !== 'DONE')) break;
+      if (parent.parentId) {
+        parent.state = 'DONE';
+        parent.stage = null;
+        parent.lease = null;
+        this.save(actor, 'children_completed_rollup', parent, { childIds: children.map(child => child.id) });
+        current = parent;
+        continue;
+      }
+      const plan = currentPlan(s, parent);
+      const hasIntegrationCriteria = Boolean(plan?.integrationCriteria.length);
+      if (parent.autoRollup && !hasIntegrationCriteria) {
+        parent.state = 'DONE';
+        parent.stage = null;
+        parent.lease = null;
+        this.save(actor, 'parent_auto_completed', parent, { childIds: children.map(child => child.id) });
+      }
+      break;
+    }
   }
   private integrationIdle(issue: Issue) {
     return isAggregate(this.store,issue) && issue.state === 'IN_PROGRESS' && !issue.lease && !issue.candidate;
@@ -674,15 +714,16 @@ export class Workflow {
     return !['DONE', 'ABANDONED', 'USER_ACCEPTANCE'].includes(issue.state) && !(issue.state === 'LEAD_REVIEW' && issue.stage === 'FINAL');
   }
   private assertParentMutable(issue: Issue) {
-    const root = issue.parentId ? this.store.get<Issue>('issue',issue.parentId) : issue;
-    if (issue.parentId && ['DONE','ABANDONED'].includes(root.state)) throw new DomainError('PARENT_CLOSED','Reopen the parent before changing child scope');
+    const root = rootIssue(this.store, issue);
+    if (issue.parentId && hasAncestorState(this.store, issue, 'DONE', 'ABANDONED')) throw new DomainError('PARENT_CLOSED','Reopen the parent before changing child scope');
     if (this.store.list<Run>('run',issue.workspaceId).some(r => r.issueId === root.id && ownsIssueExecution(r))) throw new DomainError('RUN_EXISTS','Reconcile the parent integration execution before changing its scope');
   }
   private childScopeChanged(actor: Actor, child: Issue) {
     if (!child.parentId) return;
-    const root = this.store.get<Issue>('issue',child.parentId);
-    if (root.candidate || root.lease) { this.invalidate(root); if (!['ON_HOLD','ABANDONED'].includes(root.state)) root.state = 'IN_PROGRESS'; }
-    this.save(actor,'child_scope_changed',root,{ childId: child.id,scopeRevision: child.scopeRevision });
+    for (const anc of ancestors(this.store, child)) {
+      if (anc.candidate || anc.lease) { this.invalidate(anc); if (!['ON_HOLD','ABANDONED'].includes(anc.state)) anc.state = 'IN_PROGRESS'; }
+      this.save(actor,'child_scope_changed',anc,{ childId: child.id,scopeRevision: child.scopeRevision });
+    }
   }
   private setDependencies(actor: Actor, issue: Issue, dependencies: string[], graph?: Issue[]) {
     requireRole(actor,'human','lead','pm');
@@ -884,9 +925,9 @@ export class Workflow {
       ? s.list<any>('delivery_approval',issue.workspaceId).findLast(a => a.issueId === issue.id && a.candidateId === issue.candidate?.id && a.digest === digest && a.decision === 'ACCEPT' && s.get<Actor>('actor',a.actorId).role === 'human')
       : undefined;
     if (!approved) blockers.push('HUMAN_ACCEPTANCE_REQUIRED');
-    if (issue.parentId && ['ON_HOLD','ABANDONED'].includes(s.get<Issue>('issue',issue.parentId).state)) blockers.push('ANCESTOR_BLOCKED');
+    if (ancestorHeldOrAbandoned(s, issue)) blockers.push('ANCESTOR_BLOCKED');
     if (issue.state !== 'USER_ACCEPTANCE') blockers.push('DELIVERY_NOT_READY');
-    if (inScopeChildren(s,issue).some(c => c.state !== 'DONE')) blockers.push('CHILDREN_INCOMPLETE');
+    if (!issue.parentId && inScopeChildren(s,issue).some(c => c.state !== 'DONE')) blockers.push('CHILDREN_INCOMPLETE');
     if (issue.dependencies.some(id => s.get<Issue>('issue',id).state !== 'DONE')) blockers.push('DEPENDENCY_BLOCKED');
     if (s.list<Run>('run',issue.workspaceId).some(r => r.issueId === issue.id && ownsIssueExecution(r))) blockers.push('RUN_STILL_LIVE');
     const openDefects = s.list<any>('defect',issue.workspaceId).filter(d => d.issueId === issue.id && d.state === 'OPEN');
@@ -1090,8 +1131,8 @@ export class Workflow {
       if (a.parentId) {
         const parent = s.issue(actor, w.id, a.parentId);
         version(parent, a.expectedParentVersion);
-        if (parent.parentId) throw new DomainError('HIERARCHY_LIMIT', 'Tasks cannot contain child tasks');
-        if (['DONE', 'ABANDONED'].includes(parent.state)) throw new DomainError('PARENT_CLOSED', 'Reopen the parent before adding scope');
+        if (issueDepth(s, parent) >= MAX_HIERARCHY_DEPTH - 1) throw new DomainError('HIERARCHY_LIMIT', `Requirements support at most ${MAX_HIERARCHY_DEPTH} hierarchy levels`);
+        if (['DONE', 'ABANDONED'].includes(parent.state) || ancestorHeldOrAbandoned(s, parent)) throw new DomainError('PARENT_CLOSED', 'Reopen the parent before adding scope');
         this.assertParentMutable(parent);
         if (planChildren(s,parent).length >= 100) throw new DomainError('PLAN_SIZE_LIMIT','A requirement supports at most 100 tasks');
         if (actor.role !== 'human' && !/^\[(Feature|Fix|Refactor|Test|Docs|Research)\] [^:]+: .+ -> .+$/.test(a.title)) throw new DomainError('TITLE_FORMAT', 'Use [Type] Area: action -> outcome for the child suffix');
@@ -1100,8 +1141,8 @@ export class Workflow {
         this.save(actor, 'scope_child_added', parent);
       }
       w.sequence++; s.put('workspace', w, w.id);
-      const i: Issue = { id: randomUUID(), workspaceId: w.id, key: `${w.prefix}-${String(w.sequence).padStart(4, '0')}`, parentId: a.parentId ?? null, title: a.title, description: a.description, ...(a.agentSpec ? { agentSpec: a.agentSpec } : {}), criteria: [...new Set<string>(a.criteria)], version: 1, scopeRevision: 1, state: 'NOT_STARTED', stage: null, assignee: null, harness: null, dependencies: [], priority: 2, plannedStart: null, dueDate: null, designId: null, fence: 0, lease: null, candidate: null, initialReview: null, qaReview: null, finalReview: null, savedState: null };
       const parent = a.parentId ? s.get<Issue>('issue',a.parentId) : null;
+      const i: Issue = { id: randomUUID(), workspaceId: w.id, key: `${w.prefix}-${String(w.sequence).padStart(4, '0')}`, parentId: a.parentId ?? null, title: a.title, description: a.description, ...(a.agentSpec ? { agentSpec: a.agentSpec } : {}), criteria: [...new Set<string>(a.criteria)], version: 1, scopeRevision: 1, state: 'NOT_STARTED', stage: null, assignee: null, harness: null, dependencies: [], priority: a.priority ?? parent?.priority ?? 2, ...(a.autoRollup !== undefined ? { autoRollup: a.autoRollup } : {}), plannedStart: null, dueDate: null, designId: null, fence: 0, lease: null, candidate: null, initialReview: null, qaReview: null, finalReview: null, savedState: null };
       const gitDelivery = !!w.commonDir && !!w.gitBindingId;
       i.artifactMode = parent?.artifactMode ?? a.artifactMode ?? (gitDelivery ? 'git' : 'artifact');
       i.artifactReason = parent?.artifactReason ?? a.artifactReason ?? (!gitDelivery ? (w.commonDir ? 'Local Git workspace without GitHub binding' : 'Non-Git workspace delivery') : undefined);
@@ -1258,7 +1299,9 @@ export class Workflow {
       const blockers = this.closureBlockers(i);
       if (blockers.length) throw new DomainError('CLOSURE_BLOCKED', 'Completion needs every closure check to pass; nothing was changed', 409, { blockers });
       i.state = 'DONE';
-      return { ...this.save(actor,op,i,{ closureBlocked: blockers,...(grant ? { grantId: grant.id,grantorId: grant.grantorId } : {}) }),closureBlocked: blockers };
+      const saved = this.save(actor,op,i,{ closureBlocked: blockers,...(grant ? { grantId: grant.id,grantorId: grant.grantorId } : {}) });
+      this.rollupCompletedAncestors(actor, s.get<Issue>('issue', i.id));
+      return { ...saved, closureBlocked: blockers };
     }
     if (op === 'qa_configure') {
       requireRole(actor,'human','lead','pm');
@@ -1323,11 +1366,13 @@ export class Workflow {
       else {
         i.acceptedDigest = a.digest;
         const children = inScopeChildren(s,i);
-        if (children.some(c => c.state !== 'DONE')) throw new DomainError('CHILDREN_INCOMPLETE','Parent acceptance requires every in-scope child to be implemented');
+        if (!i.parentId && children.some(c => c.state !== 'DONE')) throw new DomainError('CHILDREN_INCOMPLETE','Parent acceptance requires every in-scope child to be implemented');
         if (!i.initialReview || !i.qaReview || !i.finalReview || this.design(i)?.status !== 'APPROVED') throw new DomainError('EVIDENCE_MISSING','Current design, lead reviews, and QA are required');
         if (!this.closureBlockers(i).length) i.state = 'DONE';
       }
-      return { ...this.save(actor,op,i,{ approvalId: approval.id, reason: a.reason }), approval, closureBlocked: i.state === 'USER_ACCEPTANCE' ? this.closureBlockers(i) : [] };
+      const saved = this.save(actor,op,i,{ approvalId: approval.id, reason: a.reason });
+      if (i.state === 'DONE') this.rollupCompletedAncestors(actor, s.get<Issue>('issue', i.id));
+      return { ...saved, approval, closureBlocked: i.state === 'USER_ACCEPTANCE' ? this.closureBlockers(i) : [] };
     }
     const scopeChanged = op === 'issue_update' && ((a.description !== undefined && a.description !== i.description) || (a.agentSpec !== undefined && a.agentSpec !== (i.agentSpec ?? '')) || (a.criteria !== undefined && canonical(a.criteria) !== canonical(i.criteria)));
     if (['issue_assign', 'dependency_add', 'dependency_set', 'design_set'].includes(op) || scopeChanged) {
@@ -1347,7 +1392,7 @@ export class Workflow {
         if (!i.parentId && previous) this.draftDesign(actor,i,{ content: previous.content, humanSummary: previous.humanSummary, agentSpec: previous.agentSpec },previous.criteria);
         else this.invalidate(i);
       }
-      for (const key of ['title', 'description', 'criteria', 'priority', 'plannedStart', 'dueDate', 'estimate'] as const) if (a[key] !== undefined) (i as any)[key] = a[key];
+      for (const key of ['title', 'description', 'criteria', 'priority', 'autoRollup', 'plannedStart', 'dueDate', 'estimate'] as const) if (a[key] !== undefined) (i as any)[key] = a[key];
       if (a.agentSpec !== undefined) i.agentSpec = a.agentSpec || undefined;
       let result: { issue: ReturnType<Workflow['display']> };
       if (a.iterationId !== undefined && (i.iterationId ?? null) !== a.iterationId) {
@@ -1411,7 +1456,11 @@ export class Workflow {
       }
       this.implementationRun(actor,i,['STARTING']);
       i.fence++; i.lease = { actorId: actor.id, expiresAt: this.now() + 300000, fence: i.fence }; i.state = 'IN_PROGRESS'; i.stage = null;
-      if (i.parentId) { const parent = s.get<Issue>('issue', i.parentId); if (parent.state === 'NOT_STARTED') { parent.state = 'IN_PROGRESS'; this.save(actor, 'child_started', parent); } }
+      if (i.parentId) {
+        for (const anc of ancestors(s, i)) {
+          if (anc.state === 'NOT_STARTED') { anc.state = 'IN_PROGRESS'; this.save(actor, 'child_started', anc); }
+        }
+      }
       return this.save(actor, op, i);
     }
     if (op === 'work_heartbeat' || op === 'work_submit' || op === 'work_check_run') {
@@ -1492,8 +1541,9 @@ export class Workflow {
         if (i.scopeDecisionId && scopeState(s,i).decision?.action !== 'RESTORE') throw new DomainError('SCOPE_RESTORE_REQUIRED','A human must restore this excluded scope before reopening the child');
         this.invalidate(i); i.state = 'NOT_STARTED';
         if (i.parentId) {
-          const parent = s.get<Issue>('issue',i.parentId);
-          if (parent.state === 'DONE' || parent.candidate || parent.lease) { this.invalidate(parent); if (!['ON_HOLD','ABANDONED'].includes(parent.state)) parent.state = 'IN_PROGRESS'; this.save(actor,'child_reopened',parent,{ childId: i.id }); }
+          for (const anc of ancestors(s, i)) {
+            if (anc.state === 'DONE' || anc.candidate || anc.lease) { this.invalidate(anc); if (!['ON_HOLD','ABANDONED'].includes(anc.state)) anc.state = 'IN_PROGRESS'; this.save(actor,'child_reopened',anc,{ childId: i.id }); }
+          }
         }
       }
       return this.save(actor, op, i, { reason: a.reason,...(grant ? { grantId: grant.id,grantorId: grant.grantorId } : {}) });

@@ -50,8 +50,23 @@ export type ActiveRunLike = Pick<Run, 'id' | 'issueId' | 'kind' | 'state' | 'act
 
 export type WorkData = WorkspaceData & { blockersByIssue?: ReadonlyMap<string, readonly string[]> };
 
+export function issueDepthInList(issue: Pick<Issue, 'id' | 'parentId'>, issues: readonly Pick<Issue, 'id' | 'parentId'>[]): number {
+  const byId = new Map(issues.map(item => [item.id, item]));
+  const seen = new Set<string>([issue.id]);
+  let depth = 0;
+  let current = issue.parentId;
+  while (current && !seen.has(current) && depth < 10) {
+    seen.add(current);
+    depth++;
+    current = byId.get(current)?.parentId ?? null;
+  }
+  return depth;
+}
+
 export function orderedTasks(tasks: readonly DisplayIssue[]): DisplayIssue[] {
-  return [...tasks.filter(task => !isTerminal(task)), ...tasks.filter(isTerminal)];
+  const active = tasks.filter(task => !isTerminal(task)).sort((a, b) => a.priority - b.priority);
+  const terminal = tasks.filter(isTerminal);
+  return [...active, ...terminal];
 }
 
 export function workspaceRepoLabel(workspace: Workspace, bindings: ReadonlyMap<string, GitBinding>, t: (key: string) => string) {
@@ -515,7 +530,8 @@ export function issueActionsForPacket(
   const live = [...workspace.activeRuns, ...packet.runs]
     .filter(run => ownsIssueRun(run) && ['QUEUED', 'STARTING', 'RUNNING', 'STOPPING', 'UNCERTAIN'].includes(run.state));
   const runs = [...new Map(live.map(run => [run.id, run])).values()];
-  const children = isTask ? [] : workspace.issues.filter(child => child.parentId === issue.id);
+  const children = workspace.issues.filter(child => child.parentId === issue.id);
+  const depth = issueDepthInList(issue, workspace.issues);
   const childIds = new Set(children.map(child => child.id));
   const ownRun = runs.some(run => run.issueId === issue.id);
   const childRun = runs.some(run => childIds.has(run.issueId));
@@ -531,7 +547,7 @@ export function issueActionsForPacket(
   const lifecycle: ToolbarButton[] = [];
   const more: RareMenuAction[] = [];
   if (!terminal && !isTerminal(root) && !ownRun && !childRun && !runs.some(run => run.issueId === root.id)) work.push({ id: 'scope', labelKey: 'Edit', tier: 'standard' });
-  if (!isTask && !terminal && !ownRun && children.length < 100) work.push({ id: 'create_task', labelKey: 'New task', tier: primary || canDispatch ? 'standard' : 'soft-accent' });
+  if (depth < 3 && !terminal && !ownRun && children.length < 100) work.push({ id: 'create_task', labelKey: 'New task', tier: primary || canDispatch ? 'standard' : 'soft-accent' });
   if (canAssign) work.push({ id: 'assignment', labelKey: 'Assign', tier: 'standard' });
   if (canDispatch) work.push({ id: 'dispatch', labelKey: 'Dispatch', tier: primary ? 'standard' : 'soft-accent' });
   if (!['DONE', 'ABANDONED', 'ON_HOLD', 'USER_ACCEPTANCE'].includes(issue.state) &&

@@ -9,6 +9,8 @@ import { copySnapshot, sealSnapshot, verifySnapshot } from './snapshots.js';
 import { candidateSnapshot } from './qa-policy.js';
 import { CheckExecutor } from './checks.js';
 import { isAggregate } from './planning.js';
+import { ancestorHeldOrAbandoned, descendants, effectivePriority } from './hierarchy.js';
+import { scopeState } from './scope.js';
 import { IterationService } from './iterations.js';
 import { playbook, runText } from './guide.js';
 import { rejectionContext } from './rejection-context.js';
@@ -84,11 +86,10 @@ export class Coordinator {
       this.checks.tick();
       for (const [id, owned] of this.live) {
         const run = this.store.get<Run>('run', id); const issue = this.store.get<Issue>('issue', run.issueId);
-        const parent = issue.parentId ? this.store.get<Issue>('issue', issue.parentId) : null;
         const budget = run.budgetMs ?? this.options.maxRunMs ?? 1800000;
         const owns = this.ownsExecution(run, issue, owned.actor);
         if (run.state === 'RUNNING' && !owns) { owned.errorCode = 'OWNERSHIP_LOST'; await this.interrupt(id, owned); continue; }
-        if (run.state === 'STOPPING' || issue.state === 'ON_HOLD' || issue.state === 'ABANDONED' || parent?.state === 'ON_HOLD' || parent?.state === 'ABANDONED' || this.now() - owned.started >= budget) {
+        if (run.state === 'STOPPING' || issue.state === 'ON_HOLD' || issue.state === 'ABANDONED' || ancestorHeldOrAbandoned(this.store, issue) || this.now() - owned.started >= budget) {
           if (this.now() - owned.started >= budget) owned.errorCode = 'RUN_TIME_BUDGET';
           await this.interrupt(id, owned); continue;
         }
@@ -101,7 +102,13 @@ export class Coordinator {
       }
       const active = this.store.list<Run>('run').filter(r => ['STARTING', 'RUNNING', 'STOPPING', 'UNCERTAIN'].includes(r.state)).length;
       let slots = this.concurrency - active;
-      for (const queued of this.store.list<Run>('run').filter(r => r.state === 'QUEUED')) {
+      const queuedRuns = this.store.list<Run>('run').filter(r => r.state === 'QUEUED').sort((a, b) => {
+        const aPrio = effectivePriority(this.store, this.store.get<Issue>('issue', a.issueId));
+        const bPrio = effectivePriority(this.store, this.store.get<Issue>('issue', b.issueId));
+        if (aPrio !== bPrio) return aPrio - bPrio;
+        return Date.parse(a.createdAt) - Date.parse(b.createdAt);
+      });
+      for (const queued of queuedRuns) {
         if (slots-- <= 0) break;
         const owned = this.reserve(queued.id);
         if (owned) {
@@ -234,6 +241,9 @@ export class Coordinator {
       run = this.update(id, { state: 'RUNNING' }); issue = this.store.get<Issue>('issue', run.issueId);
       const iteration = new IterationService(this.store, this.now).packet(owned.actor, issue);
       const iterationContext = iteration ? `Advisory iteration context (planning metadata; does not authorize scope or gate changes): ${JSON.stringify(iteration)}` : null;
+      const moduleChildren = issue.parentId
+        ? descendants(this.store, issue).filter(child => child.state !== 'ABANDONED' && scopeState(this.store, child).status !== 'EXCLUDED')
+        : [];
       const prompt = run.kind === 'qa' ? this.qaPrompt(run,issue,directory.root,iterationContext) : [
         playbook('worker-run'),
         runText.worker.role,
@@ -241,6 +251,9 @@ export class Coordinator {
         `Workspace: ${run.workspaceId}; issue: ${issue.id} (${issue.key}); run: ${run.id}.`,
         `Approved design revision: ${run.designId}; task scope revision: ${run.scopeRevision}.`,
         `Task: ${issue.title}\n${issue.description}`,
+        ...(moduleChildren.length ? [
+          `Module sub-requirements owned by this execution (implement all of them coherently in one context):\n${moduleChildren.map(child => `- ${child.key} ${child.title}: ${child.description || '(see criteria)'}${child.criteria.length ? ` [Criteria: ${child.criteria.join(', ')}]` : ''}`).join('\n')}`
+        ] : []),
         ...(iterationContext ? [iterationContext] : []),
         `Acceptance criteria: ${issue.criteria.join(', ')}`,
         `Approved design:\n${this.flow.design(issue)!.content}`,

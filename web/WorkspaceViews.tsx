@@ -154,6 +154,7 @@ function WorkRow({
   mode,
   column,
   flat = false,
+  depth = 0,
   onSelect,
   selected,
   lead,
@@ -167,6 +168,7 @@ function WorkRow({
   mode?: WorkMode;
   column?: BoardColumnId;
   flat?: boolean;
+  depth?: number;
   onSelect(issueId: string): void;
   selected: boolean;
   lead: ReactNode;
@@ -181,13 +183,15 @@ function WorkRow({
   const statusText = withTriageCount(render(issueStatusForWorkspace(issue, workspace, entries, roleWords)), issue, entries, t);
   const actor = whoActs(issue, workspace.actors, t('You'), entries, t('PM'));
   const live = run && ['STARTING', 'RUNNING', 'STOPPING'].includes(run.state);
+  const prioTone = issue.priority === 0 ? 'crit' : issue.priority === 1 ? 'warn' : '';
   return (
     <IssueTableRow className={flat ? (selected ? 'selected' : undefined) : `${issue.parentId ? 'child' : 'requirement'}${selected ? ' selected' : ''}`} onSelect={() => onSelect(issue.id)}>
-      <td><div className="c-title">
+      <td><div className="c-title" style={!flat && depth > 0 ? { paddingLeft: `${depth * 18}px` } : undefined}>
         {lead}
         <a href={routeUrl(poolRoute(issue.workspaceId, mode ?? 'list', issue.id, column))} title={issue.titleSuffix} aria-current={selected ? 'true' : undefined}
           onClick={event => followLink(event, () => onSelect(issue.id))}>
-          {progress && issue.state !== 'DONE' ? <ProgressRing done={progress.done} total={progress.total} /> : <StatusIcon kind={icon.kind} progress={icon.progress} />}
+          {progress && progress.total > 0 && issue.state !== 'DONE' ? <ProgressRing done={progress.done} total={progress.total} /> : <StatusIcon kind={icon.kind} progress={icon.progress} />}
+          {issue.priority !== 2 ? <span className={`chip prio-chip ${prioTone}`}>P{issue.priority}</span> : null}
           <span className="key mono">{issue.key}</span><span className="cut">{issue.titleSuffix}</span>
         </a>
       </div></td>
@@ -234,7 +238,6 @@ function WorkView({
   const [toggled, setToggled] = useState<Set<string>>(() => new Set());
   const hasLiveRuns = data.activeRuns.some((run) => ['STARTING', 'RUNNING', 'STOPPING'].includes(run.state));
   const now = useTick(hasLiveRuns);
-  const byId = useMemo(() => new Map(data.issues.map((issue) => [issue.id, issue])), [data.issues]);
   const roots = useMemo(() => {
     const top = data.issues.filter((issue) => !issue.parentId);
     return orderedTasks(top);
@@ -353,24 +356,37 @@ function WorkView({
           <table className="itab">
             <thead><tr><th scope="col">{t('Requirement')}</th><th scope="col">{t('Status')}</th><th scope="col">{t('Who acts')}</th></tr></thead>
             <tbody>{(() => {
-              const rows = roots.map(req => {
-                const tasks = data.issues.filter(child => child.parentId === req.id);
-                const children = orderedTasks(tasks.filter(child => matchesFilter(child, filter, req.titleSuffix)));
-                if (filter.trim() && !matchesFilter(req, filter) && !children.length) return null;
-                const closed = !filter.trim() && (isTerminal(req) ? !toggled.has(req.id) : toggled.has(req.id));
-                const needsYou = entries.some(entry => (entry.issueId === req.id || (closed && byId.get(entry.issueId)?.parentId === req.id)) && isNeedsYou(entry));
-                const lead = tasks.length ? <button type="button" className="tg5" aria-expanded={!closed}
-                  aria-label={`${closed ? t('Expand') : t('Collapse')} ${req.titleSuffix}`} onClick={() => toggleGroup(req.id)}>
-                  <UiIcon name="chev" size={13} />
-                </button> : <span className="tg5" aria-hidden="true" />;
-                return <Fragment key={req.id}>
-                  <WorkRow issue={req} workspace={data} entries={entries} now={now} onSelect={onSelect}
-                    selected={issueId === req.id} lead={lead} needsYou={needsYou} progress={requirementProgress(req.id, data.issues, entries)} />
-                  {closed ? null : children.map(child => <WorkRow key={child.id} issue={child} workspace={data} entries={entries} now={now}
-                    selected={issueId === child.id} lead={<span className="tl5" aria-hidden="true" />}
-                    needsYou={entries.some(entry => entry.issueId === child.id && isNeedsYou(entry))} onSelect={onSelect} />)}
+              const hasDescendantMatch = (node: DisplayIssue, parentTitle?: string): boolean => {
+                if (matchesFilter(node, filter, parentTitle)) return true;
+                return data.issues.filter(c => c.parentId === node.id).some(c => hasDescendantMatch(c, node.titleSuffix));
+              };
+              const hasDescendantNeedsYou = (nodeId: string): boolean => {
+                if (entries.some(entry => entry.issueId === nodeId && isNeedsYou(entry))) return true;
+                return data.issues.filter(c => c.parentId === nodeId).some(c => hasDescendantNeedsYou(c.id));
+              };
+              const renderNode = (node: DisplayIssue, depth: number, parentTitle?: string): ReactNode => {
+                const directChildren = orderedTasks(data.issues.filter(child => child.parentId === node.id));
+                const visibleChildren = filter.trim()
+                  ? directChildren.filter(child => hasDescendantMatch(child, node.titleSuffix))
+                  : directChildren;
+                if (filter.trim() && !matchesFilter(node, filter, parentTitle) && !visibleChildren.length) return null;
+                const closed = !filter.trim() && (isTerminal(node) ? !toggled.has(node.id) : toggled.has(node.id));
+                const needsYou = entries.some(entry => entry.issueId === node.id && isNeedsYou(entry))
+                  || (closed && directChildren.some(child => hasDescendantNeedsYou(child.id)));
+                const lead = directChildren.length ? (
+                  <button type="button" className="tg5" aria-expanded={!closed}
+                    aria-label={`${closed ? t('Expand') : t('Collapse')} ${node.titleSuffix}`} onClick={() => toggleGroup(node.id)}>
+                    <UiIcon name="chev" size={13} />
+                  </button>
+                ) : depth > 0 ? <span className="tl5" aria-hidden="true" /> : <span className="tg5" aria-hidden="true" />;
+                return <Fragment key={node.id}>
+                  <WorkRow issue={node} workspace={data} entries={entries} now={now} depth={depth} onSelect={onSelect}
+                    selected={issueId === node.id} lead={lead} needsYou={needsYou}
+                    progress={directChildren.length ? requirementProgress(node.id, data.issues, entries) : undefined} />
+                  {closed ? null : visibleChildren.map(child => renderNode(child, depth + 1, node.titleSuffix))}
                 </Fragment>;
-              }).filter(Boolean);
+              };
+              const rows = roots.map(req => renderNode(req, 0)).filter(Boolean);
               return rows.length ? rows : <tr><td colSpan={3} className="muted">{t(data.issues.length ? 'No matching issues' : 'No requirements yet')}</td></tr>;
             })()}</tbody>
           </table>
