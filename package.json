@@ -16,6 +16,8 @@
     "start": "node --import tsx src/cli.ts serve",
     "desktop": "npm run build && node scripts/desktop.mjs",
     "package:desktop": "node scripts/package-desktop.mjs",
+    "prune:releases": "node scripts/release-retention.mjs",
+    "prune:worktrees": "node scripts/prune-worktrees.mjs",
     "cli": "node --import tsx src/cli.ts"
   },
   "dependencies": {
